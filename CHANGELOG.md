@@ -1,5 +1,10 @@
 # Changes
 
+## 0.6.5
+
+- Updated a networking library with a known fault ([GO-2026-5942](https://pkg.go.dev/vuln/GO-2026-5942)) that could have crashed the app. Nothing else has changed.
+- Checked on a simulated console. Not yet run on a real Xbox.
+
 ## 0.6.4
 
 The first public version.

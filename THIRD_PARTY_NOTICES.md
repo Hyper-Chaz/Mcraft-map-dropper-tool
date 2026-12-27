@@ -44,12 +44,12 @@ MapDrop's own code uses the open-source projects below. Each keeps its own licen
 | github.com/sandertv/gophertunnel | v1.64.1 | MIT |
 | github.com/segmentio/fasthash | v1.0.3 | MIT |
 | github.com/wlynxg/anet | v0.0.5 | BSD |
-| golang.org/x/crypto | v0.48.0 | BSD |
+| golang.org/x/crypto | v0.53.0 | BSD |
 | golang.org/x/exp | v0.0.0-20250103183323-7d7fa50e5329 | BSD |
-| golang.org/x/net | v0.50.0 | BSD |
+| golang.org/x/net | v0.56.0 | BSD |
 | golang.org/x/oauth2 | v0.36.0 | BSD |
-| golang.org/x/sys | v0.41.0 | BSD |
-| golang.org/x/text | v0.34.0 | BSD |
+| golang.org/x/sys | v0.46.0 | BSD |
+| golang.org/x/text | v0.38.0 | BSD |
 | golang.org/x/time | v0.14.0 | BSD |
 
 ## github.com/andreburgaud/crypt2go
