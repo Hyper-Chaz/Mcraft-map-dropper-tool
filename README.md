@@ -4,6 +4,8 @@
 
 **Put castles, downloaded maps and your own designs into a Minecraft Bedrock world on your console, from an Android phone.**
 
+<p align="center"><a href="https://github.com/Hyper-Chaz/Mcraft-map-dropper-tool/raw/main/download/MapDrop.apk"><img src="docs/download.png" width="300" alt="Download MapDrop for Android"></a><br>Version 0.6.4, for Android 8 or newer</p>
+
 Open a world on the console, and MapDrop joins it over your home Wi-Fi as a guest called **Brickie**. Brickie then builds whatever you've put on the map, block by block. No Realm, no server and no second account.
 
 <p align="center"><img src="docs/screens.png" width="900" alt="The world map, the 3D view, the library and the downloads screen"></p>
@@ -26,7 +28,7 @@ Open a world on the console, and MapDrop joins it over your home Wi-Fi as a gues
 
 ## Using it
 
-1. On your phone, [download MapDrop.apk](https://github.com/Hyper-Chaz/Mcraft-map-dropper-tool/raw/main/download/MapDrop.apk) and open it. It needs Android 8 or newer on a 64-bit phone. Your phone will ask you to allow installs from outside the Play Store.
+1. On your phone, [download MapDrop.apk](https://github.com/Hyper-Chaz/Mcraft-map-dropper-tool/raw/main/download/MapDrop.apk) and open it. It needs a 64-bit phone with Android 8 or newer. If the GitHub app won't download it, open this page in your browser. Your phone will ask you to allow installs from outside the Play Store.
 2. On the console, open a world in **Creative** with **cheats on**, and turn on **Visible to LAN players** in its multiplayer settings.
 3. Put something on the map in MapDrop, tap **Find my Xbox** and join.
 4. On the console, pause and set **Brickie** to **Operator** in the player list. This is needed every time Brickie joins.
