@@ -10,6 +10,15 @@ Open a world on the console, and MapDrop joins it over your home Wi-Fi as a gues
 
 <p align="center"><img src="docs/screens.png" width="900" alt="The Live Map, its 3D view, planning with Live off, and the library"></p>
 
+## New in 0.8
+
+<p align="center"><img src="docs/blend.png" width="900" alt="The same raised castle twice: on a square block of dirt with blending off, and on a natural slope with blending on"></p>
+
+- **Builds blend into the land.** The ground slopes up or down to meet them, and trees and plants are kept off their walls.
+- **Brickie puts back what was there.** He saves your blocks before he builds, and restores them if you move or remove the build. That covers things you made by hand, and the words on signs.
+
+So far both have only been tested on a simulated console, so keep a copy of your world. [Everything that's changed](CHANGELOG.md).
+
 ## What it does
 
 - **Imports maps:** `.mcworld`, Java world `.zip`, `.mcstructure`, `.schem`, `.litematic` and `.schematic`. Java blocks are translated to Bedrock.
@@ -45,7 +54,7 @@ Open a world on the console, and MapDrop joins it over your home Wi-Fi as a gues
 - Mobs, add-on blocks, command block contents, banner patterns and item enchantments aren't copied.
 - When Brickie saves what was there, he can't save what's inside chests, or animals. If he can't read the land, MapDrop falls back on the ground a flat world starts with.
 - A very big map takes a while. At 200 steps a second, 1,024 by 1,024 blocks of jungle takes about 100 minutes.
-- Flat worlds work best. MapDrop measures the ground first, and stops if it isn't level.
+- Flat worlds work best. MapDrop measures the ground first, and stops if it isn't level. To build on hills, turn off "It's a flat world" in the world's settings and set the height of the ground.
 
 ## Privacy
 
