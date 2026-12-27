@@ -173,10 +173,11 @@ func (s *studio) state() map[string]any {
 		Status string `json:"status"`
 		Y      int32  `json:"y"`
 		Cut    int32  `json:"cut"` // layers that fall below the bottom of the world
+		Can    bool   `json:"can"` // it could be blended into the land
 	}
 	items := []item{}
 	for _, it := range w.layered() {
-		i := item{Item: it, Status: s.status(w, it), Y: s.level(w, it)}
+		i := item{Item: it, Status: s.status(w, it), Y: s.level(w, it), Can: it.canFit()}
 		if w.Flat && !it.Terrain {
 			i.Cut = max(0, w.deepest(it)-1-(i.Y-it.Base)) // in a Classic Flat world the bottom layer is bedrock either way
 		}
@@ -194,7 +195,7 @@ func (s *studio) state() map[string]any {
 	}
 	out := map[string]any{
 		"world":  map[string]any{"id": w.ID, "name": w.Name, "host": w.Host, "flat": w.Flat, "ground": w.Ground, "deep": w.Kind != "", "items": items, "gone": len(w.Gone), "dirty": dirty + len(w.Gone), "paused": w.Queue != nil && !s.on},
-		"worlds": worlds, "library": s.lib, "on": s.on, "progress": s.prog, "finished": s.done == w.ID, "ask": s.ask, "fresh": s.fresh, "sunk": s.sunk, "last": s.last,
+		"worlds": worlds, "library": s.lib, "on": s.on, "progress": s.prog, "finished": s.done == w.ID, "ask": s.ask, "chests": s.chests, "kept": s.kept, "fresh": s.fresh, "sunk": s.sunk, "last": s.last,
 		"details": !s.conf.NoDetails, "report": w.Report.words(), "owed": w.Report.left(), "console": s.conf.Console, "gentle": s.gentle(), "welcome": s.conf.Welcome,
 	}
 	if q := w.Queue; q != nil {
@@ -508,7 +509,7 @@ func (s *studio) post(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		return edit(func(m *World) error {
-			it := &Item{ID: m.Next, Name: q.Name, Src: q.Src, Rot: q.Rot}
+			it := &Item{ID: m.Next, Name: q.Name, Src: q.Src, Rot: q.Rot, Fit: 1}
 			if it.Name == "" {
 				it.Name = "Build"
 			}
@@ -533,6 +534,7 @@ func (s *studio) post(w http.ResponseWriter, r *http.Request) error {
 			Rot  *int
 			Name *string
 			Src  *Source
+			Fit  *bool
 		}
 		if err := decode(&q); err != nil {
 			return err
@@ -559,6 +561,11 @@ func (s *studio) post(w http.ResponseWriter, r *http.Request) error {
 			if q.Rot != nil {
 				it.Rot = (*q.Rot%4 + 4) % 4
 			}
+			if q.Fit != nil {
+				it.Fit = map[bool]int{true: 1, false: -1}[*q.Fit]
+			} else if it.Fit == 0 && (it.X != old.X || it.Z != old.Z || it.Lift != old.Lift || it.Rot != old.Rot || it.Src != old.Src) {
+				it.Fit = 1 // placed before MapDrop could blend, and now being placed again
+			}
 			if err := s.measure(it); err != nil {
 				*it = old
 				return err
@@ -579,6 +586,12 @@ func (s *studio) post(w http.ResponseWriter, r *http.Request) error {
 				if it.ID == q.ID {
 					if it.Built != nil {
 						m.Gone = append(m.Gone, it.Built.Box)
+						m.dug(it)
+						if sv := s.saved(m); it.Terrain && sv != nil { // what stood on it goes with it
+							sv = sv.copy()
+							s.strip(sv, []Box{it.Built.Box})
+							_ = s.store(m.ID, sv)
+						}
 					}
 					m.Gone = append(m.Gone, it.Stale...)
 					m.Items = append(m.Items[:i], m.Items[i+1:]...)
@@ -599,6 +612,9 @@ func (s *studio) post(w http.ResponseWriter, r *http.Request) error {
 			for _, it := range m.Items {
 				if it.ID == q.ID || q.ID == 0 {
 					it.Partial, it.Stale = false, nil
+					if it.Fit == 0 && !q.Built {
+						it.Fit = 1
+					}
 					it.Built = s.snap(m, it)
 					it.Partial = !q.Built
 					it.Tidy = it.Tidy && q.Built
@@ -632,7 +648,9 @@ func (s *studio) post(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		return edit(func(m *World) error {
-			m.restart(q.Fresh)
+			if m.restart(q.Fresh); q.Fresh {
+				_ = s.store(m.ID, nil)
+			}
 			s.prog = Progress{}
 			_ = os.RemoveAll(s.planDir(m))
 			return nil
@@ -688,6 +706,7 @@ func (s *studio) post(w http.ResponseWriter, r *http.Request) error {
 			for i, x := range s.W {
 				if x.ID == q.ID {
 					s.W = append(s.W[:i], s.W[i+1:]...)
+					_ = s.store(x.ID, nil)
 					break
 				}
 			}
@@ -1066,6 +1085,7 @@ func (s *studio) export(what string, src Source) (string, string, error) {
 		s.mu.Lock()
 		c := s.world().copyWorld()
 		s.mu.Unlock()
+		c.ID = ""   // only the plan, without what was saved of the player's world
 		if c.Flat { // the file is a Classic Flat world, whatever the console's is
 			c.Ground, c.Kind, c.Dug = flatGround, "", nil
 		}

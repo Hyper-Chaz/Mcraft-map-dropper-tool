@@ -1,5 +1,14 @@
 # Changes
 
+## 0.8.0
+
+- **Builds blend into the land.** The ground slopes up or down to meet a build, using whatever the land around it is made of, instead of leaving a flat grass rectangle or a sheer wall of dirt.
+- **Clear walls.** Trees, leaves and plants are kept out of a build and off its walls. A tree that's in the way comes out whole.
+- **Brickie saves what was there.** Before building, he reads the blocks already in your world. When you move or remove the build he puts them back, slopes included, along with anything you'd built by hand. The words on signs come back too. What's inside chests can't be saved, and MapDrop warns you if there are any.
+- **Blend it into the land** is a switch on each build, in Edit. Turn it off for a level plot with straight edges. Builds over 320 blocks across always have straight edges.
+- Builds you placed with an earlier version stay as they are until you move, change or rebuild them.
+- Works on natural, hilly land as well, if you turn off "It's a flat world" and set the height.
+
 ## 0.7.3
 
 - Clearer wording for moving and removing a build in a flat world. Brickie puts back the ground the world started with, and any other builds from the same plan that were there. Blocks placed by hand in that area aren't saved.

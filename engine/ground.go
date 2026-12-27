@@ -53,6 +53,9 @@ func (w *World) deepest(it *Item) int32 {
 	if it.Src.Full && w.Kind != "" {
 		return -63
 	}
+	if it.Lift < 0 && w.Kind != "" && it.fits() { // sunk on purpose, so the land slopes down to it
+		return max(-62, w.Ground+it.Lift-2)
+	}
 	return w.Ground - 2
 }
 
@@ -63,11 +66,26 @@ func (w *World) base(b Box) int32 {
 		y = min(y, *w.Dug-1)
 	}
 	for _, it := range w.Items {
-		if it.box().hits(b) {
+		if it.room().hits(b) {
 			y = min(y, w.deepest(it)-1)
 		}
 	}
 	return max(-64, y)
+}
+
+// dug remembers how deep something sat before it was moved or taken away, so the hole is filled.
+func (w *World) dug(it *Item) {
+	b := it.Built
+	if b == nil || !b.Fit || w.Flat && b.Y >= w.Ground {
+		return
+	}
+	d := max(-63, b.Y-2)
+	if !w.Flat {
+		d = max(-64, b.Y-max(2, it.Base))
+	}
+	if w.Dug == nil || d < *w.Dug {
+		w.Dug = &d
+	}
 }
 
 // Sunk is a map that was built at the wrong height for the world it's in.

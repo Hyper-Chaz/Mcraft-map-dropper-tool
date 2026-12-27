@@ -24,6 +24,11 @@ func (s *studio) composite(w *World) (*Model, Box, error) {
 	top := w.Ground
 	for _, it := range w.Items {
 		b = b.join(it.box())
+		if it.fits() {
+			if p, err := s.patch(w, it); err == nil && p.n > 0 {
+				b, top = b.join(p.box), max(top, p.box.Top)
+			}
+		}
 		top = max(top, min(319, s.level(w, it)-it.Base+it.H-1))
 	}
 	b.X1, b.Z1, b.X2, b.Z2, b.Top = b.X1-6, b.Z1-6, b.X2+6, b.Z2+6, top

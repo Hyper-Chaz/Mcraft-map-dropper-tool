@@ -35,8 +35,16 @@ func (r *Report) left() bool {
 // details lists what's written and stored inside a box, in world coordinates, along with the block each belongs to.
 func (s *studio) details(w *World, b Box, v *Volume) (out []handJob) {
 	at := map[[3]int32]Extra{}
-	for _, it := range w.layered() {
-		if !it.box().hits(b) {
+	for _, st := range s.stands(w) {
+		if st.l != nil {
+			for _, e := range st.l.Extras {
+				if b.has(e.X, e.Z) {
+					at[[3]int32{e.X, e.Y, e.Z}] = e
+				}
+			}
+		}
+		it := st.it
+		if it == nil || !it.box().hits(b) {
 			continue
 		}
 		m, err := s.model(it.Src, it.Rot)

@@ -40,6 +40,9 @@ type Item struct {
 	Partial bool   `json:"partial,omitempty"` // building it was started but not finished
 	Stale   []Box  `json:"stale,omitempty"`   // places it used to be that still need tidying
 	Tidy    bool   `json:"tidy,omitempty"`    // its signs, chests, beds and pots are done too
+	Fit     int    `json:"fit,omitempty"`     // 1 to blend it into the land, -1 not to. 0 is from before MapDrop could
+	Read    bool   `json:"read,omitempty"`    // what was there before it has been saved
+	Loose   bool   `json:"loose,omitempty"`   // sits among what's there already, like a tree
 }
 
 // Snap is how an item stood when it was built.
@@ -48,6 +51,7 @@ type Snap struct {
 	X, Y, Z int32
 	Rot     int
 	Box     Box
+	Fit     bool `json:",omitempty"`
 }
 
 // Box is a rectangle of ground and the highest block used above it.
@@ -76,6 +80,8 @@ type World struct {
 	Fixed  bool    `json:"fixed,omitempty"`  // the player chose the ground height, so it isn't measured
 	Dug    *int32  `json:"dug,omitempty"`    // how far down a hole goes that the next build has to fill
 	Marked bool    `json:"marked,omitempty"` // a hidden mark was left in the Minecraft world, to know it by
+
+	sv *saved // stands in for what's kept of the player's world, while a build is being worked out
 }
 
 // restart forgets the build in progress, so the next one begins at the first step. In a fresh world nothing has been
@@ -144,6 +150,7 @@ type Queue struct {
 	Sizes [][3]int `json:"sizes"`           // steps of each kind in each part, once it's been planned
 	Over  bool     `json:"over"`            // building over whatever is there was agreed
 	Hands bool     `json:"hands,omitempty"` // only details, for something already built
+	Ring  []bool   `json:"ring,omitempty"`  // which parts are the land round a build, where only some blocks change
 }
 
 // Job is one kind of step in one part, or everything in it.
@@ -159,10 +166,13 @@ const (
 
 // makeQueue cuts ground that's too big to plan at once into pieces. All the solid blocks of a big build go in before
 // any torches, and those before any water, so nothing pops off or floods where two pieces meet.
-func makeQueue(boxes []Box, over bool) *Queue {
+func makeQueue(boxes []Box, over bool, rings ...Box) *Queue {
 	q := &Queue{V: version, Over: over}
 	down := func(a int32) int32 { return int32(math.Floor(float64(a)/regionSize)) * regionSize }
-	for _, b := range boxes {
+	for i, b := range slices.Concat(boxes, rings) {
+		for len(rings) > 0 && len(q.Ring) < len(q.Parts) {
+			q.Ring = append(q.Ring, i > len(boxes))
+		}
 		first := len(q.Parts)
 		if b.X2-b.X1 < buildPiece*5/4 && b.Z2-b.Z1 < buildPiece*5/4 {
 			q.Parts = append(q.Parts, b)
@@ -185,6 +195,9 @@ func makeQueue(boxes []Box, over bool) *Queue {
 				q.Jobs = append(q.Jobs, Job{i, pass})
 			}
 		}
+	}
+	for len(rings) > 0 && len(q.Ring) < len(q.Parts) {
+		q.Ring = append(q.Ring, true)
 	}
 	q.Jobs = append(q.Jobs, Job{0, passDetails})
 	q.Sizes = make([][3]int, len(q.Parts))
@@ -273,7 +286,13 @@ type studio struct {
 	draft    *draft
 	last     string // the library entry made from the file that's still here
 	lastName string
-	added    int // the build most recently put on the map
+	added    int  // the build most recently put on the map
+	chests   int  // containers standing where something would go, whose contents can't be saved
+	kept     bool // what stands there has been read, and would be put back
+	fitMu    sync.Mutex
+	fitted   map[string]*patch
+	savedMu  sync.Mutex
+	savedAll map[string]*saved
 }
 
 type config struct {
@@ -347,7 +366,7 @@ func (s *studio) measure(it *Item) error {
 	if err != nil {
 		return err
 	}
-	it.W, it.H, it.D, it.Base, it.Terrain = m.W, m.H, m.D, m.Ground, m.Terrain
+	it.W, it.H, it.D, it.Base, it.Terrain, it.Loose = m.W, m.H, m.D, m.Ground, m.Terrain, m.Blend
 	return nil
 }
 
@@ -405,11 +424,11 @@ func (s *studio) snap(w *World, it *Item) *Snap {
 	y := s.level(w, it)
 	b := it.box()
 	b.Top = min(319, y-it.Base+it.H-1)
-	return &Snap{Src: it.Src, X: it.X, Y: y, Z: it.Z, Rot: it.Rot, Box: b}
+	return &Snap{Src: it.Src, X: it.X, Y: y, Z: it.Z, Rot: it.Rot, Box: b, Fit: it.fits()}
 }
 
 func (a *Snap) same(b *Snap) bool {
-	return a != nil && b != nil && a.Src == b.Src && a.X == b.X && a.Y == b.Y && a.Z == b.Z && a.Rot == b.Rot
+	return a != nil && b != nil && a.Src == b.Src && a.X == b.X && a.Y == b.Y && a.Z == b.Z && a.Rot == b.Rot && a.Fit == b.Fit
 }
 
 // status is what the map shows for an item.
@@ -466,7 +485,10 @@ func (s *studio) changes(w *World) (boxes []Box, fresh []*Item) {
 }
 
 // compose works out every block inside a box as it should end up.
-func (s *studio) compose(w *World, b Box) (*Volume, int32, error) {
+func (s *studio) compose(w *World, b Box) (*Volume, int32, error) { return s.composeTo(w, b, 0) }
+
+// composeTo stops just before one item, to show what's under it. 0 puts everything in.
+func (s *studio) composeTo(w *World, b Box, until int) (*Volume, int32, error) {
 	v := newVolume()
 	v.Name, v.Format = w.Name, "World"
 	bed := v.Intern("minecraft:bedrock", map[string]any{"infiniburn_bit": uint8(0)})
@@ -490,7 +512,33 @@ func (s *studio) compose(w *World, b Box) (*Volume, int32, error) {
 		}
 	}
 	top := max(b.Top, w.Ground)
-	for _, it := range w.layered() {
+	gone := w.shifted(s)
+	for _, st := range s.stands(w) {
+		if st.l != nil && st.l.Box.hits(b) {
+			skip := gone
+			if st.terrain {
+				skip = nil
+			}
+			top = max(top, overlay(st.l.V, v, b, skip))
+		}
+		it := st.it
+		if it == nil {
+			continue
+		}
+		if until > 0 && it.ID == until {
+			break
+		}
+		fits := it.fits() && it.room().hits(b)
+		if fits {
+			p, err := s.patch(w, it)
+			if err != nil {
+				return nil, 0, err
+			}
+			if p.n > 0 && p.box.hits(b) {
+				p.apply(v, b)
+				top = max(top, p.box.Top)
+			}
+		}
 		ib := it.box()
 		if !ib.hits(b) {
 			continue
@@ -524,7 +572,7 @@ func (s *studio) compose(w *World, b Box) (*Volume, int32, error) {
 		for z := max(b.Z1, ib.Z1); z <= min(b.Z2, ib.Z2); z++ {
 			for x := max(b.X1, ib.X1); x <= min(b.X2, ib.X2); x++ {
 				mx, mz := x-it.X, z-it.Z
-				if !m.Blend && !m.Terrain {
+				if !m.Blend && !m.Terrain && !fits {
 					// Level the ground under a building: cut away what's above, fill what's missing below.
 					for y := y0 + 1; y <= top; y++ {
 						if v.At(x, y, z) != 0 {
@@ -595,12 +643,15 @@ func (s *studio) planVolume(w *World, b Box, v *Volume, top int32, say func(stri
 				low = min(low, max(-64, s.level(w, it)+1))
 			}
 		}
+		if y, ok := s.digLow(w, b); ok { // unless the land there was saved
+			low = y
+		}
 	}
 	solid := make([]bool, len(v.States))
 	for i, st := range v.States {
 		solid[i] = i > 0 && st.Pass != passSkip
 	}
-	type reg [2]int32
+	type reg = [2]int32
 	fd := func(a int32) int32 { return int32(math.Floor(float64(a) / regionSize)) }
 	clears := map[reg][]Op{}
 	var order []reg
@@ -648,23 +699,7 @@ func (s *studio) planVolume(w *World, b Box, v *Volume, top int32, say func(stri
 			return nil, err
 		}
 	}
-	for i := range p.Steps {
-		st := &p.Steps[i]
-		k := reg{st.RX, st.RZ}
-		if ops := clears[k]; st.Pass == passSolid && ops != nil {
-			st.Ops = append(append([]Op{}, ops...), st.Ops...)
-			p.Total += len(ops)
-			delete(clears, k)
-		}
-	}
-	var first []Step
-	for _, k := range order {
-		if ops := clears[k]; ops != nil {
-			first = append(first, Step{RX: k[0], RZ: k[1], Pass: passSolid, Ops: ops})
-			p.Total += len(ops)
-		}
-	}
-	p.Steps = append(first, p.Steps...)
+	p.addClears(clears, order)
 	p.Hi[1] = max(p.Hi[1], top)
 	return p, nil
 }
@@ -805,11 +840,26 @@ func (s *studio) run(ctx context.Context, w *World, bot *Bot, host string, over,
 			known = append(known, it.Stale...)
 		}
 		known = append(known, w.Gone...)
+		for _, it := range w.Items { // a hole that something sat in gets filled
+			if b := it.Built; b != nil && !b.same(s.snap(w, it)) {
+				w.dug(it)
+			}
+		}
 		s.mu.Unlock()
-		if !over && w.Flat {
-			s.phase("Checking the ground is clear")
-			var hit []string
+		s.phase("Saving what's there now")
+		rd, err := s.ready(ctx, bot, w, boxes)
+		if err != nil {
+			return err
+		}
+		if !over {
+			hit := rd.hit
+			if len(rd.blind) > 0 && w.Flat {
+				s.phase("Checking the ground is clear")
+			}
 			for _, it := range fresh {
+				if !w.Flat || !slices.Contains(rd.blind, it) {
+					continue
+				}
 				used, err := s.occupied(ctx, bot, s.snap(w, it), known, w.Ground)
 				if err != nil {
 					return err
@@ -820,17 +870,23 @@ func (s *studio) run(ctx context.Context, w *World, bot *Bot, host string, over,
 			}
 			if len(hit) > 0 {
 				s.mu.Lock()
-				s.ask = hit
+				s.ask, s.chests, s.kept = hit, rd.chests, len(rd.blind) == 0
 				s.mu.Unlock()
 				return errAsk
 			}
 		}
 		_ = os.RemoveAll(s.planDir(w))
+		if err := s.store(w.ID, rd.sv); err != nil {
+			return errors.New("Your phone couldn't store a copy of what's there now, so nothing has been built.\nFree up some space on it, then try again.")
+		}
 		s.mu.Lock()
-		q = makeQueue(boxes, over)
+		q = makeQueue(boxes, over, rd.rings...)
 		w.Queue, w.Host, w.Report = q, host, nil
 		for _, it := range w.Items { // from here on, assume every changed item may be half there
 			n := s.snap(w, it)
+			if ok, new := rd.read[it.ID]; new {
+				it.Read = ok
+			}
 			if it.Built == nil {
 				it.Built, it.Partial = n, true
 			} else if !it.Built.same(n) {
@@ -951,6 +1007,7 @@ func (s *studio) finish(w *World) {
 			it.Partial, it.Stale = false, nil
 		}
 		w.Gone, w.Dug = nil, nil
+		s.tidySaved(w)
 	}
 	w.Queue, s.done = nil, w.ID
 	s.save()
@@ -1005,20 +1062,35 @@ func (s *studio) part(w *World, q *Queue, i int) (*savedPlan, error) {
 			return &p, nil
 		}
 	}
-	v, top, err := s.compose(w, q.Parts[i])
+	ring := i < len(q.Ring) && q.Ring[i]
+	var v *Volume
+	var around *Plan
+	var top int32
+	var err error
+	if ring {
+		around, v, err = s.planRing(w, q.Parts[i])
+	} else {
+		v, top, err = s.compose(w, q.Parts[i])
+	}
 	if err != nil {
 		return nil, err
 	}
 	p := &savedPlan{Under: map[[3]int32]State{}}
 	if !s.conf.NoDetails || q.Hands {
 		p.Details = s.details(w, q.Parts[i], v)
+		if ring {
+			todo := s.saved(w).Todo
+			p.Details = slices.DeleteFunc(p.Details, func(d handJob) bool { return todo.At(d.X, d.Y, d.Z) == 0 })
+		}
 		for _, d := range p.Details {
 			if d.Kind == "bed" {
 				p.Under[[3]int32{d.X, d.Y - 1, d.Z}] = v.States[v.At(d.X, d.Y-1, d.Z)]
 			}
 		}
 	}
-	if p.Plan, err = s.planVolume(w, q.Parts[i], v, top, func(string) {}); err != nil { // the map can't be edited during a build, so this needs no lock
+	if ring {
+		p.Plan = around
+	} else if p.Plan, err = s.planVolume(w, q.Parts[i], v, top, func(string) {}); err != nil { // the map can't be edited during a build, so this needs no lock
 		return nil, err
 	}
 	var z [3]int

@@ -148,6 +148,7 @@ type liveCol struct {
 	ver   uint32
 	at    time.Time
 	got   bool
+	have  uint32 // which sections have been answered since the column was asked for
 }
 
 type person struct {
@@ -173,8 +174,9 @@ type live struct {
 	people map[uint64]*person
 	names  map[int64]string
 	held   int
-	off    bool           // the player switched live data off
-	odd    map[uint32]int // numbers that aren't in the list
+	off    bool              // the player switched live data off
+	focus  map[[2]int32]bool // land that's being read whatever held and off say
+	odd    map[uint32]int    // numbers that aren't in the list
 	proof  string
 }
 
@@ -250,7 +252,7 @@ func (l *live) see(pk packet.Packet) {
 			delete(l.tries, c)
 			return
 		}
-		if l.held > 0 || l.off {
+		if (l.held > 0 || l.off) && !l.focus[c] {
 			return
 		}
 		b, col := slices.Clone(k.RawPayload), &liveCol{got: true, ver: 1, at: time.Now()}
@@ -268,7 +270,7 @@ func (l *live) see(pk packet.Packet) {
 	case *packet.SubChunk:
 		l.mu.Lock()
 		defer l.mu.Unlock()
-		if k.Dimension != l.dim || l.off {
+		if k.Dimension != l.dim || l.off && l.focus == nil {
 			return
 		}
 		for _, e := range k.SubChunkEntries {
@@ -276,7 +278,13 @@ func (l *live) see(pk packet.Packet) {
 			if y < 0 || y >= liveHigh {
 				continue
 			}
+			if e.Result == protocol.SubChunkResultIndexOutOfBounds && l.focus[c] && l.cols[c] != nil {
+				l.cols[c].have |= 1 << uint(y)
+			}
 			if e.Result != protocol.SubChunkResultSuccess && e.Result != protocol.SubChunkResultSuccessAllAir {
+				if l.focus[c] { // not loaded yet, so ask again soon
+					l.asked[c] = time.Now().Add(-2600 * time.Millisecond)
+				}
 				continue
 			}
 			col := l.cols[c]
@@ -289,6 +297,7 @@ func (l *live) see(pk packet.Packet) {
 				raw = nil
 			}
 			col.raw[y], col.got, col.at = slices.Clone(raw), true, time.Now()
+			col.have |= 1 << uint(y)
 			col.ver++
 			for i := range col.patch {
 				if i>>12 == y {
@@ -340,7 +349,7 @@ func (l *live) see(pk packet.Packet) {
 }
 
 func (l *live) change(p protocol.BlockPos, id uint32) {
-	if l.held > 0 {
+	if l.held > 0 && !l.focus[[2]int32{p[0] >> 4, p[2] >> 4}] {
 		return
 	}
 	col := l.cols[[2]int32{p[0] >> 4, p[2] >> 4}]
@@ -352,6 +361,13 @@ func (l *live) change(p protocol.BlockPos, id uint32) {
 		col.ver++
 		col.at = time.Now()
 	}
+}
+
+// whole says whether every section of a column has been answered since it was asked for.
+func (l *live) whole(c [2]int32) bool {
+	n, known := l.want[c]
+	all := uint32(1)<<uint(n) - 1
+	return known && l.cols[c] != nil && l.cols[c].have&all == all
 }
 
 // ask requests the blocks of whatever is in range and hasn't been read, nearest first.
@@ -366,7 +382,7 @@ func (l *live) ask(ctx context.Context) {
 		}
 		me := chunkOf(l.where())
 		l.mu.Lock()
-		if l.held > 0 || l.off {
+		if (l.held > 0 || l.off) && l.focus == nil {
 			l.mu.Unlock()
 			continue
 		}
@@ -378,15 +394,18 @@ func (l *live) ask(ctx context.Context) {
 		flying := 0
 		now := time.Now()
 		for c := range l.want {
+			if l.focus != nil && !l.focus[c] {
+				continue
+			}
 			n, at := l.tries[c], l.asked[c]
-			if n >= 9 {
+			if l.focus == nil && n >= 9 || l.focus != nil && l.whole(c) {
 				continue
 			}
 			if !at.IsZero() && now.Sub(at) < 3*time.Second {
 				flying++
 				continue
 			}
-			if n >= 4 {
+			if n >= 4 && l.focus == nil {
 				continue
 			}
 			todo = append(todo, job{c, sq(c[0]-me[0]) + sq(c[1]-me[1])})

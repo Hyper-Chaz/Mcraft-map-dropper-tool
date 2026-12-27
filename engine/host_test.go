@@ -21,6 +21,7 @@ import (
 	"github.com/df-mc/go-nethernet/discovery"
 	"github.com/google/uuid"
 	"github.com/sandertv/gophertunnel/minecraft"
+	"github.com/sandertv/gophertunnel/minecraft/nbt"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
 )
@@ -57,7 +58,8 @@ type fakeXbox struct {
 	went    []string
 	land    bool // shows guests the land, as a real console does
 	lands   map[string]uint32
-	deaf    int // clicks ignored for naming the wrong block
+	tall    int32 // sections the land goes up, if more than 9
+	deaf    int   // clicks ignored for naming the wrong block
 	popped  int
 	never   [3]int32 // a place where nothing can be put
 	looks   int      // which way the helper faces, as a bed's direction
@@ -592,6 +594,22 @@ func (h *fakeXbox) section(cx, cy, cz int32) []byte {
 	for _, n := range pal {
 		out = binary.AppendVarint(out, int64(n))
 	}
+	add := func(at [3]int32, m map[string]any) { // the records of signs and pots follow the blocks
+		if at[0]>>4 == cx && at[1]>>4 == cy && at[2]>>4 == cz {
+			m["x"], m["y"], m["z"] = at[0], at[1], at[2]
+			b, err := nbt.MarshalEncoding(m, nbt.NetworkLittleEndian)
+			if err != nil {
+				h.t.Error(err)
+			}
+			out = append(out, b...)
+		}
+	}
+	for at, t := range h.signs {
+		add(at, map[string]any{"id": "Sign", "FrontText": map[string]any{"Text": t}, "BackText": map[string]any{"Text": ""}})
+	}
+	for at, p := range h.pots {
+		add(at, map[string]any{"id": "FlowerPot", "PlantBlock": map[string]any{"name": "minecraft:" + p}})
+	}
 	return out
 }
 
@@ -599,7 +617,7 @@ func (h *fakeXbox) section(cx, cy, cz int32) []byte {
 func (h *fakeXbox) around(c *minecraft.Conn, x, z, r int32) {
 	for dx := -r; dx <= r; dx++ {
 		for dz := -r; dz <= r; dz++ {
-			_ = c.WritePacket(&packet.LevelChunk{Position: protocol.ChunkPos{x>>4 + dx, z>>4 + dz}, SubChunkLimit: protocol.Option(int32(9))})
+			_ = c.WritePacket(&packet.LevelChunk{Position: protocol.ChunkPos{x>>4 + dx, z>>4 + dz}, SubChunkLimit: protocol.Option(max(9, h.tall))})
 		}
 	}
 }

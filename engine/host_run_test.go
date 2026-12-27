@@ -22,6 +22,14 @@ func TestServe(t *testing.T) {
 		h.flatten(200)
 		h.land, h.player = true, [3]float32{40.5, -60, 30.5}
 	}
+	if os.Getenv("HUT") != "" { // something the player made
+		for x := int32(0); x < 6; x++ {
+			for y := int32(-60); y < -56; y++ {
+				h.blocks[[3]int32{x, y, 0}] = "minecraft:oak_planks"
+			}
+		}
+		h.blocks[[3]int32{2, -60, 1}] = `minecraft:chest["minecraft:cardinal_direction"="north"]`
+	}
 	if os.Getenv("SNOW") != "" {
 		h.snowKingdom(110)
 	}
