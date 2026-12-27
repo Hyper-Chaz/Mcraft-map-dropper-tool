@@ -84,14 +84,16 @@ type Bot struct {
 	waiting map[uuid.UUID]chan result
 	err     error
 	blind   atomic.Bool
-	live    *live                 // the land and players the console shows the builder
-	hand    atomic.Pointer[hands] // set only while signs, beds and pots are done by hand, at the end of a build
+	drops   atomic.Pointer[string] // how the player last set the rule about broken blocks from here
+	live    *live                  // the land and players the console shows the builder
+	hand    atomic.Pointer[hands]  // set only while signs, beds and pots are done by hand, at the end of a build
 }
 
 type result struct {
 	ok      bool
 	message string
 	params  []string
+	more    []result // the rest of the reply, when it has several lines
 }
 
 // lan dials a world by its LAN id while giving the login a normal-looking server address, which hosts may check.
@@ -241,6 +243,7 @@ func (b *Bot) read() {
 			h.see(pk)
 		}
 		b.live.see(pk)
+		b.live.watch(pk)
 		switch p := pk.(type) {
 		case *packet.CommandOutput:
 			r := result{ok: p.SuccessCount > 0}
@@ -248,6 +251,9 @@ func (b *Bot) read() {
 				m := p.OutputMessages[0]
 				r.message, r.params = strings.TrimPrefix(m.Message, "%"), m.Parameters
 				r.ok = r.ok || m.Success
+				for _, m := range p.OutputMessages[1:] {
+					r.more = append(r.more, result{message: strings.TrimPrefix(m.Message, "%"), params: m.Parameters})
+				}
 			}
 			b.mu.Lock()
 			ch := b.waiting[p.CommandOrigin.UUID]
@@ -402,6 +408,19 @@ type runner struct {
 
 var phases = [...]string{"Placing walls, floors and ground", "Adding doors, torches and details", "Filling water and lava"}
 
+// tileDrops is how the player has the rule about broken blocks set, which a build switches off for a while.
+func (b *Bot) tileDrops() string {
+	if d := b.drops.Load(); d != nil {
+		return *d
+	}
+	for _, g := range b.conn.GameData().GameRules {
+		if strings.EqualFold(g.Name, "dotiledrops") && g.Value == false {
+			return "false"
+		}
+	}
+	return "true"
+}
+
 func (r *runner) run(ctx context.Context) error {
 	pr := Progress{Done: r.from, Total: r.plan.Total}
 	probe, err := r.bot.Do(ctx, "/tp @s ~ ~ ~", 10*time.Second)
@@ -413,12 +432,7 @@ func (r *runner) run(ctx context.Context) error {
 	case judge(probe) == vStop:
 		return stopReason(probe, r.bot.Name())
 	}
-	drops := "true"
-	for _, g := range r.bot.conn.GameData().GameRules {
-		if strings.EqualFold(g.Name, "dotiledrops") && g.Value == false {
-			drops = "false"
-		}
-	}
+	drops := r.bot.tileDrops()
 	do := func(c string) { _, _ = r.bot.Do(ctx, c, 5*time.Second) }
 	do("/gamemode creative @s")
 	do("/gamerule dotiledrops false")

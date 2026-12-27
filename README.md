@@ -4,20 +4,24 @@
 
 **Put castles, downloaded maps and your own designs into a Minecraft Bedrock world on your console, from an Android phone.**
 
-<p align="center"><a href="https://github.com/Hyper-Chaz/Mcraft-map-dropper-tool/raw/main/download/MapDrop.apk"><img src="docs/download.png" width="300" alt="Download MapDrop for Android"></a><br>Version 0.8.0, for Android 8 or newer</p>
+<p align="center"><a href="https://github.com/Hyper-Chaz/Mcraft-map-dropper-tool/raw/main/download/MapDrop.apk"><img src="docs/download.png" width="300" alt="Download MapDrop for Android"></a><br>Version 0.9.0, for Android 8 or newer</p>
 
 Open a world on the console, and MapDrop joins it over your home Wi-Fi as a guest called **Brickie**. Brickie then builds whatever you've put on the map, block by block. No Realm, no server and no second account.
 
 <p align="center"><img src="docs/screens.png" width="900" alt="The Live Map, its 3D view, planning with Live off, and the library"></p>
 
-## New in 0.8
+## What's new
+
+**0.9: run commands from your phone.** Pick a player, everyone, or a mob nearby, then give items, teleport, add effects, change the weather or game rules, or summon something. You can also type any command, with suggestions from the game itself. This hasn't been tried on a real console yet.
+
+**0.8: builds that blend in**
 
 <p align="center"><img src="docs/blend.png" width="900" alt="The same raised castle twice: on a square block of dirt with blending off, and on a natural slope with blending on"></p>
 
 - **Builds blend into the land.** The ground slopes up or down to meet them, and trees and plants are kept off their walls.
 - **Brickie puts back what was there.** He saves your blocks before he builds, and restores them if you move or remove the build. That covers things you made by hand, and the words on signs.
 
-So far both have only been tested on a simulated console, so keep a copy of your world. [Everything that's changed](CHANGELOG.md).
+So far these have only been tested on a simulated console, so keep a copy of your world. [Everything that's changed](CHANGELOG.md).
 
 ## What it does
 
@@ -27,6 +31,7 @@ So far both have only been tested on a simulated console, so keep a copy of your
 - **Puts back what was there:** Brickie saves the blocks already in your world before he builds, and restores them if you move or remove the build.
 - **Ready-made builds and land:** 33 structures and 20 biome terrains, up to 1,024 by 1,024 blocks.
 - **Shows your live world:** see the land round Brickie on the map and in 3D, and tap a block to teleport there.
+- **Runs commands:** choose who and what from lists of the players, mobs and items in your live world, or type your own.
 - **Design with AI:** describe a build and see it take shape, with your own Claude, OpenAI or Gemini key. You can also copy the prompt into any AI chat.
 - **Look before you build:** a 3D view you can fly into, layer plans with coordinates, and an exact materials list.
 - **Stops and starts:** pause, lose Wi-Fi or close the app, and it carries on from the same step.
@@ -65,7 +70,7 @@ MapDrop has no accounts, adverts or tracking. AI keys stay on your phone and are
 You need Go 1.27, a JDK 17 or newer, and the Android SDK with platform 35, build-tools 35.0.0 and an NDK.
 
 ```sh
-ANDROID_HOME=/path/to/sdk ./build.sh 20 0.8.0   # version code, version name
+ANDROID_HOME=/path/to/sdk ./build.sh 21 0.9.0   # version code, version name
 ```
 
 Without a signing key of your own, the build makes a throwaway one. Android won't install that over the copy in `download/`, so uninstall first. That also removes your saved maps.
@@ -74,7 +79,7 @@ Without a signing key of your own, the build makes a throwaway one. Android won'
 
 - `engine/` is the Go program that does the work. It reads maps, plans commands, joins the world and serves the app's screens on `127.0.0.1`.
   - `bot.go` `plan.go` join and build. `java.go` `bedrock.go` `load.go` `structure.go` `schematic.go` `importer.go` read maps.
-  - `world.go` keeps track of what's been built where. `ground.go` measures the ground. `mend.go` retries refused steps. `details.go` `hands.go` do signs, chests, beds and pots. `live.go` reads the world Brickie is standing in, and teleports. `fit.go` slopes the land to meet a build and clears trees from its walls. `saved.go` keeps the blocks that were there before, and puts them back.
+  - `world.go` keeps track of what's been built where. `ground.go` measures the ground. `mend.go` retries refused steps. `details.go` `hands.go` do signs, chests, beds and pots. `live.go` reads the world Brickie is standing in, and teleports. `commands.go` `hint.go` run commands and suggest them. `fit.go` slopes the land to meet a build and clears trees from its walls. `saved.go` keeps the blocks that were there before, and puts them back.
   - `design.go` `shape.go` `presets.go` `terrain.go` make the ready-made builds and land. `ai.go` `guide.go` run the AI designer.
   - `mesh.go` `closeup.go` `inspect.go` draw the pictures. `ui/` holds the screens.
 - `android/` is the app around it.

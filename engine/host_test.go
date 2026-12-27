@@ -56,7 +56,8 @@ type fakeXbox struct {
 	beds    int
 	player  [3]float32
 	went    []string
-	land    bool // shows guests the land, as a real console does
+	sent    []string // everything from the Commands screen
+	land    bool     // shows guests the land, as a real console does
 	lands   map[string]uint32
 	tall    int32 // sections the land goes up, if more than 9
 	deaf    int   // clicks ignored for naming the wrong block
@@ -178,13 +179,14 @@ func (h *fakeXbox) serve(c *minecraft.Conn) {
 	if c.ClientData().Nonce != "abc123" {
 		h.t.Error("the builder didn't return the host's nonce")
 	}
-	if err := c.StartGame(minecraft.GameData{WorldName: "My Flat World", EntityRuntimeID: 1, EntityUniqueID: 1, PlayerPosition: h.spawnAt(), WorldGameMode: 1, ChunkRadius: 8, BaseGameVersion: "1.26.70", GameRules: []protocol.GameRule{{Name: "dotiledrops", Value: true}}}); err != nil {
+	if err := c.StartGame(minecraft.GameData{WorldName: "My Flat World", EntityRuntimeID: 1, EntityUniqueID: 1, PlayerPosition: h.spawnAt(), WorldGameMode: 1, ChunkRadius: 8, BaseGameVersion: "1.26.70", Difficulty: 2, GameRules: []protocol.GameRule{{Name: "dotiledrops", Value: true}, {Name: "keepinventory", Value: false}, {Name: "dodaylightcycle", Value: true}, {Name: "doweathercycle", Value: true}, {Name: "mobgriefing", Value: true}, {Name: "pvp", Value: true}, {Name: "showcoordinates", Value: true}, {Name: "domobspawning", Value: true}, {Name: "tntexplodes", Value: true}}}); err != nil {
 		return
 	}
 	if h.land {
 		_ = c.WritePacket(&packet.PlayerList{Entries: []protocol.PlayerListEntry{{UUID: uuid.New(), EntityUniqueID: 7, Username: "Player One"}}})
 		_ = c.WritePacket(&packet.AddPlayer{UUID: uuid.New(), Username: "Player One", EntityRuntimeID: 7, Position: h.player, AbilityData: protocol.AbilityData{EntityUniqueID: 7}})
 		h.around(c, 0, 0, 6)
+		h.company(c)
 	}
 	for {
 		pk, err := c.ReadPacket()
@@ -217,7 +219,7 @@ func (h *fakeXbox) serve(c *minecraft.Conn) {
 		if drop {
 			return
 		}
-		_ = c.WritePacket(&packet.CommandOutput{CommandOrigin: r.CommandOrigin, OutputType: packet.CommandOutputTypeAllOutput, SuccessCount: n, OutputMessages: []protocol.CommandOutputMessage{{Success: n > 0, Message: msg}}})
+		_ = c.WritePacket(&packet.CommandOutput{CommandOrigin: r.CommandOrigin, OutputType: packet.CommandOutputTypeAllOutput, SuccessCount: n, OutputMessages: h.replies(n > 0, msg)})
 	}
 }
 
@@ -297,6 +299,8 @@ func (h *fakeXbox) command(s string) (uint32, string) {
 		return 0, "commands.generic.unknown"
 	case !h.cheats:
 		return 0, "commands.generic.disabled"
+	case h.land && h.plays(s) != "":
+		return 0, h.plays(s) // the count can't be relied on
 	case h.land && strings.HasPrefix(s, "/tp @s \"Player One\""), h.land && strings.HasPrefix(s, "/tp @s ") && !strings.Contains(s, "~"):
 		p := h.player
 		if !strings.Contains(s, "Chaz") {

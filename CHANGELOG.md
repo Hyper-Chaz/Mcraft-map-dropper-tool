@@ -1,5 +1,14 @@
 # Changes
 
+## 0.9.0
+
+- **Commands:** a new tab for running commands from your phone. Pick a player, several players, everyone, or a mob or dropped item Brickie can see. Then give items, teleport, add effects or enchantments, change game mode, heal, give levels, send a message, set a spawn point, clear items or kill.
+- **The world:** set the time, weather, difficulty and game rules, summon mobs, or find the nearest village, structure or biome.
+- **Type any command:** suggestions come from the game itself, so they fit the version you're playing. Recent commands are kept, and you can star favourites.
+- The lists of players, mobs, items and game rules come from your live world.
+- MapDrop asks before anything that can't be undone. "Everyone" leaves Brickie out, so he doesn't lose his items or move in the middle of a build.
+- The Builds tab no longer keeps offering to add the last map from the One map screen. That option is now on the One map screen.
+
 ## 0.8.0
 
 - **Builds blend into the land.** The ground slopes up or down to meet a build, using whatever the land around it is made of, instead of leaving a flat grass rectangle or a sheer wall of dirt.

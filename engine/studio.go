@@ -269,6 +269,8 @@ func (s *studio) get(w http.ResponseWriter, r *http.Request) bool {
 				_, _ = io.WriteString(w, "\n\n# Request\n"+t.Text)
 			}
 		}
+	case "/w/cmd/lists", "/w/cmd/live", "/w/cmd/hint":
+		s.commandsGet(w, r)
 	case "/w/file":
 		name := filepath.Base(q.Get("name"))
 		if !strings.HasPrefix(name, "export-") {
@@ -1192,6 +1194,9 @@ func (s *studio) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		reply(map[string]any{"file": f, "name": n})
+		return
+	case "/w/cmd":
+		s.commandsPost(w, r)
 		return
 	case "/w/ai/models":
 		s.mu.Lock()

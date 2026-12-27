@@ -70,6 +70,11 @@ footer>div{max-width:520px;margin:0 auto}
   <div class="seg" id="libseg"><button data-k="ready" aria-pressed="true">Ready-made</button><button data-k="biomes">Biomes</button><button data-k="mine">My maps</button><button data-k="get">Download</button></div>
   <div class="scroll"><p class="warnbox" id="aimnote" hidden></p><p class="warnbox" id="libbusy" hidden></p><div id="libs"></div></div>
 </div>
+<div class="scr" id="t-cmd" hidden>
+  <div class="bar"><h1>Commands</h1><button class="chip cons"><i></i><span>Xbox</span></button></div><div class="faults"></div>
+  <div class="scroll"><div id="c-off" hidden></div><div id="c-main" class="gap" hidden></div></div>
+  <p class="reply" id="c-say" role="status" hidden></p>
+</div>
 <div class="scr" id="t-more" hidden>
   <div class="bar"><h1>More</h1></div><div class="faults"></div>
   <div class="scroll" id="more"></div>
@@ -145,17 +150,19 @@ footer>div{max-width:520px;margin:0 auto}
     <label>Move Y<input id="py" type="number" inputmode="numeric"></label>
     <label>Move Z<input id="pz" type="number" inputmode="numeric"></label>
   </div>
+  <button class="plain" id="adopt" hidden>Add it to your Builds list</button>
   <details id="fails" hidden><summary id="failsum"></summary><ul id="faillist"></ul></details>
 </section>
 
 <footer><div><div id="err" role="alert" hidden><div><p></p><small></small><button id="rep">Copy report</button><pre id="reptext" hidden></pre></div><button id="ok">Dismiss</button></div><div id="now" aria-live="polite" hidden><span></span><span></span></div><div id="acts"><button id="go">Choose a map</button><button id="again" class="plain" hidden>Start again</button></div></div></footer>
 <input type="file" id="file" hidden>
 </div>
-<nav id="tabs"><button data-t="world" data-i="world">Live Map</button><button data-t="builds" data-i="builds">Builds</button><button data-t="library" data-i="lib">Library</button><button data-t="design" data-i="design">Design</button><button data-t="more" data-i="more">More</button></nav>
+<nav id="tabs"><button data-t="world" data-i="world">Live Map</button><button data-t="builds" data-i="builds">Builds</button><button data-t="library" data-i="lib">Library</button><button data-t="design" data-i="design">Design</button><button data-t="cmd" data-i="cmd">Commands</button><button data-t="more" data-i="more">More</button></nav>
 <div id="sheet" hidden></div>
 <div id="full" role="dialog" aria-label="A closer look" hidden></div>
 <script src="view3d.js"></script>
 <script src="inspect.js"></script>
+<script src="commands.js"></script>
 <script>
 window.C='Xbox';
 const T=new URLSearchParams(location.search).get('t'),$=id=>document.getElementById(id),A=window.Android;
@@ -175,6 +182,7 @@ $('apply').onclick=()=>{$('area').open=false;call('/area',{X:num('ax'),Z:num('az
 $('quick').onclick=()=>{$('deep').checked=true;$('apply').click()};
 $('sign').onclick=()=>call(S.account.signedIn?'/signout':'/signin');
 $('openms').onclick=()=>{const u=S.account.url;A?A.open(u):open(u,'_blank','noopener')};
+let adopted='';$('adopt').onclick=()=>{adopted=S.map.id;fetch('/w/adopt',{method:'POST',headers:{'X-Token':T}}).then(()=>goTab('builds'))};
 $('go').onclick=()=>act();$('again').onclick=()=>build();
 
 async function newMap(m){
@@ -248,6 +256,7 @@ function draw(s){
   else if(s.done){text='Build it again';act=build;msg=`Finished. ${n(m.blocks)} blocks placed.`;}
   else if(part){text='Carry on';act=()=>build({Resume:true});msg=`Paused at ${Math.floor(100*p.done/p.total)}%`}
   else{text='Build it';act=build}
+  show('adopt',s.done&&m&&!s.running&&adopted!==m.id);
   show('again',part&&s.joined&&!s.running&&!s.busy&&!s.worldBuild);go.textContent=text;go.disabled=!!s.busy||(!s.running&&m&&!s.joined&&s.finding&&!s.hosts.length);go.classList.toggle('stop',s.running);
   now.hidden=!msg;now.children[0].textContent=(s.running&&p.total?Math.floor(100*p.done/p.total)+'%  ':'')+msg;now.children[1].textContent=right;
   if(A&&A.running&&!s.worldBuild)A.running(s.running,p.total?Math.floor(100*p.done/p.total):0);

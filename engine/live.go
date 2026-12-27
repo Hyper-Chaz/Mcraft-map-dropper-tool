@@ -178,6 +178,7 @@ type live struct {
 	focus  map[[2]int32]bool // land that's being read whatever held and off say
 	odd    map[uint32]int    // numbers that aren't in the list
 	proof  string
+	game   game
 }
 
 func newLive(c *minecraft.Conn, where func() mgl32.Vec3) *live {
@@ -185,6 +186,7 @@ func newLive(c *minecraft.Conn, where func() mgl32.Vec3) *live {
 	l := &live{id: newID(), conn: c, book: theBook(), hashed: g.UseBlockNetworkIDHashes, where: where, dim: g.Dimension,
 		people: map[uint64]*person{}, names: map[int64]string{}, odd: map[uint32]int{}}
 	l.clear()
+	l.startGame(g.GameRules, g.Difficulty)
 	return l
 }
 
@@ -960,6 +962,11 @@ func (l *live) report() string {
 		}
 	}
 	s := fmt.Sprintf("Your world: %d chunks read of %d in range, %d sections, dimension %d, blocks named by %s, %d numbers not in the list, check: %s", n, len(l.want), secs, l.dim, map[bool]string{true: "hash", false: "place in the list"}[l.hashed], len(l.odd), l.proof)
+	k := 0
+	if l.game.cmds != nil {
+		k = len(l.game.cmds.Commands)
+	}
+	s += fmt.Sprintf("\nCommands: %d known, %d items, %d kinds of mob, %d mobs and items in sight, %d game rules", k, len(l.game.words("Item")), len(l.game.mobs), len(l.game.things), len(l.game.rules))
 	me := chunkOf(l.where())
 	if c := l.cols[me]; c != nil {
 		for y, r := range c.raw {

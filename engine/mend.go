@@ -82,13 +82,7 @@ func mend(ctx context.Context, bot *Bot, l []redo) (fixed int, bad []string, err
 		c, stop := context.WithTimeout(context.Background(), 4*time.Second)
 		defer stop()
 		_, _ = bot.Do(c, "/tickingarea remove mapdrop", 2*time.Second)
-		drops := "true"
-		for _, g := range bot.conn.GameData().GameRules {
-			if strings.EqualFold(g.Name, "dotiledrops") && g.Value == false {
-				drops = "false"
-			}
-		}
-		_, _ = bot.Do(c, "/gamerule dotiledrops "+drops, 2*time.Second)
+		_, _ = bot.Do(c, "/gamerule dotiledrops "+bot.tileDrops(), 2*time.Second)
 	}()
 	region := func(r redo) [2]int32 { return [2]int32{r.x >> 6, r.z >> 6} }
 	groups, order := map[[2]int32][]redo{}, [][2]int32{}

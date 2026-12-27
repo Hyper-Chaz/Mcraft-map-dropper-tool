@@ -303,6 +303,9 @@ type config struct {
 	NoDetails bool               `json:"noDetails,omitempty"`
 	NoLive    bool               `json:"noLive,omitempty"` // the map shows only the plan, and the world isn't read
 	Rate      map[string]float64 `json:"rate,omitempty"`   // steps a second seen on each console
+	Recent    []string           `json:"recent,omitempty"` // commands typed lately, and the ones worth keeping
+	Fav       []string           `json:"fav,omitempty"`
+	Who       string             `json:"who,omitempty"` // the player commands were last for
 }
 
 func (s *studio) world() *World {
