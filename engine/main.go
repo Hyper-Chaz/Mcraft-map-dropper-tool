@@ -237,7 +237,7 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // page is the app's one page, with its scripts and styles put in line.
 func page() []byte {
 	b, _ := ui.ReadFile("ui/index.html")
-	for _, f := range []string{"view3d.js", "inspect.js", "commands.js", "studio.js"} {
+	for _, f := range []string{"view3d.js", "inspect.js", "commands.js", "area.js", "studio.js"} {
 		x, _ := ui.ReadFile("ui/" + f)
 		b = bytes.Replace(b, []byte(`<script src="`+f+`"></script>`), append(append([]byte("<script>"), x...), "</script>"...), 1)
 	}

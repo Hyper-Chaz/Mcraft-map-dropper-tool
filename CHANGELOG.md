@@ -1,5 +1,19 @@
 # Changes
 
+## 0.10.0
+
+- **Work on an area:** tap the dotted square on the Live Map and drag a box over part of your world, up to 256 by 256 blocks.
+  - **Save** keeps a copy on your phone. Put it back whenever you like, such as after a creeper.
+  - **Copy** puts something you've built by hand in your Library, so you can turn it and place it anywhere, in any world. It leaves out the land and trees round it, unless you want them.
+  - **Level**, **Fill**, **Swap**, **Trees** and **Clear** change what's in the box. Swap changes one block for another, and keeps stairs and slabs the same way round where it can.
+  - **Undo** takes back the last change. The last 12 are kept, under Saved areas in More.
+- **Kits:** give a full set of armour and tools, or a kit for exploring, mining, farming and more, in one go. They're in Commands, under Give.
+- **Your buttons:** keep one or more commands as a button in Commands. After a command works, tap Make a button.
+- **Places:** name a spot on the Live Map, see its flag, and send anyone there from Commands.
+- Saved areas and Undo can't bring back what was inside chests, or mobs. MapDrop warns you if there's a chest in the box.
+
+Joining, building, blending and restoring work exactly as before.
+
 ## 0.9.0
 
 - **Commands:** a new tab for running commands from your phone. Pick a player, several players, everyone, or a mob or dropped item Brickie can see. Then give items, teleport, add effects or enchantments, change game mode, heal, give levels, send a message, set a spawn point, clear items or kill.

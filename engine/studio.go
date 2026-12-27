@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -53,6 +54,7 @@ func openStudio(a *app) *studio {
 	if s.conf.Console == "" {
 		s.conf.Console = "xbox"
 	}
+	s.loadShots()
 	go s.loadDraft()
 	return s
 }
@@ -227,6 +229,8 @@ func (s *studio) state() map[string]any {
 	}
 	out["ai"] = ai
 	out["liveOn"] = !s.conf.NoLive
+	saves, undos := s.shotList()
+	out["job"], out["did"], out["saves"], out["undos"], out["places"] = s.jobName, s.did, saves, undos, append([]Place{}, w.Places...)
 	if l := s.a.land(); l != nil && !s.conf.NoLive {
 		out["live"] = l.state()
 	}
@@ -271,6 +275,8 @@ func (s *studio) get(w http.ResponseWriter, r *http.Request) bool {
 		}
 	case "/w/cmd/lists", "/w/cmd/live", "/w/cmd/hint":
 		s.commandsGet(w, r)
+	case "/w/blocks":
+		_ = json.NewEncoder(w).Encode(blockList())
 	case "/w/file":
 		name := filepath.Base(q.Get("name"))
 		if !strings.HasPrefix(name, "export-") {
@@ -709,6 +715,11 @@ func (s *studio) post(w http.ResponseWriter, r *http.Request) error {
 				if x.ID == q.ID {
 					s.W = append(s.W[:i], s.W[i+1:]...)
 					_ = s.store(x.ID, nil)
+					for _, o := range slices.Clone(s.shots) {
+						if o.World == x.ID {
+							s.dropShot(o.ID)
+						}
+					}
 					break
 				}
 			}
@@ -1197,6 +1208,12 @@ func (s *studio) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	case "/w/cmd":
 		s.commandsPost(w, r)
+		return
+	case "/w/area":
+		s.areaPost(w, r)
+		return
+	case "/w/place", "/w/button":
+		s.placesPost(w, r)
 		return
 	case "/w/ai/models":
 		s.mu.Lock()

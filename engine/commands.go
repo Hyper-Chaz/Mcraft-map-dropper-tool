@@ -279,7 +279,7 @@ func (l *live) lists() map[string]any {
 		ench = append(ench, [3]any{e[0], e[1], max(1, n)})
 	}
 	return map[string]any{"ver": g.ver, "items": items, "mobs": named(mobs), "effects": named(pick(g.words("Effect"), usualEffects)), "enchants": ench,
-		"structures": named(pick(g.words("StructureFeature"), usualPlaces)), "biomes": named(pick(g.words("Biome"), usualBiomes)), "rules": gameRules, "known": g.cmds != nil, "usual": usualItems}
+		"structures": named(pick(g.words("StructureFeature"), usualPlaces)), "biomes": named(pick(g.words("Biome"), usualBiomes)), "rules": gameRules, "known": g.cmds != nil, "usual": usualItems, "kits": kits}
 }
 
 // nearby is what changes from one second to the next: who's here, what's near the builder, and how the rules stand.
@@ -583,7 +583,7 @@ func (s *studio) commandsGet(w http.ResponseWriter, r *http.Request) {
 		v = l.nearby()
 	}
 	s.mu.Lock()
-	v["recent"], v["fav"], v["who"] = s.conf.Recent, s.conf.Fav, s.conf.Who
+	v["recent"], v["fav"], v["who"], v["buttons"], v["places"] = s.conf.Recent, s.conf.Fav, s.conf.Who, append([]Button{}, s.conf.Buttons...), append([]Place{}, s.world().Places...)
 	s.mu.Unlock()
 	_ = json.NewEncoder(w).Encode(v)
 }

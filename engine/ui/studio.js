@@ -21,7 +21,7 @@ function tab(t){
   if(t==='world'){aim=null;size();render()}if(t==='builds')builds();if(t==='library')library();if(t==='design')design();if(t==='cmd'){paintCons();cmds.tick()}if(t==='more')more();
 }
 window.goTab=tab;
-window.goBack=()=>{if(!$('full').hidden){closeFull();return true}if(!$('sheet').hidden){shut();return true}if(tabNow==='world'&&(sel||spot)){sel=0;tellSpot();return true}if(tabNow==='drop'){tab('more');return true}if(tabNow!=='world'){tab('world');return true}return false};
+window.goBack=()=>{if(!$('full').hidden){closeFull();return true}if(!$('sheet').hidden){shut();return true}if(tabNow==='world'&&Ar.on()){Ar.stop();render();return true}if(tabNow==='world'&&(sel||spot)){sel=0;tellSpot();return true}if(tabNow==='drop'){tab('more');return true}if(tabNow!=='world'){tab('world');return true}return false};
 
 // ---- faults and sheets
 function fault(m){note=m;for(const e of document.querySelectorAll('.faults'))showFault(e)}
@@ -66,7 +66,8 @@ const them=()=>(W.live&&W.live.players||[]).map(p=>p.name);
 async function travel(b,how,x,y,z,name){
   const lab=b.querySelector('span')||b,t=lab.textContent;b.disabled=true;lab.textContent='Teleporting';const r=await post('/w/go',{How:how,Name:name||'',X:x,Y:y,Z:z});b.disabled=false;lab.textContent=t;if(r.error)return 0;
   if(how!=='bring'&&W.live){const m=W.live.me;cam.x=m[0];cam.z=m[2];cam.k=Math.max(cam.k,3);mapKey='';paintMap()}lab.textContent=how==='bring'?'Done':'He\'s there';setTimeout(()=>{lab.textContent=t},1800);return 1}
-const cmds=Commands({el,btn,svg,hd,J,sheet,shut,copy,cname,state:()=>S,join:()=>joinAct(),I});
+const cmds=Commands({el,btn,svg,hd,J,sheet,shut,copy,cname,state:()=>S,join:()=>joinAct(),I,place:(p,f)=>Ar.place(p,f),show:p=>{shut();tab('world');cam={x:p.x,z:p.z,k:Math.max(4,cam.k)};mapKey='';tellSpot(p.x+.5,p.z+.5)}});
+const Ar=Area({el,btn,svg,hd,J,sheet,shut,I,esc,state:()=>S,world:()=>W,poll:()=>poll(),paint:()=>{mapKey='';paintMap();render()},detail:o=>detail(o),view:b=>{tab('world');cam={x:(b[0]+b[2]+1)/2,z:(b[1]+b[3]+1)/2,k:Math.max(.5,Math.min(8,.6*Math.min(cv.clientWidth/(b[2]-b[0]+1),cv.clientHeight/(b[3]-b[1]+1))))};mapKey='';render()},tools:()=>cmds.ui});
 let aim=null; // where the next build goes, once a spot has been picked
 function buildAt(x,z){asks++;spot=null;aim={x,z};if(libTab==='get')libTab='ready';tab('library')}
 const goes=(x,y,z,few)=>el('div','three',btn('plain',few?'Send Brickie':'Send Brickie here',e=>travel(e.currentTarget,'go',x,y,z)),btn('plain',few?'Bring me':'Bring me here',e=>pickMe(e.currentTarget,n=>[ 'bring',x,y,z,n])),btn('plain','Build here',()=>{closeFull();buildAt(x,z)}));
@@ -89,7 +90,7 @@ function fit(one){
 }
 function paintMap(){
   if(tabNow!=='world'||!W||!cv.width)return;
-  const items=W.world.items,L0=lit(),key=J([cam,sel,items,ghost,W.on,W.part,cv.width,spot,L0]);if(key===mapKey)return;mapKey=key;
+  const items=W.world.items,L0=lit(),key=J([cam,sel,items,ghost,W.on,W.part,cv.width,spot,L0,Ar.key()]);if(key===mapKey)return;mapKey=key;
   const r=devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight,snap=v=>Math.round(v*r)/r,X=x=>(x-cam.x)*cam.k+w/2,Z=z=>(z-cam.z)*cam.k+h/2,close=cam.k>=CLOSE;
   g.setTransform(r,0,0,r,0,0);g.imageSmoothingEnabled=cam.k*r<16;g.fillStyle=close?turf(X,Z):'#41683f';g.fillRect(0,0,w,h);
   const [x0,z0]=toW(0,0),[x1,z1]=toW(w,h),st=cam.k>1.6?16:cam.k>.4?64:256;
@@ -123,6 +124,7 @@ function paintMap(){
   if(L0){const pin=(n,x,z,c)=>{const a=X(x),b=Z(z);if(a<-40||b<-40||a>w+40||b>h+40)return;g.beginPath();g.arc(a,b,7,0,7);g.fillStyle=c;g.fill();g.lineWidth=2.5;g.strokeStyle='#14262c';g.stroke();label(n,a,n==='Brickie'?b+11:b-31,'rgba(20,38,44,.86)',c)};
     for(const p of L0.players)if(p.x!=null)pin(p.name,p.x,p.z,'#8fd0ff');pin('Brickie',L0.me[0],L0.me[2],'#f4c553')}
   if(spot){const sx=X(spot.x),sz=Z(spot.z);g.lineWidth=5;g.strokeStyle='rgba(20,38,44,.8)';g.strokeRect(sx,sz,cam.k,cam.k);g.lineWidth=2.5;g.strokeStyle='#f4c553';g.strokeRect(sx,sz,cam.k,cam.k)}
+  Ar.pins(g,X,Z,w,h,label);Ar.draw(g,X,Z);
   if(cam.k>=3&&(items.length||L0)){ // rulers along two edges: X along the bottom, Z down the side
     const n=[1,2,4,8,16,32].find(n=>n*cam.k>=44)||64,L=34,B=22;g.fillStyle='rgba(20,38,44,.86)';g.fillRect(0,0,L,h);g.fillRect(L,h-B,w-L,B);g.fillStyle='#bcd0d0';g.font='600 12px sans-serif-condensed,"Roboto Condensed",sans-serif';g.textBaseline='middle';
     for(let i=Math.ceil(x0/n)*n;i<x1;i+=n){const p=X(i+(n>1?0:.5));if(p>L+12&&p<w-12)g.fillText(i,p,h-B/2)}g.textAlign='right';for(let i=Math.ceil(z0/n)*n;i<z1;i+=n){const p=Z(i+(n>1?0:.5));if(p>66&&p<h-B-6)g.fillText(i,L-5,p)}
@@ -143,15 +145,19 @@ async function tellSpot(x,z){
 const hit=(x,z)=>{const l=[...W.world.items].reverse();return l.find(i=>!i.terrain&&x>=i.x&&z>=i.z&&x<i.x+i.w&&z<i.z+i.d)||l.find(i=>x>=i.x&&z>=i.z&&x<i.x+i.w&&z<i.z+i.d)};
 const pts=new Map(),mid=()=>{const a=[...pts.values()];return a.length>1?[(a[0][0]+a[1][0])/2,(a[0][1]+a[1][1])/2,Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1])]:[...a[0],0]};
 const at=e=>{const b=cv.getBoundingClientRect();return[e.clientX-b.left,e.clientY-b.top]};
-cv.onpointerdown=e=>{if(!W)return;cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,at(e));const m=mid(),[x,z]=toW(m[0],m[1]),it=W.world.items.find(i=>i.id===sel);
+const PX=x=>(x-cam.x)*cam.k+cv.clientWidth/2,PZ=z=>(z-cam.z)*cam.k+cv.clientHeight/2;
+cv.onpointerdown=e=>{if(!W)return;cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,at(e));const m=mid(),[x,z]=toW(m[0],m[1]);if(Ar.on()){drag={m,moved:pts.size>1?99:0,item:null,x,z,area:pts.size===1&&Ar.grab(m[0],m[1],PX,PZ,x,z)};if(pts.size>1)Ar.drop();return}const it=W.world.items.find(i=>i.id===sel);
   drag={m,moved:0,item:!W.on&&pts.size===1&&it&&x>=it.x&&z>=it.z&&x<it.x+it.w&&z<it.z+it.d?it:null,x,z};if(pts.size>1){drag.item=null;ghost=null;drag.moved=99}};
 cv.onpointermove=e=>{if(!pts.has(e.pointerId)||!drag)return;pts.set(e.pointerId,at(e));const m=mid(),dx=m[0]-drag.m[0],dy=m[1]-drag.m[1];drag.moved+=Math.abs(dx)+Math.abs(dy);if(drag.moved<7)return;
+  if(drag.area){Ar.pull(...toW(m[0],m[1]));paintMap();return}
   if(drag.item){const [x,z]=toW(m[0],m[1]);ghost={id:drag.item.id,x:Math.round(drag.item.x+x-drag.x),z:Math.round(drag.item.z+z-drag.z)};paintMap();return}
   if(m[2]&&drag.m[2]){zoomAt(m[2]/drag.m[2],m)}
   cam.x-=dx/cam.k;cam.z-=dy/cam.k;drag.m=m;paintMap()};
-const lift=async e=>{if(!pts.delete(e.pointerId)||!drag)return;const d=drag;if(pts.size){drag={...d,m:mid(),item:null,moved:99};return}drag=null;
+const lift=async e=>{if(!pts.delete(e.pointerId)||!drag)return;const d=drag;if(pts.size){drag={...d,m:mid(),item:null,area:false,moved:99};return}drag=null;
+  if(Ar.on()){Ar.drop();mapKey='';paintMap();render();return}
   if(ghost){const p=ghost;const i=W.world.items.find(i=>i.id===p.id);if(i&&(i.x!==p.x||i.z!==p.z)){i.x=p.x;i.z=p.z;await post('/w/set',{ID:p.id,X:p.x,Z:p.z})}ghost=null;paintMap();render();return}
   if(d.moved<7&&e.type==='pointerup'){const [x,z]=toW(d.m[0],d.m[1]),i=hit(x,z),t=performance.now(),twice=t-lastTap<320;lastTap=twice?0:t;if(twice&&!W.on){if(sel){sel=0;render()}glide(cam.k<CLOSE?Math.max(2.5,Math.min(7,9/cam.k)):2.2,[d.m[0],d.m[1]]);return}
+    const pl=Ar.placeNear(d.m[0],d.m[1],PX,PZ);if(pl){sel=0;tellSpot(pl.x+.5,pl.z+.5);return}
     if(i&&(i.status!=='built'||!lit())&&!W.on){asks++;spot=null;sel=i.id;render();return}sel=0;tellSpot(x,z)}};
 cv.onpointerup=cv.onpointercancel=lift;
 cv.addEventListener('wheel',e=>{e.preventDefault();zoomAt(Math.exp(-e.deltaY*.0015),at(e))},{passive:false});
@@ -207,21 +213,22 @@ function render(){
   if(spot&&lit()&&spot.on!==W.live.id&&inLive(W.live,spot.x,spot.z)){tellSpot(spot.x,spot.z);return} // its land has only just arrived
   const b=$('blank'),j=S&&S.joined,L=W.liveOn,t=!L?'What goes in this world?':j?'Reading the land round Brickie':'Your world shows up here',sw=$('livesw');sw.setAttribute('aria-checked',String(!!L));
   b.hidden=!!(W.world.items.length||lit()||spot);if(!b.hidden&&b.dataset.k!==t){b.dataset.k=t;b.textContent='';b.append(el('span','big',t),el('p','',!L?'Tap a tile, then Build here. Add as many maps as you like, then turn them, move them or change how deep they sit.':j?'This takes a few seconds.':`Join your ${cname()} to see it live. Or switch Live off to plan on an empty map.`))}
-  $('who').hidden=!lit();paintMap();document.querySelectorAll('#t-world .faults').forEach(showFault);tilebar();
+  $('who').hidden=$('areab').hidden=!lit();if(Ar.on()&&!lit())Ar.stop();$('areab').setAttribute('aria-pressed',String(Ar.on()));paintMap();document.querySelectorAll('#t-world .faults').forEach(showFault);tilebar();
 }
 const goBtn=(a,c)=>{const g=btn('go'+(a.stop?' stop':'')+(c||''),a.t,a.f||(()=>{}));g.disabled=!a.f;return g};
 const act4=(ic,l,f,c)=>{const b=btn(c||'',[svg(I[ic]),el('span','',l)],f||(()=>{}));b.disabled=!f;return b};
-const howFar=()=>{const p=W.progress,sh=Math.floor(100*(W.part?W.part.share:0));return{sh,t:W.on?p.phase||'Getting ready':W.part&&W.part.details?'Every block is in. Signs, beds and plants are left to do.':`Paused at ${sh}%`,left:W.on?left(p):''}};
+const howFar=()=>{const p=W.progress,sh=Math.floor(100*(W.job?(p.total?p.done/p.total:0):W.part?W.part.share:0));return{sh,t:W.on?p.phase||'Getting ready':W.part&&W.part.details?'Every block is in. Signs, beds and plants are left to do.':`Paused at ${sh}%`,left:W.on?left(p):''}};
 // The bar under the map never moves. Its four buttons act on whatever is picked, and are greyed out when there's nothing for them to do.
 function tilebar(){
+  const ar=Ar.on()&&!W.on;$('tb-area').hidden=!ar;if(ar){$('tb-ask').hidden=$('tb-main').hidden=true;dockKey='';Ar.bar();return}
   const it=W.world.items.find(i=>i.id===sel),j=!!(S&&S.joined),l=W.live,on=W.on,a=action(),h=howFar(),busy=S&&(S.busy||S.running);
-  const key=J([it,spot,j,W.liveOn,on,on?h:0,a.t,busy,W.ask,W.sunk,W.fresh,W.world.dirty,W.world.paused,W.world.items.length,l&&[l.got,l.waiting>0,l.proof,l.box,!!l.squares.length,them()],S&&[S.finding,S.hosts]]);if(key===dockKey)return;dockKey=key;
+  const key=J([it,spot,W.places,j,W.liveOn,on,on?h:0,a.t,busy,W.ask,W.sunk,W.fresh,W.world.dirty,W.world.paused,W.world.items.length,l&&[l.got,l.waiting>0,l.proof,l.box,!!l.squares.length,them()],S&&[S.finding,S.hosts]]);if(key===dockKey)return;dockKey=key;
   const ask=!on&&decision();$('tb-ask').hidden=!ask;$('tb-main').hidden=!!ask;if(ask){$('tb-ask').replaceChildren(...ask);return}
   const own=spot&&W.world.items.find(i=>i.id===spot.item),n=$('tb-name'),say=$('tb-say'),x=$('tb-x'),b=l&&l.box;
   $('tb-meter').hidden=!on;$('tb-meter').firstChild.style.width=h.sh+'%';x.hidden=true;
   if(on&&!spot){n.textContent=h.t;say.textContent=h.sh+'% done'+(h.left?', '+h.left:'')}
   else if(it){n.textContent=it.name;say.textContent=`${stat[it.status]}. ${it.w} by ${it.d}. Drag it to move it.`;x.hidden=false;x.textContent='Done';x.onclick=()=>{sel=0;render()}}
-  else if(spot){n.textContent=spot.name||'Looking';say.textContent=`X ${spot.x}, ${spot.y==null?'':`Y ${spot.y}, `}Z ${spot.z}${own?`, in ${own.name}`:''}`;if(own&&!on){x.hidden=false;x.textContent='Edit build';x.onclick=()=>editSheet(own.id)}}
+  else if(spot){n.textContent=spot.name||'Looking';say.textContent=`X ${spot.x}, ${spot.y==null?'':`Y ${spot.y}, `}Z ${spot.z}${own?`, in ${own.name}`:''}`;const pl=W.places.find(p=>p.x===spot.x&&p.z===spot.z);if(pl)n.textContent=pl.name;if(pl&&!on){x.hidden=false;x.textContent='Edit place';x.onclick=()=>Ar.place(pl)}else if(own&&!on){x.hidden=false;x.textContent='Edit build';x.onclick=()=>editSheet(own.id)}else if(!on&&spot.y!=null){x.hidden=false;x.textContent='Save place';const p=spot;x.onclick=()=>Ar.place({name:'',x:p.x,y:p.y+1,z:p.z})}}
   else{n.textContent=W.world.items.length?'Tap a tile or a build':'Tap a tile';say.textContent=!W.liveOn?'Live is off, so this shows only your builds.':!j?`Join your ${cname()} to see your world live.`:!l||!l.got?'Reading the land round Brickie.':!l.proof?`On the ${cname()}, pause and set Brickie to Operator.`:`Brickie can see ${esc(b[2]-b[0]+1)} by ${esc(b[3]-b[1]+1)} blocks${l.waiting?', and is still reading':''}.`}
   const acts=$('tb-acts'),go=$('tb-go');
   if(it&&!on)acts.replaceChildren(act4('turn','Turn',()=>post('/w/set',{ID:it.id,Rot:it.rot+1})),act4('cube','3D view',()=>openFull({item:it.id,v:Date.now()},{title:it.name})),act4('edit','Edit',()=>editSheet(it.id)),act4('bin','Remove',()=>removeIt(it),'bad'));
@@ -337,16 +344,18 @@ function helpSheet(){
   const n=cname(),p=(h,...l)=>[el('h2','grp',h),el('ol','',l.map(t=>el('li','',t)))];
   sheet('How to use MapDrop',...p('Join your world',`On the ${n}, open a world in Creative with cheats on, and turn on Visible to LAN players.`,`On the Live Map, tap Find my ${n} and join. Your phone needs the same Wi-Fi.`,`On the ${n}, pause and set Brickie to Operator. He needs this every time he joins.`),
     ...p('Build something','Tap Bring Brickie to me, and the land round you appears on the Live Map.','Tap a tile, then Build here, and choose from the library.','Drag it to move it. Then tap Build.'),
+    ...p('Work on an area','On the Live Map, tap the dotted square. Drag the box and its corners over what you want.','Save keeps a copy you can put back. Copy puts it in your Library. Level, Fill, Swap, Trees and Clear change it, and Undo takes that back.'),
     ...p('Send commands','Open Commands and pick a player, everyone, or a mob Brickie can see.','Tap what to do, such as Give or Teleport. Or type any command, and pick from the suggestions.'),
     ...p('Get about','Tap a tile, then Send Brickie or Bring me.','See in 3D works the same way: tap any block.'),btn('go','Got it',shut));
 }
 let moreKey='';
 function more(){
-  if(!W)return;document.querySelectorAll('#t-more .faults').forEach(showFault);const j=S&&S.joined,a=S&&S.account||{},w=W.world,n=w.items.length,k=J([j,S&&S.host,W.console,w.name,n,W.worlds.length,a.signedIn,W.details,W.gentle,cat&&cat.version]);if(k===moreKey)return;moreKey=k;
+  if(!W)return;document.querySelectorAll('#t-more .faults').forEach(showFault);const j=S&&S.joined,a=S&&S.account||{},w=W.world,n=w.items.length,k=J([j,S&&S.host,W.console,w.name,n,W.worlds.length,a.signedIn,W.details,W.gentle,W.saves.length,W.undos.length,cat&&cat.version]);if(k===moreKey)return;moreKey=k;
   const r=(ic,t,d,f)=>btn('bld menu',[svg(I[ic]),el('span','',el('b','',t),el('small','',d)),svg('M9 5l7 7-7 7')],f);
   $('more').replaceChildren(el('div','gap',
     r('link',`Your ${cname()}`,j?`Joined "${S.host.world}"`:'Not joined. Choose your console and join your world.',consoleSheet),
     r('plans','Worlds',`${w.name}, with ${n===1?'1 build':n+' builds'}. Keep a separate plan for each Minecraft world.`,worldsSheet),
+    r('keep','Saved areas',W.saves.length?`${W.saves.length===1?'1 copy':W.saves.length+' copies'} of parts of your world${W.undos.length?', and recent changes to undo':''}.`:'Keep a copy of part of your world, and put it back later.',()=>Ar.saved()),
     r('set','Building options',`${W.details?'Finishes signs, chests and beds':'Leaves signs, chests and beds'}. ${W.gentle?'Builds gently.':'Builds at full speed.'}`,optionsSheet),
     r('user','Sign Brickie in',a.signedIn?'Signed in.':"Only if your world won't take guests.",accountSheet)),
     el('div','gap',r('one','One map','The original screen. Fills a new world with a single map.',()=>tab('drop')),
@@ -377,7 +386,7 @@ function library(){
   else if(libTab==='get')sites(b);
   else{b.append(el('div','two',btn('plain','Open a file',()=>pickFor('library')),btn('plain','Find maps to download',()=>tab('get'))),el('p','say','Opens .mcworld, Java .zip, .mcstructure, .schem, .litematic and .schematic files.'));
     if(!W.library||!W.library.length)b.append(el('p','','Nothing here yet. Maps you open and designs you save are kept here.'));
-    else{const box=el('div','cards');for(const e of W.library)box.append(c('/w/top.png?'+q({t:T,src:J({kind:'lib',id:e.id})}),e.name,(e.kind==='design'?'Your design':e.from+' map')+`, ${e.w} by ${e.d}`,()=>detail({src:{kind:'lib',id:e.id},name:e.name,entry:e}),1));b.append(box)}}
+    else{const box=el('div','cards');for(const e of W.library)box.append(c('/w/top.png?'+q({t:T,src:J({kind:'lib',id:e.id})}),e.name,(e.kind==='design'?'Your design':e.from==='Copied'?'Copied':e.from+' map')+`, ${e.w} by ${e.d}`,()=>detail({src:{kind:'lib',id:e.id},name:e.name,entry:e}),1));b.append(box)}}
 }
 $('openf').onclick=()=>pickFor('library');
 for(const x of $('libseg').children)x.onclick=()=>{libTab=x.dataset.k;library();$('libs').parentNode.scrollTop=0};
@@ -394,7 +403,7 @@ async function waitImport(){const was=W.last;for(let i=0;i<12000;i++){await new 
 // ---- one thing in detail, before it goes on the map
 function detail(o){
   let src={...o.src},v,timer;const it=o.item,p=src.kind==='preset'?cat.presets.find(x=>x.id===src.id):null,e=src.kind==='lib'?W.library.find(x=>x.id===src.id):null;
-  const box=el('div','view'),opts=el('div',''),say=el('p','say',p?p.about+'.':src.kind==='biome'?'Slopes to flat ground at its edges.':e?`${e.w} by ${e.d}, ${e.h} high. `+(e.area?`This part is round X ${e.area.CX}, Z ${e.area.CZ} of the original.`:e.kind==='map'?'The whole map.':'')+(e.has?` Has ${e.has}${W.details?', added at the end of a build':''}.`:''):''),est=el('p','say');
+  const box=el('div','view'),opts=el('div',''),say=el('p','say',p?p.about+'.':src.kind==='biome'?'Slopes to flat ground at its edges.':e?`${e.w} by ${e.d}, ${e.h} high. `+(e.area?`This part is round X ${e.area.CX}, Z ${e.area.CZ} of the original.`:e.from==='Copied'?'Copied from your world.':e.kind==='map'?'The whole map.':'')+(e.has?` Has ${e.has}${W.details?', added at the end of a build':''}.`:''):''),est=el('p','say');
   let asked='';const guess=async()=>{const k=J(src)+W.console+W.gentle;if(k===asked)return;asked=k;est.textContent='Working out how long it takes';try{const r=await fetch('/w/estimate?'+q({src:J(src)}),{headers:hd}),x=r.ok?await r.json():null;if(k===asked)est.textContent=x?`Takes ${x.secs<50?'less than a minute':'about '+dur(x.secs)} to build${x.steps>=1000?` (${x.rough?'roughly ':''}${esc(x.steps<1e4?x.steps:Math.round(x.steps/1000)*1000)} steps)`:''}.`:''}catch(e){if(k===asked)est.textContent=''}};let wait;
   const show=()=>{clearTimeout(timer);clearTimeout(wait);timer=setTimeout(()=>v.show({src:J(src)}),src.kind==='biome'?180:0);wait=setTimeout(guess,src.kind==='biome'?700:60)};
   const seg=(l,cur,f)=>{const s=el('div','seg');l.forEach((t,i)=>{const b=btn('',t,()=>{f(i,t);[...s.children].forEach((c,k)=>c.setAttribute('aria-pressed',String(k===i)));show()});b.setAttribute('aria-pressed',String(cur===i));s.append(b)});return s};
@@ -498,7 +507,7 @@ function poll(){return polling||(polling=(async()=>{try{const s=await fetch('/w/
     if(tabNow==='world'||tabNow==='builds')render();else if(tabNow==='more')more();else if(tabNow==='library')library();else if(tabNow==='design')design();else if(tabNow==='cmd'){paintCons();document.querySelectorAll('#t-cmd .faults').forEach(showFault);await cmds.tick()}
     for(const e of document.querySelectorAll('#sheet .faults'))showFault(e)}catch(e){dockKey=topKey=listKey=moreKey='';if(!/fetch/i.test(e.message))console.error('MapDrop screen: '+e.message)}polling=null})())}
 (async()=>{
-  document.querySelectorAll('#tabs button').forEach(b=>{b.prepend(el('i','',svg(I[b.dataset.i])));b.onclick=()=>tab(b.dataset.t)});$('fit').append(svg(I.fit));$('who').append(svg(I.me));$('zin').append(svg(I.plus));$('zout').append(svg(I.minus));
+  document.querySelectorAll('#tabs button').forEach(b=>{b.prepend(el('i','',svg(I[b.dataset.i])));b.onclick=()=>tab(b.dataset.t)});$('fit').append(svg(I.fit));$('who').append(svg(I.me));$('areab').append(svg(I.area));$('areab').onclick=()=>{if(Ar.on())Ar.stop();else{asks++;const p=spot;sel=0;spot=null;Ar.start(p?p.x:cam.x,p?p.z:cam.z,cam.k,cv.clientWidth,cv.clientHeight)}render()};$('zin').append(svg(I.plus));$('zout').append(svg(I.minus));
   cat=await fetch('/w/catalog',{headers:hd}).then(r=>r.json());await poll();
   const s=await fetch('/state',{headers:hd}).then(r=>r.json()).catch(()=>null);
   tab(s&&(s.halfway&&!s.done||s.running)?'drop':'world'); // an unfinished one-map build opens where it was left

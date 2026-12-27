@@ -80,6 +80,7 @@ type World struct {
 	Fixed  bool    `json:"fixed,omitempty"`  // the player chose the ground height, so it isn't measured
 	Dug    *int32  `json:"dug,omitempty"`    // how far down a hole goes that the next build has to fill
 	Marked bool    `json:"marked,omitempty"` // a hidden mark was left in the Minecraft world, to know it by
+	Places []Place `json:"places,omitempty"`
 
 	sv *saved // stands in for what's kept of the player's world, while a build is being worked out
 }
@@ -293,6 +294,9 @@ type studio struct {
 	fitted   map[string]*patch
 	savedMu  sync.Mutex
 	savedAll map[string]*saved
+	shots    []*Shot
+	jobName  string // the work being done on an area, if that's what is running
+	did      *did
 }
 
 type config struct {
@@ -306,6 +310,7 @@ type config struct {
 	Recent    []string           `json:"recent,omitempty"` // commands typed lately, and the ones worth keeping
 	Fav       []string           `json:"fav,omitempty"`
 	Who       string             `json:"who,omitempty"` // the player commands were last for
+	Buttons   []Button           `json:"buttons,omitempty"`
 }
 
 func (s *studio) world() *World {
