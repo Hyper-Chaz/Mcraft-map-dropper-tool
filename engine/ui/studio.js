@@ -1,0 +1,378 @@
+// The World, Library and Design screens, and the tabs that hold them together with the original one-map screen.
+(()=>{
+const $=id=>document.getElementById(id),A=window.Android,T=new URLSearchParams(location.search).get('t');
+const el=(tag,cls,...kids)=>{const e=document.createElement(tag);if(cls)e.className=cls;for(const k of kids.flat())if(k!=null&&k!==false)e.append(k);return e};
+const btn=(cls,text,f,label)=>{const b=el('button',cls);b.type='button';if(typeof text==='string')b.textContent=text;else b.append(...[].concat(text));b.onclick=f;if(label)b.setAttribute('aria-label',label);return b};
+const svg=d=>{const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('aria-hidden','true');const p=document.createElementNS(s.namespaceURI,'path');p.setAttribute('d',d);s.append(p);return s};
+const I={turn:'M20 11a8 8 0 1 0-2.3 6M20 4v7h-7',cube:'M12 3 4 7.5v9L12 21l8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9',fit:'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',bin:'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13',grow:'M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5',move:'M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3',plus:'M12 5v14M5 12h14',world:'M3 7l6-3 6 3 6-3v13l-6 3-6-3-6 3zM9 4v13M15 7v13',lib:'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',design:'M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3',drop:'M12 3v12M7 10l5 5 5-5M4 20h16',one:'M4 9V4h16v5M4 15v5h16v-5M12 8v8M9 13l3 3 3-3',minus:'M5 12h14',file:'M6 3h8l4 4v14H6zM14 3v4h4',again:'M4 11a8 8 0 1 1 2.3 6M4 4v7h7',save:'M12 4v11M7 11l5 5 5-5M5 20h14'};
+const esc=n=>Number(n).toLocaleString('en-GB'),J=JSON.stringify,hd={'X-Token':T};
+const post=async(p,b,raw)=>{let r;try{r=await fetch(p,{method:'POST',headers:hd,body:raw?b:b===undefined?undefined:J(b)}).then(x=>x.json())}catch(e){r={error:'MapDrop stopped answering. Close the app and open it again.'}}if(r.error)fault(r.error);await poll();return r};
+let W=null,D=null,cat=null,tabNow='world',sel=0,note='',wantFor='',adding=null;
+
+// ---- console names
+const cname=()=>({xbox:'Xbox',ps5:'PS5',switch:'Switch'})[W?W.console:'xbox']||'Xbox';
+const paintNames=()=>{window.C=cname();document.querySelectorAll('.cn').forEach(e=>{if(e.textContent!==C)e.textContent=C})};
+
+// ---- tabs
+function tab(t){
+  tabNow=t;for(const k of['world','library','get','design','drop'])$('t-'+k).hidden=k!==t;
+  document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.t===t)));
+  document.body.classList.toggle('w',t!=='drop');if(t==='drop'){scrollTo(0,0);dispatchEvent(new Event('resize'))}
+  if(t==='world'){size();render()}if(t==='library')library();if(t==='get')sites();if(t==='design')design();
+}
+window.goTab=tab;
+window.goBack=()=>{if(!$('full').hidden){closeFull();return true}if(!$('sheet').hidden){shut();return true}if(tabNow==='world'&&sel){sel=0;render();return true}if(tabNow!=='world'){tab('world');return true}return false};
+
+// ---- faults and sheets
+function fault(m){note=m;for(const e of document.querySelectorAll('.faults'))showFault(e)}
+function showFault(e){
+  const m=note||(W&&W.ai.error&&tabNow==='design'?W.ai.error:'')||(tabNow!=='drop'&&S&&S.error)||'';if(e.dataset.m===m)return;e.dataset.m=m;e.textContent='';if(!m)return;
+  const [a,...b]=m.split('\n'),bx=el('div','fault',el('p','',a));bx.setAttribute('role','alert');if(b.length)bx.append(el('small','',b.join(' ')));
+  if(/Copy report/.test(m))bx.append(btn('','Copy report',async ev=>{const t=await fetch('/report',{headers:hd}).then(r=>r.text());copy(t);ev.target.textContent='Copied. Paste it into the chat'}));
+  bx.append(btn('','Dismiss',()=>{note='';post('/w/calm');fetch('/dismiss',{method:'POST',headers:hd});if(S)S.error='';fault('')}));e.append(bx);
+}
+const copy=t=>{if(A&&A.copy)A.copy(t);else navigator.clipboard&&navigator.clipboard.writeText(t)};
+let onShut=null;
+function sheet(title,...kids){
+  shut();const h=el('div','top',el('h2','',title),btn('shut','×',shut,'Close')),b=el('div','',h,...kids.flat().filter(Boolean));b.setAttribute('role','dialog');b.setAttribute('aria-label',title);
+  const f=el('div','faults');b.insertBefore(f,b.children[1]||null);$('sheet').append(b);$('sheet').hidden=false;showFault(f);return b;
+}
+function shut(){if(onShut){const f=onShut;onShut=null;f()}$('sheet').textContent='';$('sheet').hidden=true}
+$('sheet').onclick=e=>{if(e.target===$('sheet'))shut()};
+
+// ---- 3D
+const q=o=>Object.entries(o).filter(([,v])=>v!==''&&v!=null).map(([k,v])=>k+'='+encodeURIComponent(v)).join('&');
+const look=Look({el,btn,svg,q,hd,copy,esc,I}),view3d=look.view3d,openFull=look.open,closeFull=look.close;
+
+// ---- the map
+const cv=$('mapc'),g=cv.getContext('2d'),tops=new Map(),near=new Map(),ZMAX=96;let cam={x:0,z:0,k:3},drag=null,ghost=null,fitted='',mapKey='',spot=null,asks=0,lastTap=0;
+const toW=(px,py)=>[(px-cv.clientWidth/2)/cam.k+cam.x,(py-cv.clientHeight/2)/cam.k+cam.z];
+function size(){const r=devicePixelRatio||1,w=cv.clientWidth*r|0,h=cv.clientHeight*r|0;if(w&&(cv.width!==w||cv.height!==h)){cv.width=w;cv.height=h;mapKey=''}}
+const picture=(m,k,u,max)=>{let i=m.get(k);if(i){m.delete(k);m.set(k,i);return i}i=new Image();i.onload=()=>{i.ok=1;mapKey='';paintMap()};i.onerror=()=>m.delete(k);i.src=u;m.set(k,i);while(m.size>max)m.delete(m.keys().next().value);return i};
+const topOf=it=>{const k=J(it.src)+it.rot;return picture(tops,k,'/w/top.png?'+q({t:T,src:J(it.src),rot:it.rot}),120)};
+// Close up, the map swaps to pieces of 48 blocks a side, with 16 pixels to a block.
+const PIECE=48,CLOSE=5.5,pieceOf=(it,x,z)=>{const k=J(it.src)+it.rot+':'+x+','+z;return picture(near,k,'/w/close.png?'+q({t:T,src:J(it.src),rot:it.rot,x,z}),40)};
+let lawn=null;
+function turf(X,Z){ // grass, close up
+  if(!lawn){const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d');let n=7;const rnd=()=>(n=(n*16807)%2147483647)/2147483647;for(let i=0;i<4096;i++){const v=rnd()*22-11;x.fillStyle=`rgb(${65+v},${104+v},${63+v*.8})`;x.fillRect(i%64,i>>6,1,1)}lawn=g.createPattern(c,'repeat')}
+  const s=cam.k/16;lawn.setTransform(new DOMMatrix([s,0,0,s,X(0),Z(0)]));return lawn;
+}
+function fit(one){
+  const l=one&&one.w?[one]:W?W.world.items:[];if(!l.length||!cv.clientWidth){cam={x:0,z:0,k:3};mapKey='';return}
+  const a=[Math.min(...l.map(i=>i.x)),Math.min(...l.map(i=>i.z)),Math.max(...l.map(i=>i.x+i.w)),Math.max(...l.map(i=>i.z+i.d))];
+  cam={x:(a[0]+a[2])/2,z:(a[1]+a[3])/2,k:Math.max(.12,Math.min(8,.8*Math.min(cv.clientWidth/(a[2]-a[0]),Math.max(120,cv.clientHeight-70)/(a[3]-a[1]))))};cam.z-=28/cam.k;mapKey='';
+}
+function paintMap(){
+  if(tabNow!=='world'||!W||!cv.width)return;
+  const items=W.world.items,key=J([cam,sel,items,ghost,W.on,W.part,cv.width,spot]);if(key===mapKey)return;mapKey=key;
+  const r=devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight,snap=v=>Math.round(v*r)/r,X=x=>(x-cam.x)*cam.k+w/2,Z=z=>(z-cam.z)*cam.k+h/2,close=cam.k>=CLOSE;
+  g.setTransform(r,0,0,r,0,0);g.imageSmoothingEnabled=cam.k*r<16;g.fillStyle=close?turf(X,Z):'#41683f';g.fillRect(0,0,w,h);
+  const [x0,z0]=toW(0,0),[x1,z1]=toW(w,h),st=cam.k>1.6?16:cam.k>.4?64:256;
+  const lines=(n,c)=>{g.strokeStyle=c;g.lineWidth=1;g.beginPath();for(let i=Math.ceil(x0/n)*n;i<x1;i+=n){const p=snap(X(i))+.5/r;g.moveTo(p,0);g.lineTo(p,h)}for(let i=Math.ceil(z0/n)*n;i<z1;i+=n){const p=snap(Z(i))+.5/r;g.moveTo(0,p);g.lineTo(w,p)}g.stroke()};
+  lines(st,'rgba(12,30,24,.16)');lines(st*4,'rgba(12,30,24,.24)');
+  if(items.length&&!close){g.fillStyle='#f4c553';g.beginPath();g.moveTo(X(0),Z(0)-7);g.lineTo(X(0)+5,Z(0));g.lineTo(X(0),Z(0)+7);g.lineTo(X(0)-5,Z(0));g.fill()}
+  for(const it of items){ // where something was, if it's moving
+    if(it.status==='moved'&&it.built){const b=it.built.Box;g.setLineDash([4,4]);g.strokeStyle='#ff8d78';g.lineWidth=1.5;g.strokeRect(X(b.X1),Z(b.Z1),(b.X2-b.X1+1)*cam.k,(b.Z2-b.Z1+1)*cam.k);g.setLineDash([])}
+  }
+  for(const it of items){
+    const p=ghost&&ghost.id===it.id?ghost:it,i=topOf(it),px=X(p.x),pz=Z(p.z),pw=it.w*cam.k,pd=it.d*cam.k;if(px>w||pz>h||px+pw<0||pz+pd<0)continue;
+    g.imageSmoothingEnabled=cam.k<1;
+    const far=(a,b,c,d)=>{if(!i.ok)return;const u=i.width/it.w,v=i.height/it.d;g.drawImage(i,a*u,b*v,(c-a)*u,(d-b)*v,snap(X(p.x+a)),snap(Z(p.z+b)),snap(X(p.x+c))-snap(X(p.x+a)),snap(Z(p.z+d))-snap(Z(p.z+b)))};
+    if(!i.ok){g.fillStyle='rgba(20,38,44,.4)';g.fillRect(px,pz,pw,pd)}
+    if(!close)far(0,0,it.w,it.d);
+    else for(let a=Math.max(0,Math.floor((x0-p.x)/PIECE));a*PIECE<it.w&&p.x+a*PIECE<x1;a++)for(let b=Math.max(0,Math.floor((z0-p.z)/PIECE));b*PIECE<it.d&&p.z+b*PIECE<z1;b++){
+      const c=pieceOf(it,a,b),A0=a*PIECE,B0=b*PIECE,A1=Math.min(it.w,A0+PIECE),B1=Math.min(it.d,B0+PIECE);if(!c.ok){far(A0,B0,A1,B1);continue}
+      g.imageSmoothingEnabled=cam.k*r<16;const sx=snap(X(p.x+A0)),sz=snap(Z(p.z+B0));g.drawImage(c,sx,sz,snap(X(p.x+A1))-sx,snap(Z(p.z+B1))-sz)}
+    const on=it.id===sel;g.lineWidth=on?3:close?2:1.5;g.strokeStyle=on?'#fff':it.status==='built'?'rgba(140,207,120,.95)':'#f4c553';if(!on&&it.status!=='built')g.setLineDash([6,4]);
+    if(on||!it.terrain||it.status!=='built')g.strokeRect(px,pz,pw,pd);g.setLineDash([]);
+  }
+  if(cam.k>=14)lines(1,`rgba(8,20,16,${Math.min(.3,(cam.k-10)/70).toFixed(2)})`);
+  if(cam.k>=9)lines(16,'rgba(8,20,16,.38)');
+  const label=(t,x,y,f,c)=>{const tw=g.measureText(t).width;g.fillStyle=f;g.fillRect(x-tw/2-6,y,tw+12,19);g.fillStyle=c;g.fillText(t,x,y+3)};
+  g.font='600 13px sans-serif-condensed,"Roboto Condensed",sans-serif';g.textAlign='center';g.textBaseline='top';
+  for(const it of items){const p=ghost&&ghost.id===it.id?ghost:it,pw=it.w*cam.k;if(pw<26&&it.id!==sel||close&&it.id!==sel)continue;label(pw<90&&it.name.length>16&&it.id!==sel?it.name.slice(0,14)+'…':it.name,X(p.x)+pw/2,Z(p.z)+it.d*cam.k+4,'rgba(20,38,44,.86)','#e6f0ee')}
+  if(spot){const sx=X(spot.x),sz=Z(spot.z);g.lineWidth=5;g.strokeStyle='rgba(20,38,44,.8)';g.strokeRect(sx,sz,cam.k,cam.k);g.lineWidth=2.5;g.strokeStyle='#f4c553';g.strokeRect(sx,sz,cam.k,cam.k)}
+  if(cam.k>=3&&items.length){ // rulers along two edges: X along the bottom, Z down the side
+    const n=[1,2,4,8,16,32].find(n=>n*cam.k>=44)||64,L=34,B=22;g.fillStyle='rgba(20,38,44,.86)';g.fillRect(0,0,L,h);g.fillRect(L,h-B,w-L,B);g.fillStyle='#bcd0d0';g.font='600 12px sans-serif-condensed,"Roboto Condensed",sans-serif';g.textBaseline='middle';
+    for(let i=Math.ceil(x0/n)*n;i<x1;i+=n){const p=X(i+(n>1?0:.5));if(p>L+12&&p<w-12)g.fillText(i,p,h-B/2)}g.textAlign='right';for(let i=Math.ceil(z0/n)*n;i<z1;i+=n){const p=Z(i+(n>1?0:.5));if(p>66&&p<h-B-6)g.fillText(i,L-5,p)}
+    g.fillStyle='#f4c553';g.textAlign='center';g.fillText('Z',L/2,h-B/2)}
+}
+const zoomAt=(k,p)=>{p=p||[cv.clientWidth/2,cv.clientHeight/2];const [bx,bz]=toW(...p);cam.k=Math.max(.12,Math.min(ZMAX,cam.k*k));const [ax,az]=toW(...p);cam.x+=bx-ax;cam.z+=bz-az;paintMap()};
+function glide(k,p){const still=matchMedia('(prefers-reduced-motion:reduce)').matches;let n=still?1:9;const f=k**(1/n),go=()=>{zoomAt(f,p);if(--n>0)requestAnimationFrame(go)};go()}
+// Close up, a tap says which block that is and where it is in the world.
+async function tellSpot(x,z){
+  const b=$('spot'),n=++asks;if(x==null){spot=null;b.hidden=true;paintMap();return}
+  x=Math.floor(x);z=Math.floor(z);spot={x,z};paintMap();const it=hit(x,z);b.textContent='';b.hidden=false;
+  if(!it){b.append(el('b','','Open ground'),`X ${x}, Z ${z}`);return}
+  b.append(el('b','',it.name),`X ${x}, Z ${z}`);
+  try{const f=await fetch('/w/at?'+q({item:it.id,x:x-it.x,z:z-it.z,y:'top'}),{headers:hd}).then(r=>r.json());if(n!==asks)return;b.textContent='';b.append(el('b','',f.hit?f.name:'Grass'),f.world?`X ${f.world[0]}, Y ${f.world[1]}, Z ${f.world[2]}`:`X ${x}, Z ${z}`,el('br'),btn('',`Move or change ${it.name}`,()=>{tellSpot();sel=it.id;fit(it);render()}))}catch(e){}
+}
+const hit=(x,z)=>{const l=[...W.world.items].reverse();return l.find(i=>!i.terrain&&x>=i.x&&z>=i.z&&x<i.x+i.w&&z<i.z+i.d)||l.find(i=>x>=i.x&&z>=i.z&&x<i.x+i.w&&z<i.z+i.d)};
+const pts=new Map(),mid=()=>{const a=[...pts.values()];return a.length>1?[(a[0][0]+a[1][0])/2,(a[0][1]+a[1][1])/2,Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1])]:[...a[0],0]};
+const at=e=>{const b=cv.getBoundingClientRect();return[e.clientX-b.left,e.clientY-b.top]};
+cv.onpointerdown=e=>{if(!W)return;cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,at(e));const m=mid(),[x,z]=toW(m[0],m[1]),it=W.world.items.find(i=>i.id===sel);
+  drag={m,moved:0,item:!W.on&&pts.size===1&&it&&x>=it.x&&z>=it.z&&x<it.x+it.w&&z<it.z+it.d?it:null,x,z};if(pts.size>1){drag.item=null;ghost=null;drag.moved=99}};
+cv.onpointermove=e=>{if(!pts.has(e.pointerId)||!drag)return;pts.set(e.pointerId,at(e));const m=mid(),dx=m[0]-drag.m[0],dy=m[1]-drag.m[1];drag.moved+=Math.abs(dx)+Math.abs(dy);if(drag.moved<7)return;
+  if(drag.item){const [x,z]=toW(m[0],m[1]);ghost={id:drag.item.id,x:Math.round(drag.item.x+x-drag.x),z:Math.round(drag.item.z+z-drag.z)};paintMap();return}
+  if(m[2]&&drag.m[2]){zoomAt(m[2]/drag.m[2],m)}
+  cam.x-=dx/cam.k;cam.z-=dy/cam.k;drag.m=m;paintMap()};
+const lift=async e=>{if(!pts.delete(e.pointerId)||!drag)return;const d=drag;if(pts.size){drag={...d,m:mid(),item:null,moved:99};return}drag=null;
+  if(ghost){const p=ghost;const i=W.world.items.find(i=>i.id===p.id);if(i&&(i.x!==p.x||i.z!==p.z)){i.x=p.x;i.z=p.z;await post('/w/set',{ID:p.id,X:p.x,Z:p.z})}ghost=null;paintMap();render();return}
+  if(d.moved<7&&e.type==='pointerup'){const [x,z]=toW(d.m[0],d.m[1]),i=hit(x,z),t=performance.now(),twice=t-lastTap<320;lastTap=twice?0:t;if(twice&&!W.on){if(sel){sel=0;render()}glide(cam.k<CLOSE?Math.max(2.5,Math.min(7,9/cam.k)):2.2,[d.m[0],d.m[1]]);return}
+    if(cam.k>=10&&!sel&&W.world.items.length){tellSpot(x,z);return}tellSpot();sel=i?i.id:0;render()}};
+cv.onpointerup=cv.onpointercancel=lift;
+cv.addEventListener('wheel',e=>{e.preventDefault();zoomAt(Math.exp(-e.deltaY*.0015),at(e))},{passive:false});
+new ResizeObserver(()=>{size();paintMap()}).observe(cv);
+$('fit').onclick=()=>{tellSpot();fit();paintMap()};$('zin').onclick=()=>glide(2);$('zout').onclick=()=>glide(.5);$('v3').onclick=()=>openFull({world:1,v:Date.now()},{title:W.world.name});$('addb').onclick=()=>tab('library');
+
+// ---- the dock under the map
+let dockKey='';
+const mism=()=>S&&S.joined&&S.host&&W.world.host&&W.world.host!==S.host.world&&W.world.items.some(i=>i.built);
+const dur=s=>s<90?'a minute':s<5400?`${Math.round(s/60)} minutes`:`${(s/3600).toFixed(1).replace('.0','')} hours`;
+const left=p=>p.rate&&W.part&&W.part.steps?`about ${dur(W.part.steps*(1-W.part.share)/p.rate)} left`:'';
+function action(){ // the one yellow button
+  const w=W.world,n=w.dirty,j=S&&S.joined;
+  if(W.on)return{t:'Pause',f:()=>post('/pause'),stop:1};
+  if(S&&S.busy)return{t:S.busy};
+  if(S&&S.running)return{t:'One map is being built',f:()=>tab('drop')};
+  if(!w.items.length&&!w.gone)return{t:'Choose something to build',f:()=>tab('library')};
+  if(!n)return{t:'Everything is built',f:null};
+  if(!j){const h=S&&S.finding&&S.hosts||[];if(h.length===1)return{t:'Join '+(h[0].world||'the open world'),f:()=>joinW(h[0].id)};return{t:S&&S.finding?(h.length?'Pick your world':`Looking for your ${cname()}`):`Find my ${cname()}`,f:()=>{find();consoleSheet()}}}
+  const none=!w.gone&&w.items.every(i=>!i.built);return{t:w.paused?'Carry on':none?(n===1?'Build '+w.items[0].name:`Build all ${n}`):n===1?'Build 1 change':`Build ${n} changes`,f:build};
+}
+const find=()=>fetch('/find',{method:'POST',headers:hd}).then(poll),joinW=id=>fetch('/join',{method:'POST',headers:hd,body:J({ID:id})}).then(poll);
+const opt=(main,t,sub,f)=>btn('opt'+(main?' main':''),[el('b','',t),el('small','',sub)],f),begun=()=>W.world.items.some(i=>i.built)||W.world.gone;
+function build(over,trust){
+  if(mism()&&over!=='yes'){sheet('Is this the right world?',el('p','',`This map was built in "${W.world.host}", but you've joined "${S.host.world}".`),
+    opt(1,'Build it all here',`Starts from the first step in "${S.host.world}".`,()=>afresh(true,true)),opt(0,'It\'s the same world, renamed','Carries on from where it stopped.',()=>{shut();build('yes',true)}),opt(0,'Start an empty map for this world','Keeps this map for the other world.',async()=>{shut();await post('/w/world',{Do:'new',Name:S.host.world});sel=0;tab('library')}));return}
+  shut();note='';sel=0;tellSpot();post('/w/build',{Over:over===true,Trust:!!trust});
+}
+// afresh forgets how far a build got. In a new world nothing is there yet; in the same one everything is gone over again.
+async function afresh(fresh,go){shut();const r=await post('/w/restart',{Fresh:fresh});if(r.error)return;sel=0;if(S&&S.joined&&go){note='';post('/w/build',{Over:false,Trust:false})}else{render();if(!(S&&S.joined))consoleSheet()}}
+function againSheet(){
+  const n=W.world.items.length,it=n===1?'it':'them',part=W.world.paused&&W.part?Math.floor(100*W.part.share):0;
+  sheet('Start again',el('p','say',(part?`This build stopped at ${part}%. `:'')+'Your map stays as it is here. Pick what Brickie should do in Minecraft.'),
+    opt(1,'Build in a new world',`For a fresh Flat world, or if you deleted the old one. Starts from the first step.`,()=>{if(S&&S.joined)sheet('Is the new world open?',el('p','',`MapDrop is in "${S.host.world}" now. Is that the new world?`),btn('go','Yes, build here',()=>afresh(true,true)),btn('plain','No, let me switch worlds',async()=>{shut();await post('/w/restart',{Fresh:true});await fetch('/leave',{method:'POST',headers:hd});await poll();consoleSheet()}));else afresh(true)}),
+    opt(0,'Build over it in the same world','Goes over everything from the first step. If it was built too high or too low, this puts it right.',()=>afresh(false,true)),
+    opt(0,'Change it first',n===1?'Set the ground layer, turn it or move it. Then build.':'Move, turn or swap builds. Then build.',()=>{shut();if(n===1){const i=W.world.items[0];sel=i.id;tab('world');detail({src:i.src,name:i.name,item:i})}else{sel=0;render()}}),
+    opt(0,`Take ${it} out of this world`,W.world.flat?'Clears what was built and puts flat grass back. Your library keeps the maps.':'Clears the space. Your library keeps the maps.',async()=>{shut();sel=0;for(const i of[...W.world.items])await post('/w/remove',{ID:i.id});render()}));
+}
+function render(){
+  if(!W||tabNow!=='world')return;
+  $('wname').textContent=W.world.name;const j=S&&S.joined,c=$('cons');c.className='chip'+(j?' on':'');c.lastChild.textContent=j?cname()+' joined':cname();
+  const fk=W.world.id+(W.world.items.length?1:0);if(fitted!==fk&&cv.clientWidth){fitted=fk;fit()}
+  const it=W.world.items.find(i=>i.id===sel);if(!it)sel=0;
+  const done=S&&S.done&&S.map&&!W.world.items.some(i=>i.name===S.map.name),empty=!W.world.items.length;
+  const b=$('blank');b.hidden=!empty;document.querySelector('.mtools').hidden=$('addb').hidden=empty;const bk=(done?S.map.name:'')+W.world.gone;if(empty&&b.dataset.k!==bk){b.dataset.k=bk;b.textContent='';b.append(el('span','big','What goes in this world?'),el('p','',W.world.gone?'The next build clears what you removed.':'Put in as much as you like, side by side.'));
+    const t=(ic,n,d,f)=>btn('tile',[svg(I[ic]),el('b','',n),el('small','',d)],f);b.append(el('div','tiles',t('lib','Ready-made','Homes, castles, land and biomes',()=>tab('library')),t('drop','Download a map','Planet Minecraft and more',()=>tab('get')),t('design','Design with AI','Describe it, and see it take shape',()=>tab('design')),t('file','Open a file','A map you already have',()=>pickFor('library'))));
+    if(done&&!W.world.gone)b.append(btn('plain',`Add ${S.map.name}, which you've already built`,()=>post('/w/adopt')))}
+  paintMap();
+  const a=action(),p=W.progress,key=J([a.t,it,W.on,W.on||W.world.paused?p:0,W.part,W.ask,W.finished,W.report,S&&[S.joined,S.builder],W.world.dirty,W.world.gone,W.fresh,W.sunk,W.owed,done&&!empty]);
+  document.querySelectorAll('#t-world .faults').forEach(showFault);
+  if(key===dockKey||$('dock').contains(document.activeElement)&&document.activeElement.tagName==='INPUT')return;dockKey=key;
+  const d=$('dock');d.textContent='';if(empty&&!W.world.gone&&!W.on)return;
+  if(W.sunk){const down=W.sunk.to>W.sunk.from,n=Math.abs(W.sunk.to-W.sunk.from);d.append(el('h2','',down?'This map is down in a hole':'This map is up in the air'),el('p','say',`The ground in this world is at Y ${W.sunk.to}, but the map was built at Y ${W.sunk.from}, ${n} blocks too ${down?'low':'high'}. Nothing has changed yet.`),opt(1,down?'Fill the hole and build at ground level':'Clear it and build at ground level','Goes over the whole map again.',()=>{note='';post('/w/build',{Level:true})}),opt(0,'Leave it at this height','Builds everything where it is now.',()=>{note='';post('/w/build',{Leave:true})}));return}
+  if(W.fresh){d.append(el('h2','','This is a different world'),el('p','say',`MapDrop started this map in another world${W.world.host?`, "${W.world.host}"`:''}. Nothing has been built in this one yet.`),el('div','goes',btn('go','Build it all here',()=>afresh(true,true)),btn('plain','Carry on anyway',()=>build(false,true))));return}
+  if(W.ask&&W.ask.length){
+    const l=W.ask;d.append(el('div','warnbox',el('p','',`There's already something in your world where ${l.length>1?l.slice(0,-1).join(', ')+' and '+l.at(-1):l[0]} would go. Nothing has been built yet.`)),el('div','two',btn('plain','Move it instead',()=>{const i=W.world.items.find(i=>i.name===l[0]);post('/w/calm');if(i){sel=i.id;cam.x=i.x+i.w/2;cam.z=i.z+i.d/2}render()}),btn('plain bad','Build over it',()=>build(true))));return}
+  if(it&&!W.on){d.append(...card(it));return}
+  if(W.on||W.world.paused&&W.part){
+    const sh=Math.floor(100*(W.part?W.part.share:0));d.append(el('div','top say',el('span','',W.on?p.phase||'Getting ready':W.part&&W.part.details?'Every block is in. Signs, beds and plants are left to do.':`Paused at ${sh}%`),el('span','',W.on?left(p):'')));const m=el('div','meter',el('i'));m.firstChild.style.width=sh+'%';d.append(m)}
+  else if(W.finished)d.append(el('p','say',`Finished. Everything on this map is in your world.${p.failed?` The game refused ${esc(p.failed)} ${p.failed===1?'step':'steps'}, listed below.`:''}${W.report?' '+W.report:''}`));
+  else if(S&&S.joined&&W.world.dirty)d.append(el('p','say',`On the ${cname()}, pause and set ${S.builder} to Operator in the player list.`));
+  else if(!empty&&W.world.dirty)d.append(el('p','say','Tap a build to move, turn or change it.'));
+  if(W.world.gone&&!W.on&&!empty)d.append(el('p','say','This also clears what you removed.'));
+  if(done&&!empty)d.append(btn('link',`Add ${S.map.name}, which you've already built`,()=>post('/w/adopt')));
+  if(p.failed&&!W.on)d.append(el('details','',el('summary','',`${esc(p.failed)} ${p.failed===1?'step':'steps'} the game refused${W.finished?', even when tried again':''}`),el('ul','say',(p.samples||[]).map(t=>el('li','',t)))));
+  const go=btn('go'+(a.stop?' stop':''),a.t,a.f||(()=>{}));go.disabled=!a.f;const rest=W.world.paused&&W.part&&W.part.details;d.append(begun()&&!W.on&&!empty?el('div','goes',go,rest?btn('plain','Leave them',()=>post('/w/skip')):btn('plain','Start again',againSheet)):go);if(W.owed&&!W.on&&!rest&&!W.world.dirty)d.append(btn('plain','Try those details again',()=>tidyUp(0)));
+}
+const stat={new:'Not built yet',part:'Partly built',moved:'Changed since it was built',built:'Built'};
+function card(it){
+  const set=o=>post('/w/set',{ID:it.id,...o}),over=W.world.items.filter(o=>o.id!==it.id&&!o.terrain&&!it.terrain&&o.x<it.x+it.w&&it.x<o.x+o.w&&o.z<it.z+it.d&&it.z<o.z+o.d),out=[];
+  out.push(el('div','top',el('h2','',it.name),btn('chip','Done',()=>{sel=0;render()})));
+  out.push(el('p','say',`${stat[it.status]}. ${it.w} by ${it.d}, ${it.h} high. Drag it on the map to move it.`));
+  if(over.length)out.push(el('div','warnbox',`Overlaps ${over.map(o=>o.name).join(' and ')}. Where they meet, the one added last wins.`));
+  if(it.cut>0)out.push(el('div','warnbox',el('p','',W.world.deep?`Its bottom ${it.cut>1?it.cut+' layers':'layer'} would be far underground, so MapDrop leaves ${it.cut>1?'them':'it'} out.`:`Its bottom ${it.cut} ${it.cut>1?'layers don\'t':'layer doesn\'t'} fit above the bottom of a flat world, so ${it.cut>1?'they\'re':'it\'s'} left out.`),btn('',W.world.deep?'Dig down to keep everything':'Raise it to keep everything',()=>set({Src:{...it.src,full:true}}))));
+  else if(it.src.full)out.push(el('div','warnbox',btn('','Sit it level with the ground instead',()=>set({Src:{...it.src,full:false}}))));
+  const t=(ic,l,f,c)=>btn(c||'',[svg(I[ic]),el('span','',l)],f);
+  out.push(el('div','tools',t('turn','Turn',()=>set({Rot:it.rot+1})),t('cube','3D view',()=>openFull({item:it.id,v:Date.now()},{title:it.name})),t('design','Change',()=>detail({src:it.src,name:it.name,item:it})),t('bin','Remove',()=>removeIt(it),'bad')));
+  const e=it.src.kind==='lib'&&W.library.find(x=>x.id===it.src.id);if(it.status==='built'&&!it.tidy&&e&&e.has)out.push(btn('plain',`Add its ${e.has}`,()=>tidyUp(it.id)));
+  const x=(l,v,f)=>{const i=el('input');i.type='number';i.inputMode='numeric';i.value=v;i.onchange=()=>f(Math.trunc(+i.value||0));return el('label','',l,i)};
+  out.push(el('div','xyz',x('X',it.x,v=>set({X:v,Z:it.z})),x('Z',it.z,v=>set({X:it.x,Z:v})),x('Raise by',it.lift,v=>set({Lift:v}))));
+  out.push(el('details','',el('summary','','More'),btn('plain',it.status==='built'?'Build it again':"It's already in my world",()=>post('/w/built',{ID:it.id,Built:it.status!=='built'})),el('p','say',it.status==='built'?'Rebuilds this one from scratch, for example if it was damaged.':'Marks it as built, so Brickie leaves it alone.'),it.status==='built'?btn('plain','Do its signs, chests, beds and plants',()=>tidyUp(it.id)):null));
+  return out;
+}
+// tidyUp has the builder go round something that's already built, doing its signs, chests, beds and pots.
+const tidyUp=id=>{if(!(S&&S.joined)){consoleSheet();return}sel=0;note='';post('/w/details',{ID:id})};
+function removeIt(it){if(!it.built){sel=0;post('/w/remove',{ID:it.id});return}
+  sheet('Remove '+it.name+'?',el('p','',W.world.flat?'The next build clears it from your world and puts flat grass back. Anything you added inside its area goes too.':"The next build clears the space it stood in. It can't bring back the natural ground that was there before."),btn('go','Remove it',()=>{shut();sel=0;post('/w/remove',{ID:it.id})}),btn('plain','Keep it',shut))}
+
+// ---- choosing a console and joining
+function consoleSheet(){
+  const b=sheet('Your console',el('div','gap')),body=b.lastChild;let k='';
+  const draw=()=>{if($('sheet').hidden||!W||!S)return;const n=cname(),key=J([W.console,W.gentle,W.details,S.hosts,S.joined,S.finding,S.busy,S.account,S.host,W.on]);if(key===k)return;k=key;body.textContent='';
+    const pk=el('div','pick',[['xbox','Xbox'],['ps5','PS5'],['switch','Switch']].map(([id,t])=>{const x=btn('',t,()=>post('/w/conf',{Console:id}));x.setAttribute('aria-pressed',String(W.console===id));return x}));body.append(pk);
+    if(S.joined){body.append(el('div','host',el('span','big','In '+S.host.world),el('small','',`Set ${S.builder} to Operator in the player list, every time Brickie joins.`)),btn('plain','Leave the world',()=>fetch('/leave',{method:'POST',headers:hd}).then(poll)))}
+    else{
+      body.append(el('ol','',[`On the ${n}, open a world in Creative with cheats on. For a new map, make a new Flat world.`,'In its Multiplayer settings, turn on Visible to LAN players.',`Leave it open, with this phone on the same Wi-Fi.`].map(t=>el('li','',t))));
+      if(W.console!=='xbox')body.append(el('p','say',W.console==='ps5'?"PS5 support is new and hasn't been tried on a real PS5 yet. Minecraft may ask for PS Plus or a linked Microsoft account before it lets you turn on multiplayer.":"Switch support is new and hasn't been tried on a real Switch yet. Minecraft may ask for Nintendo Switch Online or a linked Microsoft account before it lets you turn on multiplayer."));
+      if(!S.finding)body.append(btn('go',`Find my ${n}`,find));
+      else if(!S.hosts.length)body.append(el('p','say','Looking for open worlds on this Wi-Fi. If nothing shows after 20 seconds, check the steps above and close Minecraft on this phone.'));
+      else for(const h of S.hosts){const x=btn('host',[el('span','big',S.busy||'Join '+(h.world||'Unnamed world')),el('small','',h.problem||`Hosted by ${h.owner}, version ${h.version}. ${h.guest?'Takes guests, so no account needed.':'Needs a signed-in account. Sign in on the One map tab.'}`)],()=>joinW(h.id));x.disabled=!!S.busy;body.append(x)}
+    }
+    const l=el('label','tick',Object.assign(el('input'),{type:'checkbox',checked:W.gentle}),'Build gently, for a console that slows down');l.firstChild.onchange=e=>post('/w/conf',{Gentle:e.target.checked});const d=el('label','tick',Object.assign(el('input'),{type:'checkbox',checked:W.details}),'Finish the details: signs, chests, bed colours and potted plants');d.firstChild.onchange=e=>post('/w/conf',{Details:e.target.checked});body.append(l,d,el('p','say','Once the blocks are in, Brickie goes round and does these by hand. If the console won\'t have it, the build still counts as finished.'));
+    b.querySelectorAll('.faults').forEach(showFault)};
+  draw();const i=setInterval(draw,400);onShut=()=>clearInterval(i);if(S&&!S.finding&&!S.joined)find();
+}
+$('cons').onclick=consoleSheet;
+$('wname').onclick=()=>{
+  const w=W.world,nm=Object.assign(el('input','field'),{value:w.name}),gr=Object.assign(el('input','field'),{type:'number',value:w.ground}),fl=Object.assign(el('input'),{type:'checkbox',checked:w.flat});
+  sheet('Your maps',el('p','say','Keep one map for each Minecraft world.'),W.worlds.map(x=>{const b=btn('host',[el('span','big',x.name),el('small','',x.items===1?'1 build':x.items+' builds')],async()=>{shut();sel=0;await post('/w/world',{Do:'open',ID:x.id});render()});b.setAttribute('aria-pressed',String(x.id===w.id));return b}),
+    el('div',begun()&&!W.on?'two':'',begun()&&!W.on?btn('plain','Start this one again',againSheet):null,btn('plain','New map',async()=>{shut();sel=0;await post('/w/world',{Do:'new',Name:'World '+(W.worlds.length+1)});render()})),
+    el('details','',el('summary','','Settings for '+w.name),el('label','f','Name',nm),el('label','tick',fl,'It\'s a flat world'),el('label','f','Height of the ground',gr),el('p','say','In a flat world MapDrop measures this before it first builds. Change it only to build higher or lower than the ground.'),
+      el('p','say','In a world that isn\'t flat, builds go in at the height you set, and removing one leaves a clear space.'),
+      btn('plain','Save',async()=>{await post('/w/world',{Do:'set',Name:nm.value,Flat:fl.checked,Ground:Math.trunc(+gr.value)});if(!note)shut();render()}),
+      w.items.length?btn('plain','Save this whole map as a file',()=>exportIt({What:'world'})):null,
+      btn('plain bad','Delete this map',()=>{const x=sheet('Delete '+w.name+'?',el('p','','This only deletes the plan in MapDrop. Your Minecraft world stays as it is, but MapDrop will forget what it built there.'),btn('go','Delete it',async()=>{shut();sel=0;await post('/w/world',{Do:'delete',ID:w.id});render()}),btn('plain','Keep it',shut))})),
+    el('p','say',`MapDrop ${cat?cat.version:''}. Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.`));
+};
+
+// ---- library
+let libTab='ready';
+function library(){
+  if(!cat||!W)return;const b=$('libs');[...$('libseg').children].forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.k===libTab)));
+  const k=J([libTab,W.library]);document.querySelectorAll('#t-library .faults').forEach(showFault);$('libbusy').hidden=!(S&&S.busy);$('libbusy').textContent=S?S.busy:'';if(b.dataset.k===k)return;b.dataset.k=k;b.textContent='';
+  const c=(img,name,sub,f,m)=>{const i=el('img',m?'map':'');i.loading='lazy';i.alt='';i.src=img;return btn('card',[i,el('b','',name),el('small','',sub)],f)};
+  if(libTab==='ready'){let last='',box;for(const p of cat.presets){if(p.group!==last){last=p.group;b.append(el('h2','grp',last));box=el('div','cards');b.append(box)}box.append(c('/thumb/'+p.id+'.webp?t='+T,p.name,p.about,()=>detail({src:{kind:'preset',id:p.id,size:Math.min(1,p.sizes.length-1),style:p.styles[0]},name:p.name})))}}
+  else if(libTab==='biomes'){b.append(el('p','say',"Hills, water, trees and plants in the look of each biome. Put buildings on top and they'll stand on the land. The game's own biome doesn't change, so grass colour and weather stay as they are."));const box=el('div','cards');for(const x of cat.biomes)box.append(c('/thumb/b-'+x.id+'.webp?t='+T,x.name,'Up to 1,024 by 1,024',()=>detail({src:{kind:'biome',id:x.id,w:96,d:96,hills:1,seed:1},name:x.name})));b.append(box)}
+  else{b.append(el('div','two',btn('plain','Open a file',()=>pickFor('library')),btn('plain','Find maps to download',()=>tab('get'))),el('p','say','Opens .mcworld, Java .zip, .mcstructure, .schem, .litematic and .schematic files.'));
+    if(!W.library||!W.library.length)b.append(el('p','','Nothing here yet. Maps you open and designs you save are kept here.'));
+    else{const box=el('div','cards');for(const e of W.library)box.append(c('/w/top.png?'+q({t:T,src:J({kind:'lib',id:e.id})}),e.name,(e.kind==='design'?'Your design':e.from+' map')+`, ${e.w} by ${e.d}`,()=>detail({src:{kind:'lib',id:e.id},name:e.name,entry:e}),1));b.append(box)}}
+}
+$('openf').onclick=()=>pickFor('library');
+for(const x of $('libseg').children)x.onclick=()=>{libTab=x.dataset.k;library();$('libs').parentNode.scrollTop=0};
+function pickFor(w){wantFor=w;pick()}
+window.took=async(name,f)=>{ // a file chosen in a browser, for testing off the phone
+  if(tabNow!=='drop'){wantFor='';const r=await post('/w/import?name='+encodeURIComponent(name),f,true);if(!r.error)waitImport();return true}return false};
+window.opened=async(name,saved)=>{const go={library:async()=>{shut();tab('library');libTab='mine';library();const r=await post('/w/import?saved=1&name='+encodeURIComponent(name));if(!r.error)waitImport()},drop:async()=>{shut();tab('drop');await post('/w/hand');window.dropOpened(name,'map.bin')}};
+  const w=tabNow==='drop'?'drop':wantFor;wantFor='';if(w){go[w]();return} // anything else was shared from another app
+  sheet('Open '+name,el('p','','Where should this map go?'),btn('go','Add it to my library',go.library),el('p','say','Then place it on your map, next to your other builds.'),btn('plain','Build it on its own',go.drop),el('p','say','Fills a new world with just this map, on the One map tab.'))};
+window.saved=()=>{const b=sheet('Saved',el('p','','Open the file on a phone or PC with Minecraft and it adds itself as a world. MapDrop can open it too.'),btn('go','Done',shut))};
+window.problem=m=>{wantFor='';fault(m);window.dropProblem&&tabNow==='drop'&&window.dropProblem(m)};
+async function waitImport(){const was=W.last;for(let i=0;i<12000;i++){await new Promise(r=>setTimeout(r,300));await poll();try{const s=await fetch("/state",{headers:hd}).then(r=>r.json());if(!s.busy)break}catch(e){}}if(W.last&&W.last!==was){const e=W.library.find(e=>e.id===W.last);if(e)detail({src:{kind:'lib',id:e.id},name:e.name,entry:e})}}
+
+// ---- one thing in detail, before it goes on the map
+function detail(o){
+  let src={...o.src},v,timer;const it=o.item,p=src.kind==='preset'?cat.presets.find(x=>x.id===src.id):null,e=src.kind==='lib'?W.library.find(x=>x.id===src.id):null;
+  const box=el('div','view'),opts=el('div',''),say=el('p','say',p?p.about+'.':src.kind==='biome'?'Slopes to flat ground at its edges.':e?`${e.w} by ${e.d}, ${e.h} high. `+(e.area?`This part is round X ${e.area.CX}, Z ${e.area.CZ} of the original.`:e.kind==='map'?'The whole map.':'')+(e.has?` Has ${e.has}${W.details?', added at the end of a build':''}.`:''):''),est=el('p','say');
+  let asked='';const guess=async()=>{const k=J(src)+W.console+W.gentle;if(k===asked)return;asked=k;est.textContent='Working out how long it takes';try{const r=await fetch('/w/estimate?'+q({src:J(src)}),{headers:hd}),x=r.ok?await r.json():null;if(k===asked)est.textContent=x?`Takes ${x.secs<50?'less than a minute':'about '+dur(x.secs)} to build${x.steps>=1000?` (${x.rough?'roughly ':''}${esc(x.steps<1e4?x.steps:Math.round(x.steps/1000)*1000)} steps)`:''}.`:''}catch(e){if(k===asked)est.textContent=''}};let wait;
+  const show=()=>{clearTimeout(timer);clearTimeout(wait);timer=setTimeout(()=>v.show({src:J(src)}),src.kind==='biome'?180:0);wait=setTimeout(guess,src.kind==='biome'?700:60)};
+  const seg=(l,cur,f)=>{const s=el('div','seg');l.forEach((t,i)=>{const b=btn('',t,()=>{f(i,t);[...s.children].forEach((c,k)=>c.setAttribute('aria-pressed',String(k===i)));show()});b.setAttribute('aria-pressed',String(cur===i));s.append(b)});return s};
+  const range=(l,min,max,step,val,f)=>{const i=Object.assign(el('input'),{type:'range',min,max,step,value:val}),t=el('span','',l(val));i.oninput=()=>{t.textContent=l(+i.value);f(+i.value);show()};return el('label','f',t,i)};
+  const tick=(t,on,f)=>{const i=Object.assign(el('input'),{type:'checkbox',checked:on});i.onchange=()=>f(i.checked);return el('label','tick',i,t)};
+  if(p){if(p.sizes.length>1)opts.append(seg(p.sizes,src.size||0,i=>src.size=i));if(p.styles.length>1)opts.append(seg(p.styles,Math.max(0,p.styles.indexOf(src.style)),(i,t)=>src.style=t))}
+  if(src.kind==='biome')opts.append(range(x=>esc(x)+' blocks east to west',16,1024,16,src.w,x=>src.w=x),range(x=>esc(x)+' blocks north to south',16,1024,16,src.d,x=>src.d=x),range(x=>x<.3?'Almost flat':x<.8?'Gentle hills':x<1.4?'Natural hills':'Tall hills',.1,2.5,.1,src.hills||1,x=>src.hills=x),tick('Leave out grass and flowers, which is quicker to build',!!src.bare,x=>{if(x)src.bare=true;else delete src.bare;show()}),btn('plain','Try a different shape',()=>{src.seed=(src.seed||1)+1;show()}));
+  if(e){
+    if(e.kind==='design')opts.append(btn('plain','Change it with AI',async()=>{const r=await post('/w/ai/open',{ID:e.id});if(!r.error){shut();tab('design')}}));
+    const gn=Object.assign(el('input'),{type:'number',value:e.ground}),setG=async x=>{gn.value=Math.max(0,Math.min(e.h-1,x));await post('/w/lib',{Do:'ground',ID:e.id,Ground:+gn.value});tops.clear();v.show({src:J(src),v:Date.now()},true)};gn.onchange=()=>setG(Math.trunc(+gn.value));gn.setAttribute('aria-label','Ground layer');
+    opts.append(el('div','step',el('span','','Layers below ground'),btn('','−',()=>setG(+gn.value-1),'One fewer below ground'),gn,btn('','+',()=>setG(+gn.value+1),'One more below ground')),el('p','say','The grass in the picture shows where your ground will be. More layers sinks the map, fewer lifts it.'),btn('plain','Work it out for me',async()=>{await post('/w/lib',{Do:'ground',ID:e.id});const n=W.library.find(x=>x.id===e.id);if(n)gn.value=n.ground;tops.clear();v.show({src:J(src),v:Date.now()},true)}));
+    const more=el('details','',el('summary','','More'));
+    if(e.id===W.last&&e.kind==='map'&&e.area)opts.append(el('p','say','How much of the original map to take, round the same spot:'),seg(['256','512','1,024','Everything'],[256,512,1024].indexOf(e.area.Radius*32),async i=>{shut();const r=await post('/w/reimport',{X:i<3?e.area.CX:0,Z:i<3?e.area.CZ:0,Size:[256,512,1024,0][i]});if(!r.error)waitImport()}));
+    if(e.id===W.last&&e.kind==='map'){const x=Object.assign(el('input'),{type:'number',value:e.area?e.area.CX:0}),z=Object.assign(el('input'),{type:'number',value:e.area?e.area.CZ:0}),s=el('select','field',[['128','128 blocks'],['256','256 blocks'],['512','512 blocks'],['1024','1,024 blocks'],['0','Everything']].map(([a,b])=>Object.assign(el('option','',b),{value:a})));s.value=e.area&&e.area.Radius<=32?String(e.area.Radius*32):'0';
+      more.append(el('p','say','Take a different part of the original map. Everything means up to 2,048 by 2,048, round where players start.'),el('div','xyz',el('label','','Centre X',x),el('label','','Centre Z',z),el('label','','Size',s)),btn('plain','Read that part',async()=>{shut();const r=await post('/w/reimport',{X:+x.value,Z:+z.value,Size:+s.value});if(!r.error)waitImport()}))}
+    const nm=Object.assign(el('input','field'),{value:e.name});nm.onchange=()=>post('/w/lib',{Do:'rename',ID:e.id,Name:nm.value});
+    more.append(el('label','f','Name',nm),btn('plain bad','Delete from library',async()=>{const r=await post('/w/lib',{Do:'delete',ID:e.id});if(!r.error)shut()}));opts.append(more);
+  }
+  [...opts.children].forEach((c,i)=>{if(i)c.style.marginTop='10px'});
+  const go=btn('go',it?'Update it on the map':'Add to my map',async()=>{go.disabled=true;const r=it?await post('/w/set',{ID:it.id,Src:src}):await addIt(src,o.name);go.disabled=false;if(r.error)return;shut();sel=it?it.id:r.added;tab('world');focusOn(sel)});
+  const f=btn('plain','Save as a file',()=>exportIt({What:'item',Src:src},f));
+  const top=btn('fab grow',svg(I.grow),()=>{const a=v.args;shut();openFull(a||{src:J(src)},{title:o.name})},'Look closer: full screen, layers and materials');box.append(top);sheet(o.name,box,say,est,opts,go,f);v=view3d(box);onShut=()=>{clearTimeout(timer);clearTimeout(wait);asked='';v.free()};show();
+}
+const addIt=(src,name)=>post('/w/add',{Src:src,Name:name,CX:Math.round(W.world.items.length?cam.x:0),CZ:Math.round(W.world.items.length?cam.z:0),Rot:0});
+function focusOn(id){const i=W.world.items.find(i=>i.id===id);if(!i||!cv.clientWidth)return;const [x0,z0]=toW(0,0),[x1,z1]=toW(cv.clientWidth,cv.clientHeight);if(i.x<x0||i.z<z0||i.x+i.w>x1||i.z+i.d>z1||W.world.items.length===1)fit();render();paintMap()}
+async function exportIt(o,b){
+  const t=b&&b.textContent;if(b){b.disabled=true;b.textContent='Making the file'}
+  const r=await fetch('/w/export',{method:'POST',headers:hd,body:J(o)}).then(r=>r.json()).catch(()=>({error:"The file couldn't be made."}));if(b){b.disabled=false;b.textContent=t}
+  if(r.error){fault(r.error);return}if(A&&A.save)A.save(r.name,r.file);else{const a=el('a');a.href='/w/file?'+q({t:T,name:r.file});a.download=r.name;a.click()}
+}
+
+// ---- places to download maps from
+const SITES=[
+  {n:'Planet Minecraft',i:'P',c:['#5d8a3a','#8fc05a'],d:'The biggest choice: castles, cities, ships and whole worlds from other players.',l:[['Java worlds','https://www.planetminecraft.com/projects/?platform=1&share=world_link'],['Bedrock worlds','https://www.planetminecraft.com/projects/?platform=2&share=world_link'],['Schematics','https://www.planetminecraft.com/projects/?share=schematic']]},
+  {n:'MinecraftMaps',i:'M',c:['#8a5a34','#c08a4e'],d:'Maps made for playing: adventure, survival, puzzles and big builds.',l:[['Builds','https://www.minecraftmaps.com/creation'],['Adventure','https://www.minecraftmaps.com/adventure'],['Survival','https://www.minecraftmaps.com/survival'],['Bedrock','https://www.minecraftmaps.com/bedrock']]},
+  {n:'CurseForge',i:'C',c:['#a8482c','#e0764f'],d:'Worlds and Bedrock maps, with counts of how often each one is downloaded.',l:[['Java worlds','https://www.curseforge.com/minecraft/worlds'],['Bedrock maps','https://www.curseforge.com/minecraft-bedrock/maps']]},
+  {n:'MCPEDL',i:'E',c:['#3a6a8c','#64a3c9'],d:'Bedrock only, so most files here need no converting.',l:[['Bedrock maps','https://mcpedl.com/maps/']]}];
+const browse=u=>{if(A&&A.browse)A.browse(u);else open(u,'_blank','noopener')};
+function sites(){
+  document.querySelectorAll('#t-get .faults').forEach(showFault);const b=$('sites');if(b.childElementCount)return;
+  b.append(el('p','','Find a map you like and tap its download button. MapDrop catches the file and puts it in your library.'));
+  for(const s of SITES){const i=el('i','',s.i);i.style.setProperty('--c1',s.c[0]);i.style.setProperty('--c2',s.c[1]);b.append(el('div','site',i,el('b','',s.n),el('p','',s.d),el('div','',s.l.map(([t,u])=>btn('plain',t,()=>browse(u),t+' on '+s.n)))))}
+  const u=Object.assign(el('input','field'),{placeholder:'Paste a link to any other site',inputMode:'url',autocapitalize:'off',spellcheck:false}),go=()=>{let v=u.value.trim();if(!v)return;if(!/^https?:/i.test(v))v='https://'+v;v=v.replace(/^http:/i,'https:');try{if(!new URL(v).hostname.includes('.'))throw 0}catch(e){fault("That doesn't look like a web address.");return}browse(v)};u.onkeydown=e=>{if(e.key==='Enter')go()};u.setAttribute('aria-label','Link to another site');
+  b.append(el('div','goes',u,btn('plain','Open',go)),el('h2','grp','Which file to pick'),el('ul','say',['If a page offers both, Bedrock maps keep more of their detail than Java ones.','World saves (.mcworld, .zip) and structures (.mcstructure, .schem, .litematic, .schematic) all work.','Mods, texture packs and .rar files don\'t.','Maps that rely on command blocks or custom add-ons come across as buildings only.'].map(t=>el('li','',t))),el('p','say','These sites aren\'t run by MapDrop, and they show adverts. If a page asks you to install something, close it. Maps belong to the people who made them, so check the page before you share one.'));
+}
+window.downloaded=(name,saved)=>{wantFor='library';if(tabNow==='drop')tab('library');window.opened(name,saved)};
+
+// ---- design with AI
+let dv=null,dver='',ideas=['A wizard\'s tower on a rocky hill, with a crooked roof and a glowing library inside','A fishing village on a small bay, with a pier, a tavern and five cottages','A Japanese garden with a tea house, a koi pond and cherry trees','A ruined temple in a jungle, half swallowed by vines','A cosy medieval tavern with a stable and a beer garden'];
+function design(){
+  if(!W)return;const a=W.ai,d=a.draft,on=a.on,sv=a.services.find(s=>s.id===a.provider);document.querySelectorAll('#t-design .faults').forEach(showFault);
+  $('aiset').lastChild.textContent=sv&&(a.keys[a.provider]||sv.id==='other')?sv.name:'Set up AI';$('aiset').className='chip'+(sv&&(a.keys[a.provider]||sv.id==='other')&&a.model?' on':'');
+  const ready=!!(sv&&a.model&&(a.keys[a.provider]||sv.id==='other'));
+  $('d-new').hidden=!!d||on;$('d-out').hidden=!d&&!on;$('d-run').hidden=!on;$('d-done').hidden=on||!d;
+  const g=$('d-go');g.textContent=ready?'Design it':'Set up an AI to design it';g.onclick=ready?()=>start($('ask').value,false):aiSheet;
+  if(on){const m=Math.floor(a.secs/60),s=a.secs%60;$('d-stat').firstChild.textContent=a.parts?`${esc(a.parts)} parts so far`:a.think||!a.chars?`${sv?sv.name:'The AI'} is thinking it through`:'Writing the plan';$('d-stat').lastChild.textContent=(m?m+' min ':'')+s+' s'}
+  if((d||on)&&!dv){dv=view3d($('d-view'))}
+  if(dv){if(d){const k=a.ver+'';if(k!==dver){const first=!dver||d.partial===false;dver=k;dv.show({draft:1,v:k},dv.seen);dv.seen=true}}else if(on&&dv.seen!==0){dv.free();dv=view3d($('d-view'));dv.seen=0;$('d-view').querySelector('.load').textContent='The design appears here as it\'s written'}}
+  if(!d&&!on&&dv){dv.free();dv=null;dver=''}
+  const k=J([d,on]);const b=$('d-info');if(b.dataset.k!==k){b.dataset.k=k;b.textContent='';if(d&&!on){b.append(el('h2','',d.name||'Your design'),el('p','say',(d.about?d.about+' ':'')+`${d.w} by ${d.d}, ${d.h} high.`));
+      const n=[...(d.notes||[])],w=(d.swaps||[]);if(n.length||w.length){const l=[...n,...w.map(x=>`there's no such block, so ${x}`)];b.append(el('details','',el('summary','',l.length===1?'1 thing to look at':l.length+' things to look at'),el('ul','say',l.slice(0,12).map(t=>el('li','',t[0].toUpperCase()+t.slice(1)))),ready?btn('plain','Ask it to fix these',()=>start('Fix these problems: '+l.slice(0,20).join('; '),true)):null))}}}
+  $('d-ref').textContent=ready?'Make this change':'Copy the prompt for this change';$('d-ref').onclick=()=>{const t=$('ref').value;if(!t.trim()){fault('Describe the change first.');return}ready?start(t,true):manual(t,true)};
+}
+async function start(ask,refine){fault('');await post('/w/calm');const r=await post('/w/ai/start',{Ask:ask,Refine:refine});if(!r.error)$('ref').value='';dver='';design()}
+$('ideas').append(...ideas.map(t=>btn('',t,()=>{$('ask').value=t})));$('ideas').className='ideas';
+$('d-stop').onclick=()=>post('/w/ai/stop');$('d-man').onclick=()=>manual($('ask').value,false);$('aiset').onclick=()=>aiSheet();
+$('d-build').onclick=async()=>{const n=W.ai.draft.name||'My design',r=await post('/w/ai/keep');if(r.error)return;const x=await addIt({kind:'lib',id:r.entry},n);if(x.error)return;tab('world');focusOn(x.added);sel=0;if(S&&S.joined)build();else{render();consoleSheet()}};
+$('d-add').onclick=async()=>{const n=W.ai.draft.name||'My design',r=await post('/w/ai/keep');if(r.error)return;const x=await addIt({kind:'lib',id:r.entry},n);if(!x.error){sel=x.added;tab('world');focusOn(sel)}};
+$('d-file').onclick=e=>exportIt({What:'draft'},e.target);$('d-new2').onclick=()=>{sheet('Start a new design?',el('p','','This one stays in your library if you added it to your map or saved it.'),btn('go','Save this one and start again',async()=>{const r=await post('/w/ai/keep');if(!r.error){shut();await post('/w/ai/clear');design()}}),btn('plain','Start again without saving',async()=>{shut();await post('/w/ai/clear');design()}))};
+$('d-full').onclick=()=>openFull({draft:1,v:W.ai.ver},{title:W.ai.draft.name});
+function manual(ask,refine){
+  if(!ask.trim()){fault('Describe what you\'d like first.');return}
+  const t=Object.assign(el('textarea'),{placeholder:'Paste the reply here'}),c=btn('go','Copy the prompt',async()=>{const p=await fetch('/w/ai/prompt?'+q({ask,refine:refine?1:''}),{headers:hd}).then(r=>r.text());copy(p);c.textContent='Copied'});
+  const use=async()=>{const r=await post('/w/ai/paste',{Text:t.value,Ask:ask});if(!r.error){$('ref').value='';shut();dver='';design()}};
+  sheet('Use any AI chat',el('p','say','No key needed. This works with the Claude, ChatGPT or Gemini app.'),el('p','','1. Copy the prompt. It holds your request and everything the AI needs to know about building.'),c,el('p','','2. Paste it into a new chat, wait for the whole reply, and copy that.'),el('p','','3. Come back and paste it here.'),A&&A.paste?btn('plain','Paste the reply',()=>{t.value=A.paste();if(t.value.trim())use()}):null,t,btn('plain','Build the picture',use));
+}
+function aiSheet(){
+  const a=W.ai,b=sheet('AI settings',el('div','gap'));const body=b.lastChild;let models=null,err='';
+  const draw=()=>{const a=W.ai,p=a.provider,sv=a.services.find(s=>s.id===p);body.textContent='';
+    body.append(el('p','say','MapDrop can design with any of these. You need an API key, which is billed by use and separate from a chat subscription. If you only have the app, use Copy the prompt instead.'));
+    const s=el('div','seg',a.services.map(x=>{const c=btn('',x.name,async()=>{models=null;err='';await post('/w/conf',{Provider:x.id});draw();if(W.ai.keys[x.id])list()});c.setAttribute('aria-pressed',String(p===x.id));return c}));body.append(s);if(!sv){gap(body);return}
+    if(p==='other'){const u=Object.assign(el('input','field'),{value:a.url,placeholder:'https://openrouter.ai/api/v1',inputMode:'url',autocapitalize:'off'});u.onchange=async()=>{await post('/w/conf',{URL:u.value});draw()};body.append(el('label','f',"The service's web address (it must work like OpenAI's)",u))}
+    const has=a.keys[p],k=Object.assign(el('input','field'),{type:'password',autocomplete:'off',autocapitalize:'off',spellcheck:false,placeholder:has?'Saved, '+has:'Paste your key'});
+    const save=async()=>{const v=k.value.trim();if(!v)return;k.value='';await post('/w/conf',{Key:v});draw();list()};k.onchange=save;
+    body.append(el('label','f',(p==='other'?'Service':sv.name)+' API key',k),el('div','two',sv.keys?btn('plain','Get a key',()=>A&&A.open?A.open(sv.keys):open(sv.keys,'_blank','noopener')):el('span'),A&&A.paste?btn('plain','Paste key',()=>{k.value=A.paste();save()}):el('span')),el('p','say','Kept only in this app on your phone, and only sent to '+(p==='other'?'that service':sv.name)+'.'));
+    if(has||p==='other'){
+      if(models){const m=Object.assign(el('select','field'),{});m.append(...models.map(x=>Object.assign(el('option','',x.name===x.id?x.id:x.name),{value:x.id})));m.value=a.model;m.onchange=()=>post('/w/conf',{Model:m.value});body.append(el('label','f','Model. Stronger ones build better, and cost more.',m))}
+      else body.append(el('p','say',err?'':'Getting the list of models'));
+      if(err){const [x,...y]=err.split('\n');body.append(el('div','fault',el('p','',x),y.length?el('small','',y.join(' ')):null),btn('plain','Try again',list))}
+      if(has)body.append(btn('link','Forget this key',async()=>{models=null;await post('/w/conf',{Key:''});draw()}));
+      if(models&&a.model)body.append(btn('go','Done',()=>{shut();design()}));
+    }gap(body)};
+  const gap=b=>[...b.children].forEach((c,i)=>{if(i)c.style.marginTop='14px'});
+  const list=async()=>{err='';models=null;draw();const r=await fetch('/w/ai/models',{method:'POST',headers:hd}).then(r=>r.json()).catch(()=>({error:'MapDrop stopped answering.'}));if(r.error)err=r.error;else{models=r.models||[];if(!models.length)err='That key can\'t use any models that write text.';else if(!models.some(m=>m.id===W.ai.model))await post('/w/conf',{Model:r.suggest})}if(!$('sheet').hidden)draw()};
+  draw();if(a.provider&&(a.keys[a.provider]||a.provider==='other'&&a.url))list();
+}
+
+// ---- keeping up to date
+let polling=null,was=false;
+function poll(){return polling||(polling=(async()=>{try{const s=await fetch('/w/state',{headers:hd}).then(r=>r.json());W=s;paintNames();
+    if(A&&A.running&&(s.on||was)){A.running(s.on,s.on&&s.part?Math.floor(100*s.part.share):0)}was=s.on;
+    if(tabNow==='world')render();else if(tabNow==='library')library();else if(tabNow==='design')design();
+    for(const e of document.querySelectorAll('#sheet .faults'))showFault(e)}catch(e){dockKey='';if(!/fetch/i.test(e.message))console.error('MapDrop screen: '+e.message)}polling=null})())}
+(async()=>{
+  document.querySelectorAll('#tabs button').forEach(b=>{b.prepend(el('i','',svg(I[b.dataset.i])));b.onclick=()=>tab(b.dataset.t)});$('fit').append(svg(I.fit));$('v3').append(svg(I.cube));$('zin').append(svg(I.plus));$('zout').append(svg(I.minus));$('addb').prepend(svg(I.plus));
+  cat=await fetch('/w/catalog',{headers:hd}).then(r=>r.json());await poll();
+  const s=await fetch('/state',{headers:hd}).then(r=>r.json()).catch(()=>null);
+  tab(s&&(s.halfway&&!s.done||s.running)?'drop':'world'); // an unfinished one-map build opens where it was left
+  (async function loop(){await poll();setTimeout(loop,W&&(W.on||W.ai.on)?700:1100)})();
+})();
+})();

@@ -1,0 +1,92 @@
+// The 3D pictures, and the full-screen view with its layer plans and materials list.
+function Look({el,btn,svg,q,hd,copy,esc,I}){
+  const $=id=>document.getElementById(id),get=async(p,a)=>{const r=await fetch(p+'?'+q(a),{headers:hd});if(!r.ok)throw Error((await r.text()).trim()||"This part of the picture couldn't be drawn.");return r};
+  const cap=s=>s?s[0].toUpperCase()+s.slice(1):s,range=(min,max,value,label)=>{const i=Object.assign(el('input'),{type:'range',min,max,step:1,value});i.setAttribute('aria-label',label);return i};
+
+  // view3d puts a viewer in box. what() tells it about a tapped block; without it, a small tag shows the name.
+  function view3d(box,args,o={}){
+    const cv=el('canvas'),load=el('div','load','Building the picture'),cut=range(1,100,100,'Hide the upper layers'),bar=el('div','slice',el('span','','Cut away'),cut),tag=el('div','tag');
+    cv.setAttribute('role','img');cv.setAttribute('aria-label','3D view. Drag to turn, pinch to zoom, two fingers to slide, tap a block to see what it is.');tag.hidden=true;tag.setAttribute('aria-live','polite');
+    box.append(cv,load,bar,tag);let v=null,last='',n=0,cur=null,found=null,asked=0;try{v=Viewer(cv)}catch(e){v=null}
+    if(!v){load.textContent="This phone can't show the 3D view.";bar.hidden=true}
+    cv.onlost=()=>{load.hidden=false;load.textContent='The phone needed its graphics memory back. Close this and open it again.'};
+    cut.oninput=()=>{const h=v.size[1];v.slice(cut.value>=100?1e4:Math.max(1,h*cut.value/100))};
+    const say=f=>{found=f&&f.hit?f:null;v.mark(found?[f.x,f.y,f.z]:null);if(o.what)o.what(found);else{tag.hidden=!found;if(found)tag.textContent=[found.name,...found.facts].join(', ')}};
+    cv.viewer=v;if(v)v.ontap=async(r,twice)=>{
+      if(twice&&found){v.go([found.x,found.y,found.z],Math.max(12,v.dist*.4));return}
+      const m=++asked,a={...cur,cut:r.cut};['x','y','z'].forEach((k,i)=>{a['o'+k]=r.o[i].toFixed(4);a['d'+k]=r.d[i].toFixed(6)});
+      try{const f=await get('/w/pick',a).then(r=>r.json());if(m===asked)say(f)}catch(e){}};
+    const api={v,say,get args(){return cur},get scene(){return api.s},async show(a,keep){const k=q(a);if(k===last||!v)return;last=k;const m=++n;asked++;if(!keep){load.hidden=false;load.textContent='Building the picture'}
+        try{const s=await get('/w/scene',a).then(r=>r.json());if(m!==n)return;cur=a;api.s=s;found=null;tag.hidden=true;if(o.what)o.what(null);
+          s.get=async(x,z,l,c)=>(await get('/w/tile',{...a,x,z,lod:l,cut:c})).arrayBuffer();
+          s.ready=()=>{if(m===n)load.hidden=true};s.failed=e=>{if(m===n){load.hidden=false;load.textContent=e.message}};v.open(s,keep);cut.value=100;if(o.scene)o.scene(s)}
+        catch(e){if(m===n){last='';load.hidden=false;load.textContent=/fetch/i.test(e.message)?'MapDrop stopped answering. Close the app and open it again.':e.message}}},
+      free(){n++;asked++;v&&v.free();box.textContent=''}};
+    if(args)api.show(args);return api;
+  }
+
+  // ---- a building plan of one layer, with its coordinates along the edges
+  function planView(box,args,s,what){
+    const cv=el('canvas'),g=cv.getContext('2d'),L=38,Tp=24,pics=new Map(),wx=s.world?s.world[0]:0,wz=s.world?s.world[2]:0;cv.setAttribute('role','img');cv.style.touchAction='none';box.append(cv);
+    let y=0,cam=null,sel=null,dirty=0,gone=false;
+    const fit=()=>{const w=cv.clientWidth-L,h=cv.clientHeight-Tp;if(w<20)return;cam={x:s.w/2,z:s.d/2,k:Math.min(40,.94*Math.min(w/s.w,h/s.d))}};
+    const X=x=>(x-cam.x)*cam.k+L+(cv.clientWidth-L)/2,Z=z=>(z-cam.z)*cam.k+Tp+(cv.clientHeight-Tp)/2,back=(px,pz)=>[(px-L-(cv.clientWidth-L)/2)/cam.k+cam.x,(pz-Tp-(cv.clientHeight-Tp)/2)/cam.k+cam.z];
+    async function pic(n){let p=pics.get(n);if(p)return p;p=get('/w/layer.png',{...args,y:n}).then(async r=>{const b=await createImageBitmap(await r.blob());p.img=b;draw();return b}).catch(()=>{pics.delete(n)});pics.set(n,p);if(pics.size>10)pics.delete(pics.keys().next().value);return p}
+    function draw(){if(!dirty)dirty=requestAnimationFrame(()=>{dirty=0;if(!gone)paint()})}
+    function paint(){
+      const r=devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight;if(!w)return;if(cv.width!==(w*r|0)||cv.height!==(h*r|0)){cv.width=w*r|0;cv.height=h*r|0}if(!cam)fit();if(!cam)return;
+      g.setTransform(r,0,0,r,0,0);g.fillStyle='#14262c';g.fillRect(0,0,w,h);g.save();g.beginPath();g.rect(L,Tp,w-L,h-Tp);g.clip();
+      g.fillStyle='#22404a';g.fillRect(X(0),Z(0),s.w*cam.k,s.d*cam.k);const p=pics.get(y);g.imageSmoothingEnabled=cam.k<2;if(p&&p.img)g.drawImage(p.img,X(0),Z(0),s.w*cam.k,s.d*cam.k);
+      const [a0,b0]=back(L,Tp),[a1,b1]=back(w,h),st=[1,2,5,10,20,50,100,200,500].find(n=>n*cam.k>=40)||1000,lines=(n,c)=>{g.strokeStyle=c;g.lineWidth=1;g.beginPath();
+        for(let i=Math.max(0,Math.ceil((a0+wx)/n)*n-wx);i<=Math.min(s.w,a1);i+=n){g.moveTo(Math.round(X(i))+.5,Math.max(Tp,Z(0)));g.lineTo(Math.round(X(i))+.5,Math.min(h,Z(s.d)))}
+        for(let i=Math.max(0,Math.ceil((b0+wz)/n)*n-wz);i<=Math.min(s.d,b1);i+=n){g.moveTo(Math.max(L,X(0)),Math.round(Z(i))+.5);g.lineTo(Math.min(w,X(s.w)),Math.round(Z(i))+.5)}g.stroke()};
+      if(cam.k>=9)lines(1,'rgba(230,240,238,.1)');lines(st,'rgba(230,240,238,.24)');g.strokeStyle='#e6f0ee';g.lineWidth=1.5;g.strokeRect(X(0),Z(0),s.w*cam.k,s.d*cam.k);
+      if(sel){const c=Math.max(6,cam.k),cx=X(sel.x)+cam.k/2,cz=Z(sel.z)+cam.k/2;g.strokeStyle='rgba(244,197,83,.55)';g.lineWidth=1;g.beginPath();g.moveTo(cx,Tp);g.lineTo(cx,cz-c/2);g.moveTo(L,cz);g.lineTo(cx-c/2,cz);g.stroke();g.strokeStyle='#f4c553';g.lineWidth=2.5;g.strokeRect(cx-c/2,cz-c/2,c,c)}
+      g.restore();g.fillStyle='#14262c';g.fillRect(0,0,w,Tp);g.fillRect(0,0,L,h);g.fillStyle='#a3bbbc';g.font='12px sans-serif-condensed,"Roboto Condensed",sans-serif';g.textBaseline='middle';
+      const tx=sel?X(sel.x)+cam.k/2:-99,tz=sel?Z(sel.z)+cam.k/2:-99,off=st>1?0:.5; // a number names a block, so it sits over the block's middle, or over its near edge from afar
+      g.textAlign='center';for(let i=Math.max(0,Math.ceil((a0+wx)/st)*st-wx);i<s.w&&X(i)<w-8;i+=st)if(X(i+off)>L+6&&Math.abs(X(i+off)-tx)>24)g.fillText(i+wx,X(i+off),Tp/2);
+      g.textAlign='right';for(let i=Math.max(0,Math.ceil((b0+wz)/st)*st-wz);i<s.d&&Z(i)<h-4;i+=st)if(Z(i+off)>Tp+6&&Math.abs(Z(i+off)-tz)>16)g.fillText(i+wz,L-5,Z(i+off));
+      if(sel){g.fillStyle='#f4c553';const cx=X(sel.x)+cam.k/2,cz=Z(sel.z)+cam.k/2;g.font='700 12px sans-serif-condensed,"Roboto Condensed",sans-serif';const tab=(t,x,z)=>{const m=g.measureText(t).width+8;g.fillStyle='#f4c553';g.fillRect(x-m/2,z-9,m,18);g.fillStyle='#1d2410';g.textAlign='center';g.fillText(t,x,z)};if(cx>L)tab(sel.x+wx,cx,Tp/2);if(cz>Tp)tab(sel.z+wz,L/2,cz)}
+      g.fillStyle='#14262c';g.fillRect(0,0,L,Tp);g.fillStyle='#e6f0ee';g.textAlign='center';g.font='700 12px sans-serif-condensed,"Roboto Condensed",sans-serif';g.fillText('N',L/2+7,Tp/2+1);g.beginPath();g.moveTo(L/2-5,4);g.lineTo(L/2-1,13);g.lineTo(L/2-9,13);g.fill();g.fillRect(L/2-6,12,2,8);
+    }
+    const ps=new Map();let last=null,far=0;const at=e=>{const b=cv.getBoundingClientRect();return[e.clientX-b.left,e.clientY-b.top]},mid=()=>{const a=[...ps.values()];return a.length>1?[(a[0][0]+a[1][0])/2,(a[0][1]+a[1][1])/2,Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1])]:[...a[0],0]};
+    const zoom=(k,x,z)=>{const [a,b]=back(x,z);cam.k=Math.max(.15,Math.min(110,cam.k*k));const [c,d]=back(x,z);cam.x+=a-c;cam.z+=b-d;draw()};
+    cv.onpointerdown=e=>{try{cv.setPointerCapture(e.pointerId)}catch(x){}ps.set(e.pointerId,at(e));last=mid();far=ps.size>1?99:0};
+    cv.onpointermove=e=>{if(!ps.has(e.pointerId)||!cam)return;ps.set(e.pointerId,at(e));const m=mid();far+=Math.hypot(m[0]-last[0],m[1]-last[1]);if(far<7)return;if(m[2]&&last[2])zoom(m[2]/last[2],m[0],m[1]);cam.x=Math.max(0,Math.min(s.w,cam.x-(m[0]-last[0])/cam.k));cam.z=Math.max(0,Math.min(s.d,cam.z-(m[1]-last[1])/cam.k));last=m;draw()};
+    cv.onpointerup=cv.onpointercancel=e=>{if(!ps.delete(e.pointerId))return;if(ps.size){last=mid();return}if(far<7&&e.type==='pointerup'&&cam){const [x,z]=back(...at(e)).map(Math.floor);pick(x>=0&&z>=0&&x<s.w&&z<s.d?{x,z}:null)}};
+    cv.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(-e.deltaY*.0015),...at(e))},{passive:false});
+    let ask=0;async function pick(p){sel=p;draw();const m=++ask;if(!p){what(null);return}try{const f=await get('/w/at',{...args,x:p.x,y,z:p.z}).then(r=>r.json());if(m===ask)what(f)}catch(e){}}
+    const ro=new ResizeObserver(draw);ro.observe(cv);
+    return{set(n){y=n;pic(n);if(n+1<s.h)pic(n+1);cv.setAttribute('aria-label',`Layer ${n+1} from above, north at the top`);draw();if(sel)pick(sel)},center(f){sel={x:f.x,z:f.z};if(!cam)fit();if(cam&&cam.k<10){cam.k=Math.max(cam.k,Math.min(14,cam.k*3));cam.x=f.x+.5;cam.z=f.z+.5}draw()},pick,free(){gone=true;ro.disconnect();ask++}};
+  }
+
+  // ---- the full-screen view
+  let now=null;
+  function open(args,o={}){
+    close();const full=$('full');full.hidden=false;const seg=el('div','seg'),stage=el('div','stage'),panel=el('div','panel'),bar=el('div','fbar',seg,btn('shut','×',close,'Close'));full.append(bar,stage,panel);
+    let mode='',v=null,p=null,scene=null,y=null,found=null,mats=null;const me=now={free(){if(v)v.free();if(p)p.free();full.textContent=''}};
+    const drop=()=>{if(v)v.free();if(p)p.free();v=p=null;stage.textContent='';stage.className='stage';panel.textContent='';panel.hidden=false};
+    const height=n=>{const d=n-scene.ground;return d===0?'the ground itself':d>0?`${esc(d)} above the ground`:`${esc(-d)} below the ground`};
+    const where=f=>f.world?`X ${f.world[0]}, Y ${f.world[1]}, Z ${f.world[2]} in your world`:`${esc(f.x)} east and ${esc(f.z)} south of its corner, ${height(f.y)}`;
+    const card=(f,extra,hint)=>{const b=el('div','found');if(!f){b.append(el('p','say',hint));return b}
+      b.append(...[el('h2','',f.hit?f.name:'Nothing here'),f.facts&&f.facts.length?el('p','',cap(f.facts.join(', '))):null,el('p','say',where(f)),extra].filter(Boolean));return b};
+    const solid=()=>{drop();stage.classList.add('view');
+      const tell=f=>{found=f;panel.textContent='';panel.append(card(f,f&&el('div','two',btn('plain','Go closer',()=>v.v.go([f.x,f.y,f.z],Math.max(12,Math.min(34,v.v.dist*.5)))),btn('plain','See this layer',()=>{y=f.y;go('layers',f)})),'Tap a block to see what it is. Keep zooming in to go inside.'))};
+      v=view3d(stage,null,{what:tell,scene:s=>{scene=s}});tell(null);v.show(args)};
+    const layers=at=>{drop();stage.classList.add('plan');if(y==null)y=Math.min(scene.h-1,scene.ground+1);
+      const big=el('b','big'),sub=el('span','say'),sl=range(0,scene.h-1,y,'Layer'),info=el('div','');
+      const tell=f=>{found=f&&f.hit?f:found;info.textContent='';info.append(...[f?el('p','',el('b','',f.hit?f.name:'Nothing here'),f.facts&&f.facts.length?', '+f.facts.join(', '):''):el('p','say','Tap a square to see what goes there.'),f?el('p','say',f.world?`X ${f.world[0]}, Y ${f.world[1]}, Z ${f.world[2]}`:`X ${f.x}, Z ${f.z} from its north-west corner`):null].filter(Boolean))};
+      p=planView(stage,args,scene,tell);const set=n=>{y=Math.max(0,Math.min(scene.h-1,n));sl.value=y;big.textContent=scene.world?'Y '+(scene.world[1]+y):`Layer ${y+1} of ${scene.h}`;sub.textContent=cap(height(y));p.set(y)};
+      sl.oninput=()=>set(+sl.value);panel.append(el('div','top',big,sub),el('div','lay',btn('','−',()=>set(y-1),'One layer down'),sl,btn('','+',()=>set(y+1),'One layer up')),info);tell(null);if(at){p.center(at);set(y)}else set(y)};
+    const list=async()=>{drop();stage.classList.add('scroll');panel.hidden=true;stage.append(el('p','say','Counting the blocks'));
+      try{mats=mats||await get('/w/materials',args).then(r=>r.json())}catch(e){if(me===now&&mode==='list')stage.firstChild.textContent=e.message;return}if(me!==now||mode!=='list')return;
+      const st=n=>n<64?'':n%64?`${esc(Math.floor(n/64))} × 64 + ${n%64}`:`${esc(n/64)} × 64`,b=stage;b.textContent='';
+      const c=btn('plain','Copy the list',()=>{copy((o.title||'Materials')+'\n'+mats.list.map(m=>`${m.count}  ${m.name}`).join('\n'));c.textContent='Copied';setTimeout(()=>c.textContent='Copy the list',1800)});
+      b.append(el('p','',`${esc(mats.total)} blocks of ${esc(mats.list.length)} kinds, counted exactly.`),el('p','say','MapDrop places all of these for you. The list is for building by hand.'),c);let g='',box;
+      for(const m of mats.list){if(m.group!==g){g=m.group;b.append(el('h2','grp',g));box=el('ul','mats');b.append(box)}const s=el('i');s.style.background=m.color;box.append(el('li','',s,el('span','',m.name),el('b','',esc(m.count)),el('small','',st(m.count))))}};
+    const go=(m,at)=>{if(m===mode&&!at)return;if(m!=='solid'&&!scene)return;mode=m;[...seg.children].forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.m===m)));m==='solid'?solid():m==='layers'?layers(at):list()};
+    for(const [m,t] of [['solid','3D'],['layers','Layers'],['list','Materials']]){const b=btn('',t,()=>go(m));b.dataset.m=m;seg.append(b)}go('solid');bar.lastChild.focus({preventScroll:true});
+  }
+  function close(){if(now){const n=now;now=null;n.free()}$('full').hidden=true}
+  return{view3d,open,close};
+}

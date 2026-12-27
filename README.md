@@ -1,0 +1,88 @@
+<p align="center"><img src="docs/mapdrop.png" width="300" alt="MapDrop"></p>
+
+# MapDrop
+
+**Put castles, downloaded maps and your own designs into a Minecraft Bedrock world on your console, from an Android phone.**
+
+Open a world on the console, and MapDrop joins it over your home Wi-Fi as a guest called **Brickie**. Brickie then builds whatever you've put on the map, block by block. No Realm, no server and no second account.
+
+<p align="center"><img src="docs/screens.png" width="900" alt="The world map, the 3D view, the library and the downloads screen"></p>
+
+## What it does
+
+- **Imports maps:** `.mcworld`, Java world `.zip`, `.mcstructure`, `.schem`, `.litematic` and `.schematic`. Java blocks are translated to Bedrock.
+- **Many builds in one world:** place them side by side, move them, turn them or take them out. Only what changed is rebuilt.
+- **Ready-made builds and land:** 33 structures and 20 biome terrains, up to 1,024 by 1,024 blocks.
+- **Design with AI:** describe a build and see it take shape, with your own Claude, OpenAI or Gemini key. You can also copy the prompt into any AI chat.
+- **Look before you build:** a 3D view you can fly into, layer plans with coordinates, and an exact materials list.
+- **Stops and starts:** pause, lose Wi-Fi or close the app, and it carries on from the same step.
+
+## What works where
+
+| Console | State |
+|---|---|
+| Xbox | Works. Used on a real console |
+| PS5, Switch | Should work the same way, but nobody has tried them on a real console yet |
+
+## Using it
+
+1. On your phone, [download MapDrop.apk](https://github.com/Hyper-Chaz/Mcraft-map-dropper-tool/raw/main/download/MapDrop.apk) and open it. It needs Android 8 or newer on a 64-bit phone. Your phone will ask you to allow installs from outside the Play Store.
+2. On the console, open a world in **Creative** with **cheats on**, and turn on **Visible to LAN players** in its multiplayer settings.
+3. Put something on the map in MapDrop, tap **Find my Xbox** and join.
+4. On the console, pause and set **Brickie** to **Operator** in the player list. This is needed every time Brickie joins.
+5. Tap **Build**.
+
+**Try it in a new world first.** MapDrop checks that the ground is clear and asks before building over anything, but keep a copy of any world you care about.
+
+## Limits
+
+- Commands can't change a biome, so grass colour and weather stay as they are.
+- Mobs, add-on blocks, command block contents, banner patterns and item enchantments aren't copied.
+- A very big map takes a while. At 200 steps a second, 1,024 by 1,024 blocks of jungle takes about 100 minutes.
+- Flat worlds work best. MapDrop measures the ground first, and stops if it isn't level.
+
+## Privacy
+
+MapDrop has no accounts, adverts or tracking. AI keys stay on your phone and are only sent to the service they belong to. The Downloads screen opens other people's websites, which have their own adverts and policies.
+
+## Building it yourself
+
+You need Go 1.27, a JDK 17 or newer, and the Android SDK with platform 35, build-tools 35.0.0 and an NDK.
+
+```sh
+ANDROID_HOME=/path/to/sdk ./build.sh 13 0.6.4   # version code, version name
+```
+
+Without a signing key of your own, the build makes a throwaway one. Android won't install that over the copy in `download/`, so uninstall first. That also removes your saved maps.
+
+### Where things are
+
+- `engine/` is the Go program that does the work. It reads maps, plans commands, joins the world and serves the app's screens on `127.0.0.1`.
+  - `bot.go` `plan.go` join and build. `java.go` `bedrock.go` `load.go` `structure.go` `schematic.go` `importer.go` read maps.
+  - `world.go` keeps track of what's been built where. `ground.go` measures the ground. `mend.go` retries refused steps. `details.go` `hands.go` do signs, chests, beds and pots.
+  - `design.go` `shape.go` `presets.go` `terrain.go` make the ready-made builds and land. `ai.go` `guide.go` run the AI designer.
+  - `mesh.go` `closeup.go` `inspect.go` draw the pictures. `ui/` holds the screens.
+- `android/` is the app around it.
+- `download/` holds the newest APK. [CHANGELOG.md](CHANGELOG.md) says what changed.
+- `tools/` makes the icon, the library pictures and the block colours.
+
+### Tests
+
+`cd engine && go test .` runs against a pretend console. It needs two things that aren't in this repository:
+
+- `data/mojang-blocks.json`, from [Mojang/bedrock-samples](https://github.com/Mojang/bedrock-samples) (`metadata/vanilladata_modules/mojang-blocks.json`)
+- `samples/`, the unpacked `prismarine-provider-anvil` package from npm
+
+`TestPin` checks that the commands sent for known maps haven't changed. `hands_test.go` and `scan_test.go` use a real [dragonfly](https://github.com/df-mc/dragonfly) server and need `-tags dragon`.
+
+When Minecraft updates, it's usually enough to update gophertunnel and rebuild.
+
+## Licence
+
+The code is under the [MIT licence](LICENSE): use it, change it and share it, as long as you keep the copyright notice. The MapDrop name and artwork (`art/`, `docs/` and the app icon) aren't covered by it.
+
+## Credits
+
+Built on [gophertunnel](https://github.com/Sandertv/gophertunnel), [go-nethernet](https://github.com/df-mc/go-nethernet) and [dragonfly](https://github.com/df-mc/dragonfly), with block data from [minecraft-data](https://github.com/PrismarineJS/minecraft-data). Full licences are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+**NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.**

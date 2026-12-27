@@ -1,0 +1,36 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"testing"
+	"time"
+)
+
+// TestServe keeps the simulated Xbox open, for trying the app by hand.
+func TestServe(t *testing.T) {
+	if os.Getenv("SERVE") == "" {
+		t.Skip()
+	}
+	h := startHost(t)
+	h.perTick = 40
+	if os.Getenv("SNOW") != "" {
+		h.snowKingdom(110)
+	}
+	if os.Getenv("HOST_ADDR") != "" {
+		fmt.Println("open")
+		for {
+			time.Sleep(5 * time.Second)
+			h.mu.Lock()
+			fmt.Println("blocks", len(h.blocks), "commands", h.count, "refused by rules", h.bad)
+			h.mu.Unlock()
+		}
+	}
+	for _, v := range []string{"1.20.6", "1.12.2"} {
+		b, _ := os.ReadFile(zipJava(t, v))
+		_ = os.WriteFile("/tmp/map-"+v+".zip", b, 0o644)
+	}
+	_ = os.WriteFile("/tmp/host.addr", []byte(h.addr.String()), 0o644)
+	fmt.Println("open at", h.addr)
+	time.Sleep(20 * time.Minute)
+}

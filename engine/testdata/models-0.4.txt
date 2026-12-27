@@ -1,0 +1,74 @@
+cottage 2 Birch and sandstone 0x0 0 0: 2b5f9e591d5da1d8
+townhouse 2 Oak and cobble 0x0 0 0: 415e867fad5c7993
+modern_house 2 Grey and teal 0x0 0 0: 067b7bb8489e7a43
+log_cabin 2 Dark oak 0x0 0 0: cf43426268afde76
+treehouse 2 Dark oak 0x0 0 0: c33e8af79829a345
+castle 2 Blackstone 0x0 0 0: bd47e379209a2cac
+watchtower 2 Blackstone 0x0 0 0: ec75ffd0ee24cbb2
+castle_wall 2 Blackstone 0x0 0 0: ecc9c8ce80fcc4e5
+barn 2 Dark oak 0x0 0 0: 1c7df356fdfc322a
+windmill 2 Birch and sandstone 0x0 0 0: fcf40e634bf113eb
+blacksmith 0 Birch and sandstone 0x0 0 0: 68fc0b2fff7f3e68
+market 2 Orange 0x0 0 0: 285bed8891fe2454
+chapel 2 Blackstone 0x0 0 0: dac64a14ff6488b9
+well 0 Blackstone 0x0 0 0: 15837ca1de099a5a
+crop_field 2 Beetroot first 0x0 0 0: ba080f2de9a13221
+animal_pen 2 Dark oak 0x0 0 0: 55ce2f8780b643ca
+lighthouse 2 Sandstone 0x0 0 0: b9dd21cf3ec7d09d
+pyramid 2 Jungle temple 0x0 0 0: 943775a10fa60b6b
+pagoda 2 Dark oak 0x0 0 0: dc2e4b3025c9da19
+arena 2 Blackstone 0x0 0 0: 9539dcb74ec2ec00
+bridge 2 Blackstone 0x0 0 0: 63fc5e4f78f11d15
+ship 2 Red sails 0x0 0 0: 036f1dc6f3e54212
+fountain 2 Blackstone 0x0 0 0: d056277792206200
+balloon 2 Lime and cyan 0x0 0 0: 31b9261383739856
+sky_island 2 Snow 0x0 0 0: 35028d21036ed5bd
+maze 2 Cherry hedge 0x0 0 0: 62c4208d52f549bb
+parkour 2 Ice 0x0 0 0: e70b0943efef8442
+tree 2 Giant mushroom 0x0 0 0: d433ccc9f961055e
+boulders 2 Ice 0x0 0 0: 93e12d066ed4d36d
+pond 2 Rocky 0x0 0 0: 538fbdd7e57bc578
+garden 2 Cherry 0x0 0 0: 7a4f31d3b62425f7
+flat 3 Water 0x0 0 0: b5ab222b9b720748
+road 2 Modern road 0x0 0 0: 641b3a5cc8184530
+plains 0  96x96 1 1: 849ae7aa83eaecde
+plains 0  160x48 2.1 5: 576b19354cf59ccf
+forest 0  96x96 1 1: 29553d07cf3bcf72
+forest 0  160x48 2.1 5: dccb24279303c6e0
+birch_forest 0  96x96 1 1: 6258caa04cfdce19
+birch_forest 0  160x48 2.1 5: cf89c17625a5c990
+dark_forest 0  96x96 1 1: 9673a0525092ef01
+dark_forest 0  160x48 2.1 5: be1d7f276e194669
+meadow 0  96x96 1 1: 594b87d3035c4323
+meadow 0  160x48 2.1 5: dd7c51eccba9f70e
+taiga 0  96x96 1 1: a6d9271f5cdb41a9
+taiga 0  160x48 2.1 5: 81182e9d18c55c13
+snowy_taiga 0  96x96 1 1: 85e7fda41b2ca98c
+snowy_taiga 0  160x48 2.1 5: fbb5e0d02c61a1b6
+mountains 0  96x96 1 1: 73a741ddb286d108
+mountains 0  160x48 2.1 5: ffc943365545c773
+cherry_grove 0  96x96 1 1: 24977957507ef7fb
+cherry_grove 0  160x48 2.1 5: 81ec845f774917a6
+jungle 0  96x96 1 1: 7ee269c97a3b9196
+jungle 0  160x48 2.1 5: eba37abba512c9a5
+savanna 0  96x96 1 1: 9df62c87ec1309ed
+savanna 0  160x48 2.1 5: 8c4eb36483835c67
+desert 0  96x96 1 1: fad0a6aec73d48c7
+desert 0  160x48 2.1 5: 3bcfe641d8a17e51
+badlands 0  96x96 1 1: f8f78212f2b9e7d6
+badlands 0  160x48 2.1 5: 436529b29ee0681c
+swamp 0  96x96 1 1: 750186bb60e41a6b
+swamp 0  160x48 2.1 5: 6a864362f21a1f77
+island 0  96x96 1 1: 5133b3115caeae4a
+island 0  160x48 2.1 5: 17e9944cdf031a57
+mushroom 0  96x96 1 1: 36b8c48609a5d763
+mushroom 0  160x48 2.1 5: 4683c9e6bab42a2a
+nether 0  96x96 1 1: 560f2972bf599a56
+nether 0  160x48 2.1 5: 3705b826479b3f88
+crimson 0  96x96 1 1: 66448ef82f3d94d9
+crimson 0  160x48 2.1 5: 33d08fdf124c5a1d
+warped 0  96x96 1 1: 7045b1d890bcf654
+warped 0  160x48 2.1 5: 2a12047732d0e77a
+end 0  96x96 1 1: 79edd51f8386be4d
+end 0  160x48 2.1 5: 800347334f47c1cc
+mountains 0  256x256 1 2: e752c8f3b7dea17e

@@ -1,0 +1,19 @@
+# Private. Never commit a signing key.
+signing/
+*.keystore
+*.jks
+*.p12
+signing.env
+
+# Made by the build
+out/
+*.apk
+!download/MapDrop.apk
+*.idsig
+*.zip
+__pycache__/
+.DS_Store
+
+# Needed only for the tests. The README says where to get them.
+data/
+samples/
