@@ -282,7 +282,8 @@ type config struct {
 	AI        aiConf             `json:"ai"`
 	Welcome   bool               `json:"welcome"`
 	NoDetails bool               `json:"noDetails,omitempty"`
-	Rate      map[string]float64 `json:"rate,omitempty"` // steps a second seen on each console
+	NoLive    bool               `json:"noLive,omitempty"` // the map shows only the plan, and the world isn't read
+	Rate      map[string]float64 `json:"rate,omitempty"`   // steps a second seen on each console
 }
 
 func (s *studio) world() *World {

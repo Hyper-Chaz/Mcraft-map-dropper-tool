@@ -173,6 +173,7 @@ type live struct {
 	people map[uint64]*person
 	names  map[int64]string
 	held   int
+	off    bool           // the player switched live data off
 	odd    map[uint32]int // numbers that aren't in the list
 	proof  string
 }
@@ -206,6 +207,21 @@ func (l *live) hold(on bool) {
 	}
 }
 
+// enable switches reading on or off. Off means the land isn't asked for or kept.
+func (l *live) enable(on bool) {
+	if l == nil {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.off = !on; on {
+		clear(l.asked)
+		clear(l.tries)
+		return
+	}
+	l.cols, l.shown = map[[2]int32]*liveCol{}, map[[2]int32]uint32{}
+}
+
 func chunkOf(p mgl32.Vec3) [2]int32 {
 	return [2]int32{int32(math.Floor(float64(p[0]))) >> 4, int32(math.Floor(float64(p[2]))) >> 4}
 }
@@ -234,7 +250,7 @@ func (l *live) see(pk packet.Packet) {
 			delete(l.tries, c)
 			return
 		}
-		if l.held > 0 {
+		if l.held > 0 || l.off {
 			return
 		}
 		b, col := slices.Clone(k.RawPayload), &liveCol{got: true, ver: 1, at: time.Now()}
@@ -252,7 +268,7 @@ func (l *live) see(pk packet.Packet) {
 	case *packet.SubChunk:
 		l.mu.Lock()
 		defer l.mu.Unlock()
-		if k.Dimension != l.dim {
+		if k.Dimension != l.dim || l.off {
 			return
 		}
 		for _, e := range k.SubChunkEntries {
@@ -350,7 +366,7 @@ func (l *live) ask(ctx context.Context) {
 		}
 		me := chunkOf(l.where())
 		l.mu.Lock()
-		if l.held > 0 {
+		if l.held > 0 || l.off {
 			l.mu.Unlock()
 			continue
 		}
@@ -852,7 +868,7 @@ func (l *live) prove(ctx context.Context, bot *Bot) {
 		case <-time.After(wait):
 		}
 		l.mu.Lock()
-		quiet, n := l.held > 0, len(l.cols)
+		quiet, n := l.held > 0 || l.off, len(l.cols)
 		l.mu.Unlock()
 		if quiet || n < 4 {
 			continue

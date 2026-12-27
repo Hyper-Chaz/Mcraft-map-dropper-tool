@@ -176,12 +176,12 @@ func (h *fakeXbox) serve(c *minecraft.Conn) {
 	if c.ClientData().Nonce != "abc123" {
 		h.t.Error("the builder didn't return the host's nonce")
 	}
-	if err := c.StartGame(minecraft.GameData{WorldName: "My Flat World", EntityRuntimeID: 1, EntityUniqueID: 1, PlayerPosition: [3]float32{0, -59, 0}, WorldGameMode: 1, ChunkRadius: 8, BaseGameVersion: "1.26.70", GameRules: []protocol.GameRule{{Name: "dotiledrops", Value: true}}}); err != nil {
+	if err := c.StartGame(minecraft.GameData{WorldName: "My Flat World", EntityRuntimeID: 1, EntityUniqueID: 1, PlayerPosition: h.spawnAt(), WorldGameMode: 1, ChunkRadius: 8, BaseGameVersion: "1.26.70", GameRules: []protocol.GameRule{{Name: "dotiledrops", Value: true}}}); err != nil {
 		return
 	}
 	if h.land {
-		_ = c.WritePacket(&packet.PlayerList{Entries: []protocol.PlayerListEntry{{UUID: uuid.New(), EntityUniqueID: 7, Username: "Chaz Test"}}})
-		_ = c.WritePacket(&packet.AddPlayer{UUID: uuid.New(), Username: "Chaz Test", EntityRuntimeID: 7, Position: h.player, AbilityData: protocol.AbilityData{EntityUniqueID: 7}})
+		_ = c.WritePacket(&packet.PlayerList{Entries: []protocol.PlayerListEntry{{UUID: uuid.New(), EntityUniqueID: 7, Username: "Player One"}}})
+		_ = c.WritePacket(&packet.AddPlayer{UUID: uuid.New(), Username: "Player One", EntityRuntimeID: 7, Position: h.player, AbilityData: protocol.AbilityData{EntityUniqueID: 7}})
 		h.around(c, 0, 0, 6)
 	}
 	for {
@@ -295,7 +295,7 @@ func (h *fakeXbox) command(s string) (uint32, string) {
 		return 0, "commands.generic.unknown"
 	case !h.cheats:
 		return 0, "commands.generic.disabled"
-	case h.land && strings.HasPrefix(s, "/tp @s \"Chaz Test\""), h.land && strings.HasPrefix(s, "/tp @s ") && !strings.Contains(s, "~"):
+	case h.land && strings.HasPrefix(s, "/tp @s \"Player One\""), h.land && strings.HasPrefix(s, "/tp @s ") && !strings.Contains(s, "~"):
 		p := h.player
 		if !strings.Contains(s, "Chaz") {
 			fmt.Sscanf(s, "/tp @s %f %f %f", &p[0], &p[1], &p[2])
@@ -308,9 +308,9 @@ func (h *fakeXbox) command(s string) (uint32, string) {
 			return 0, "commands.tp.success.coordinates" // the real reply for a position. The count can't be relied on
 		}
 		return 1, "commands.tp.success"
-	case h.land && strings.HasPrefix(s, "/tp \"Chaz Test\" "):
+	case h.land && strings.HasPrefix(s, "/tp \"Player One\" "):
 		h.went = append(h.went, s)
-		fmt.Sscanf(s, "/tp \"Chaz Test\" %f %f %f", &h.player[0], &h.player[1], &h.player[2])
+		fmt.Sscanf(s, "/tp \"Player One\" %f %f %f", &h.player[0], &h.player[1], &h.player[2])
 		_ = h.guest.WritePacket(&packet.MovePlayer{EntityRuntimeID: 7, Position: [3]float32{h.player[0], h.player[1] + 1.62, h.player[2]}})
 		return 1, "commands.tp.success"
 	case strings.HasPrefix(s, "/tp "), strings.HasPrefix(s, "/gamemode "):
@@ -602,4 +602,12 @@ func (h *fakeXbox) around(c *minecraft.Conn, x, z, r int32) {
 			_ = c.WritePacket(&packet.LevelChunk{Position: protocol.ChunkPos{x>>4 + dx, z>>4 + dz}, SubChunkLimit: protocol.Option(int32(9))})
 		}
 	}
+}
+
+// spawnAt is where the game says a guest starts. A real one gives a height far above the sky until the guest has landed.
+func (h *fakeXbox) spawnAt() [3]float32 {
+	if h.land {
+		return [3]float32{0, 32769.62, 0}
+	}
+	return [3]float32{0, -59, 0}
 }

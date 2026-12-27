@@ -225,10 +225,18 @@ func (s *studio) state() map[string]any {
 		ai["draft"] = map[string]any{"name": d.D.Name, "about": d.D.About, "parts": len(d.D.Parts), "w": d.M.W, "h": d.M.H, "d": d.M.D, "notes": d.M.Notes, "swaps": sw, "asks": d.Asks, "entry": d.Entry, "partial": d.Partial}
 	}
 	out["ai"] = ai
-	if l := s.a.land(); l != nil {
+	out["liveOn"] = !s.conf.NoLive
+	if l := s.a.land(); l != nil && !s.conf.NoLive {
 		out["live"] = l.state()
 	}
 	return out
+}
+
+// liveOn says whether the map shows the player's own world.
+func (s *studio) liveOn() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return !s.conf.NoLive
 }
 
 func readSource(r *http.Request) (Source, error) {
@@ -388,7 +396,16 @@ func (s *studio) look(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "private, max-age=86400")
 		_, _ = w.Write(b)
 	case "/w/scene":
-		reply(map[string]any{"w": m.W, "h": m.H, "d": m.D, "ground": m.Ground, "tile": tileSize, "world": off, "grass": grass})
+		o := map[string]any{"w": m.W, "h": m.H, "d": m.D, "ground": m.Ground, "tile": tileSize, "world": off, "grass": grass}
+		if q.Get("sx") != "" { // where to look first: the ground at a spot, whatever height anyone is at
+			x, z := max(0, min(m.W-1, num("sx"))), max(0, min(m.D-1, num("sz")))
+			y := m.topmost(x, z)
+			if y == 0 {
+				y = m.Ground
+			}
+			o["start"] = [3]int32{x, y + 1, z}
+		}
+		reply(o)
 	case "/w/tile":
 		x, z, lod := num("x"), num("z"), max(0, min(3, num("lod")))
 		if x < 0 || z < 0 || x > 64 || z > 64 {
@@ -804,7 +821,7 @@ func (s *studio) post(w http.ResponseWriter, r *http.Request) error {
 	case "/w/conf":
 		var q struct {
 			Console                   *string
-			Gentle, Details           *bool
+			Gentle, Details, Live     *bool
 			Provider, Key, Model, URL *string
 			Welcome                   *bool
 		}
@@ -822,6 +839,12 @@ func (s *studio) post(w http.ResponseWriter, r *http.Request) error {
 		}
 		if q.Details != nil {
 			c.NoDetails = !*q.Details
+		}
+		if q.Live != nil {
+			c.NoLive = !*q.Live
+			if l := s.a.land(); l != nil {
+				l.enable(*q.Live)
+			}
 		}
 		if q.Welcome != nil {
 			c.Welcome = *q.Welcome

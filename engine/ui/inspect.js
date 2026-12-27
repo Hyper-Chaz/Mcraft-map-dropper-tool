@@ -19,7 +19,7 @@ function Look({el,btn,svg,q,hd,copy,esc,I}){
     const api={v,say,get args(){return cur},get scene(){return api.s},async show(a,keep){const k=q(a);if(k===last||!v)return;last=k;const m=++n;asked++;if(!keep){load.hidden=false;load.textContent='Building the picture'}
         try{const s=await get('/w/scene',a).then(r=>r.json());if(m!==n)return;cur=a;api.s=s;found=null;tag.hidden=true;if(o.what)o.what(null);
           s.get=async(x,z,l,c)=>(await get('/w/tile',{...a,x,z,lod:l,cut:c})).arrayBuffer();
-          s.ready=()=>{if(m===n)load.hidden=true};s.failed=e=>{if(m===n){load.hidden=false;load.textContent=e.message}};v.open(s,keep);cut.value=100;if(o.scene)o.scene(s)}
+          s.ready=()=>{if(m!==n)return;load.hidden=true;if(v.whole&&v.empty){load.hidden=false;load.textContent=o.none||"There's nothing here to show."}};s.failed=e=>{if(m===n){load.hidden=false;load.textContent=e.message}};v.open(s,keep);cut.value=100;if(o.scene)o.scene(s)}
         catch(e){if(m===n){last='';load.hidden=false;load.textContent=/fetch/i.test(e.message)?'MapDrop stopped answering. Close the app and open it again.':e.message}}},
       free(){n++;asked++;v&&v.free();box.textContent=''}};
     if(args)api.show(args);return api;
@@ -72,7 +72,7 @@ function Look({el,btn,svg,q,hd,copy,esc,I}){
       b.append(...[el('h2','',f.hit?f.name:'Nothing here'),f.facts&&f.facts.length?el('p','',cap(f.facts.join(', '))):null,el('p','say',where(f)),extra].filter(Boolean));return b};
     const solid=()=>{drop();stage.classList.add('view');
       const tell=f=>{found=f;panel.textContent='';panel.append(card(f,f&&el('div','acts',o.act&&f.world?o.act(f):null,el('div','two',btn('plain','Go closer',()=>v.v.go([f.x,f.y,f.z],Math.max(12,Math.min(34,v.v.dist*.5)))),btn('plain','See this layer',()=>{y=f.y;go('layers',f)}))),'Tap a block to see what it is. Keep zooming in to go inside.'))};
-      v=view3d(stage,null,{what:tell,scene:s=>{scene=s;if(o.at)v.v.go(o.at,70)}});tell(null);v.show(args)};
+      v=view3d(stage,null,{none:o.none,what:tell,scene:s=>{scene=s;if(s.start){v.v.turn(.62,.88);v.v.go(s.start,85)}}});tell(null);v.show(args)};
     const layers=at=>{drop();stage.classList.add('plan');if(y==null)y=Math.min(scene.h-1,scene.ground+1);
       const big=el('b','big'),sub=el('span','say'),sl=range(0,scene.h-1,y,'Layer'),info=el('div','');
       const tell=f=>{found=f&&f.hit?f:found;info.textContent='';info.append(...[f?el('p','',el('b','',f.hit?f.name:'Nothing here'),f.facts&&f.facts.length?', '+f.facts.join(', '):''):el('p','say','Tap a square to see what goes there.'),f?el('p','say',f.world?`X ${f.world[0]}, Y ${f.world[1]}, Z ${f.world[2]}`:`X ${f.x}, Z ${f.z} from its north-west corner`):null].filter(Boolean))};

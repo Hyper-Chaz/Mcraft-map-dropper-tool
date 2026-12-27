@@ -4,11 +4,11 @@
 
 **Put castles, downloaded maps and your own designs into a Minecraft Bedrock world on your console, from an Android phone.**
 
-<p align="center"><a href="https://github.com/Hyper-Chaz/Mcraft-map-dropper-tool/raw/main/download/MapDrop.apk"><img src="docs/download.png" width="300" alt="Download MapDrop for Android"></a><br>Version 0.7.1, for Android 8 or newer</p>
+<p align="center"><a href="https://github.com/Hyper-Chaz/Mcraft-map-dropper-tool/raw/main/download/MapDrop.apk"><img src="docs/download.png" width="300" alt="Download MapDrop for Android"></a><br>Version 0.7.2, for Android 8 or newer</p>
 
 Open a world on the console, and MapDrop joins it over your home Wi-Fi as a guest called **Brickie**. Brickie then builds whatever you've put on the map, block by block. No Realm, no server and no second account.
 
-<p align="center"><img src="docs/screens.png" width="900" alt="The world map, the 3D view, the library and the downloads screen"></p>
+<p align="center"><img src="docs/screens.png" width="900" alt="The Live Map, its 3D view, planning with Live off, and the library"></p>
 
 ## What it does
 
@@ -31,9 +31,9 @@ Open a world on the console, and MapDrop joins it over your home Wi-Fi as a gues
 
 1. On your phone, [download MapDrop.apk](https://github.com/Hyper-Chaz/Mcraft-map-dropper-tool/raw/main/download/MapDrop.apk) and open it. It needs a 64-bit phone with Android 8 or newer. If the GitHub app won't download it, open this page in your browser. Your phone will ask you to allow installs from outside the Play Store.
 2. On the console, open a world in **Creative** with **cheats on**, and turn on **Visible to LAN players** in its multiplayer settings.
-3. Put something on the map in MapDrop, tap **Find my Xbox** and join.
+3. In MapDrop, tap **Find my Xbox** on the Live Map and join.
 4. On the console, pause and set **Brickie** to **Operator** in the player list. This is needed every time Brickie joins.
-5. Tap **Build**.
+5. Tap a tile, then **Build here**, and pick something. Tap **Build**.
 
 **Try it in a new world first.** MapDrop checks that the ground is clear and asks before building over anything, but keep a copy of any world you care about.
 
@@ -46,14 +46,14 @@ Open a world on the console, and MapDrop joins it over your home Wi-Fi as a gues
 
 ## Privacy
 
-MapDrop has no accounts, adverts or tracking. AI keys stay on your phone and are only sent to the service they belong to. The Downloads screen opens other people's websites, which have their own adverts and policies.
+MapDrop has no accounts, adverts or tracking. AI keys stay on your phone and are only sent to the service they belong to. The Library's Download page opens other people's websites, which have their own adverts and policies.
 
 ## Building it yourself
 
 You need Go 1.27, a JDK 17 or newer, and the Android SDK with platform 35, build-tools 35.0.0 and an NDK.
 
 ```sh
-ANDROID_HOME=/path/to/sdk ./build.sh 17 0.7.1   # version code, version name
+ANDROID_HOME=/path/to/sdk ./build.sh 18 0.7.2   # version code, version name
 ```
 
 Without a signing key of your own, the build makes a throwaway one. Android won't install that over the copy in `download/`, so uninstall first. That also removes your saved maps.

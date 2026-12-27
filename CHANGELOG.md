@@ -1,5 +1,18 @@
 # Changes
 
+## 0.7.2
+
+A clearer layout. Joining and building work exactly as before.
+
+- **Live Map:** four buttons sit under the map and act on the tile or build you tap. They stay in the same place, and are greyed out when there's nothing for them to do. The person button jumps between Brickie and the other players.
+- **Live switch:** on shows your world with your builds on top. Off gives you an empty map to plan on, as before. Adding, turning, moving and sinking builds work the same either way.
+- **Height:** raise or sink a build one block at a time, in Edit.
+- Fixed: the 3D view of your live world could be empty if Brickie hadn't been moved since he joined.
+- **Builds:** a new tab with everything you're building, its progress, and the Build button.
+- **Library:** downloads are in here now, next to your own maps.
+- **More:** your console, separate plans for each world, building options, signing Brickie in, the One map screen, help and reports.
+- **Build here** shows which spot you're choosing for.
+
 ## 0.7.1
 
 - Fixed: sending Brickie to a spot could say "Minecraft wouldn't do that teleport" when it had worked. MapDrop now checks where he ended up. If a teleport really fails, it says why.

@@ -224,7 +224,7 @@ function Viewer(cv){
   new ResizeObserver(draw).observe(cv);
   cv.addEventListener('webglcontextlost',e=>{e.preventDefault();alive=false;if(cv.onlost)cv.onlost()});
   const api={open,load,home,draw,frame,ontap:null,mark:setMark,go,slice,turn(a,b){yaw=a;if(b!=null)pitch=b;aim();draw()},zoom(k){dist*=k;aim();draw()},clear(){gen++;busy=0;wipe(tiles);wipe(old);tiles=old=[];scene=null;draw()},
-    free(){gen++;clearTimeout(cutter);clearTimeout(rest);const x=gl.getExtension('WEBGL_lose_context');alive=false;clearTimeout(clock);if(x)x.loseContext()},get size(){return size},get dist(){return dist},get soft(){return soft},
+    free(){gen++;clearTimeout(cutter);clearTimeout(rest);const x=gl.getExtension('WEBGL_lose_context');alive=false;clearTimeout(clock);if(x)x.loseContext()},get size(){return size},get whole(){return!!(scene&&scene.whole)},get empty(){return!tiles.some(t=>t.lod.some(p=>p&&p.n))},get dist(){return dist},get soft(){return soft},
     get state(){return{shown,tiles:tiles.map(t=>[t.x,t.z,t.want,t.lod.map(p=>p?p.n:0)]),busy,settled:!busy&&tiles.every(t=>t.lod[t.want])}}};
   return api;
 }

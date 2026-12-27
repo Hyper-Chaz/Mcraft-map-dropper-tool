@@ -18,6 +18,10 @@ func TestServe(t *testing.T) {
 		h.farmland(t, f)
 		h.player = [3]float32{150.5, -53, 150.5}
 	}
+	if os.Getenv("LAND") != "" { // a flat world whose land can be seen
+		h.flatten(200)
+		h.land, h.player = true, [3]float32{40.5, -60, 30.5}
+	}
 	if os.Getenv("SNOW") != "" {
 		h.snowKingdom(110)
 	}

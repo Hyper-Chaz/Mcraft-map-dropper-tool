@@ -426,7 +426,7 @@ func (a *app) join(id string) error {
 		}
 		src := a.account.Source()
 		if src == nil && !h.Guest {
-			return errors.New("This world only lets signed-in players join. Sign in with a second Microsoft account below, then try again.")
+			return errors.New("This world only lets signed-in players join. Sign Brickie in with a second Microsoft account (under More), then try again.")
 		}
 		return a.start("Joining "+h.World, func() error {
 			// A world that takes guests doesn't need an account, so try that first.
@@ -445,6 +445,9 @@ func (a *app) join(id string) error {
 			a.mu.Lock()
 			a.bot, a.host = b, &h
 			a.mu.Unlock()
+			if a.studio != nil {
+				b.live.enable(a.studio.liveOn())
+			}
 			return nil
 		})
 	}
@@ -470,13 +473,13 @@ func joinError(err error, signedIn bool) error {
 	case localFault(err):
 		return fmt.Errorf("MapDrop couldn't open a connection on this phone. It's a fault in the app, not your account or your Xbox.\n%s", m)
 	case strings.Contains(m, "request authorization environment") || strings.Contains(m, "login to") || strings.Contains(m, "auth chain") || strings.Contains(m, "oauth"):
-		return fmt.Errorf("Signing in Brickie's account failed. Sign it out below, then sign in again.\n%s", m)
+		return fmt.Errorf("Signing in Brickie's account failed. Sign it out under More, then sign in again.\n%s", m)
 	case errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled):
 		return errors.New("Joining stopped partway. " + joinTrace.stage() + "\nTap Copy report and paste it into the chat.")
 	case signedIn:
 		return fmt.Errorf("The Xbox didn't let Brickie in. Check Brickie isn't signed in with the account you're playing on.\n%s", m)
 	}
-	return fmt.Errorf("The Xbox didn't let MapDrop in as a guest. Sign in with a second Microsoft account below, then try again.\n%s", m)
+	return fmt.Errorf("The Xbox didn't let MapDrop in as a guest. Sign Brickie in with a second Microsoft account (under More), then try again.\n%s", m)
 }
 
 // land is the live world, while the builder is in it.
