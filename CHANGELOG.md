@@ -1,5 +1,10 @@
 # Changes
 
+## 0.7.3
+
+- Clearer wording for moving and removing a build in a flat world. Brickie puts back the ground the world started with, and any other builds from the same plan that were there. Blocks placed by hand in that area aren't saved.
+- MapDrop now says that building over something can't bring back what was there.
+
 ## 0.7.2
 
 A clearer layout. Joining and building work exactly as before.

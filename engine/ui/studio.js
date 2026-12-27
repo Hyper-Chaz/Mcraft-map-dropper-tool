@@ -191,7 +191,7 @@ function againSheet(){
     opt(1,'Build in a new world',`For a fresh Flat world, or if you deleted the old one. Starts from the first step.`,()=>{if(S&&S.joined)sheet('Is the new world open?',el('p','',`MapDrop is in "${S.host.world}" now. Is that the new world?`),btn('go','Yes, build here',()=>afresh(true,true)),btn('plain','No, let me switch worlds',async()=>{shut();await post('/w/restart',{Fresh:true});await fetch('/leave',{method:'POST',headers:hd});await poll();consoleSheet()}));else afresh(true)}),
     opt(0,'Build over it in the same world','Goes over everything from the first step. If it was built too high or too low, this puts it right.',()=>afresh(false,true)),
     opt(0,'Change it first',n===1?'Set the ground layer, turn it or move it. Then build.':'Move, turn or swap builds. Then build.',()=>{shut();if(n===1){const i=W.world.items[0];detail({src:i.src,name:i.name,item:i})}else{sel=0;tab('builds')}}),
-    opt(0,`Take ${it} out of this world`,W.world.flat?'Clears what was built and puts flat grass back. Your library keeps the maps.':'Clears the space. Your library keeps the maps.',async()=>{shut();sel=0;for(const i of[...W.world.items])await post('/w/remove',{ID:i.id});render()}));
+    opt(0,`Take ${it} out of this world`,W.world.flat?'Takes out what was built and puts back the ground your world started with. Your library keeps the maps.':'Clears the space. Your library keeps the maps.',async()=>{shut();sel=0;for(const i of[...W.world.items])await post('/w/remove',{ID:i.id});render()}));
 }
 const paintCons=()=>document.querySelectorAll('.cons').forEach(c=>{const j=S&&S.joined,t=j?cname()+' joined':'Join '+cname();c.className='chip cons'+(j?' on':'');if(c.lastChild.textContent!==t)c.lastChild.textContent=t});
 const reportBtn=()=>btn('plain','Copy report',async ev=>{const b=ev.currentTarget,t=await fetch('/report',{headers:hd}).then(r=>r.text());copy(t);b.textContent='Copied. Paste it into the chat'});
@@ -232,7 +232,7 @@ function tilebar(){
 function decision(){
   if(W.sunk){const down=W.sunk.to>W.sunk.from,n=Math.abs(W.sunk.to-W.sunk.from);return[el('h2','',down?'This map is down in a hole':'This map is up in the air'),el('p','say',`The ground in this world is at Y ${W.sunk.to}, but the map was built at Y ${W.sunk.from}, ${n} blocks too ${down?'low':'high'}. Nothing has changed yet.`),opt(1,down?'Fill the hole and build at ground level':'Clear it and build at ground level','Goes over the whole map again.',()=>{note='';post('/w/build',{Level:true})}),opt(0,'Leave it at this height','Builds everything where it is now.',()=>{note='';post('/w/build',{Leave:true})})]}
   if(W.fresh)return[el('h2','','This is a different world'),el('p','say',`MapDrop started these builds in another world${W.world.host?`, "${W.world.host}"`:''}. Nothing has been built in this one yet.`),el('div','goes',btn('go','Build it all here',()=>afresh(true,true)),btn('plain','Carry on anyway',()=>build(false,true)))];
-  if(W.ask&&W.ask.length){const l=W.ask;return[el('div','warnbox',el('p','',`There's already something in your world where ${l.length>1?l.slice(0,-1).join(', ')+' and '+l.at(-1):l[0]} would go. Nothing has been built yet.`)),el('div','two',btn('plain','Move it instead',async()=>{const i=W.world.items.find(i=>i.name===l[0]);await post('/w/calm');if(i)showOnMap(i.id)}),btn('plain bad','Build over it',()=>build(true)))]}
+  if(W.ask&&W.ask.length){const l=W.ask;return[el('div','warnbox',el('p','',`There's already something in your world where ${l.length>1?l.slice(0,-1).join(', ')+' and '+l.at(-1):l[0]} would go. Nothing has been built yet. If you build over it, what's there now is lost.`)),el('div','two',btn('plain','Move it instead',async()=>{const i=W.world.items.find(i=>i.name===l[0]);await post('/w/calm');if(i)showOnMap(i.id)}),btn('plain bad','Build over it',()=>build(true)))]}
   return null;
 }
 function showOnMap(id){const i=W.world.items.find(i=>i.id===id);shut();asks++;spot=null;sel=id;tab('world');if(i){fit(i);render()}}
@@ -252,7 +252,7 @@ function builds(){
       else if(W.finished)d.push(el('p','say',`Finished. Everything here is in your world.${p.failed?` The game refused ${esc(p.failed)} ${p.failed===1?'step':'steps'}, listed below.`:''}${W.report?' '+W.report:''}`));
       else if(S&&S.joined&&w.dirty&&!(W.live&&W.live.proof))d.push(el('p','say',`On the ${cname()}, pause and set ${S.builder} to Operator in the player list.`));
       else if(W.report)d.push(el('p','say',W.report));
-      if(w.gone&&!on)d.push(el('p','say','The next build also clears what you removed.'));
+      if(w.gone&&!on)d.push(el('p','say',w.flat?'The next build also takes out what you removed and puts the ground back.':'The next build also clears what you removed.'));
       if(p.failed&&!on)d.push(el('details','',el('summary','',`${esc(p.failed)} ${p.failed===1?'step':'steps'} the game refused${W.finished?', even when tried again':''}`),el('ul','say',(p.samples||[]).map(t=>el('li','',t)))));
       const rest=w.paused&&W.part&&W.part.details,go=goBtn(a);
       d.push(begun()&&!on&&!empty?el('div','goes',go,rest?btn('plain','Leave them',()=>post('/w/skip')):btn('plain','Start again',againSheet)):go);
@@ -277,7 +277,7 @@ function editSheet(id){
 const stat={new:'Not built yet',part:'Partly built',moved:'Changed since it was built',built:'Built'};
 function card(it){
   const set=o=>post('/w/set',{ID:it.id,...o}),over=W.world.items.filter(o=>o.id!==it.id&&!o.terrain&&!it.terrain&&o.x<it.x+it.w&&it.x<o.x+o.w&&o.z<it.z+it.d&&it.z<o.z+o.d),out=[];
-  out.push(el('p','say',`${stat[it.status]}. ${it.w} by ${it.d}, ${it.h} high.`));
+  out.push(el('p','say',`${stat[it.status]}. ${it.w} by ${it.d}, ${it.h} high.${it.status==='moved'&&W.world.flat?' The next build puts the ground back where it stood before.':''}`));
   if(over.length)out.push(el('div','warnbox',`Overlaps ${over.map(o=>o.name).join(' and ')}. Where they meet, the one added last wins.`));
   if(it.cut>0)out.push(el('div','warnbox',el('p','',W.world.deep?`Its bottom ${it.cut>1?it.cut+' layers':'layer'} would be far underground, so MapDrop leaves ${it.cut>1?'them':'it'} out.`:`Its bottom ${it.cut} ${it.cut>1?'layers don\'t':'layer doesn\'t'} fit above the bottom of a flat world, so ${it.cut>1?'they\'re':'it\'s'} left out.`),btn('',W.world.deep?'Dig down to keep everything':'Raise it to keep everything',()=>set({Src:{...it.src,full:true}}))));
   else if(it.src.full)out.push(el('div','warnbox',btn('','Sit it level with the ground instead',()=>set({Src:{...it.src,full:false}}))));
@@ -295,7 +295,7 @@ function card(it){
 // tidyUp has the builder go round something that's already built, doing its signs, chests, beds and pots.
 const tidyUp=id=>{if(!(S&&S.joined)){consoleSheet();return}shut();sel=0;note='';post('/w/details',{ID:id})};
 function removeIt(it){if(!it.built){sel=0;post('/w/remove',{ID:it.id});return}
-  sheet('Remove '+it.name+'?',el('p','',W.world.flat?'The next build clears it from your world and puts flat grass back. Anything you added inside its area goes too.':"The next build clears the space it stood in. It can't bring back the natural ground that was there before."),btn('go','Remove it',()=>{shut();sel=0;post('/w/remove',{ID:it.id})}),btn('plain','Keep it',shut))}
+  sheet('Remove '+it.name+'?',el('p','',W.world.flat?'The next build takes it out, then puts back the ground your world started with and any other builds from this plan that were there. Anything you placed by hand in that area is lost.':"The next build clears the space it stood in. It can't bring back the natural ground that was there before."),btn('go','Remove it',()=>{shut();sel=0;post('/w/remove',{ID:it.id})}),btn('plain','Keep it',shut))}
 
 // ---- choosing a console and joining
 function consoleSheet(){
