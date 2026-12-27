@@ -235,6 +235,9 @@ func finishing(ctx context.Context, by commander, names map[string]bool, jobs []
 		if p.ctx.Err() != nil {
 			return r, errDropped
 		}
+		if !ok && r.Why == "" && r.ChestsDone == r.Chests {
+			r.Why = p.why
+		}
 		if ok {
 			fails[j.Kind] = -1 << 20 // it works here, so odd misses don't stop the rest
 		} else {

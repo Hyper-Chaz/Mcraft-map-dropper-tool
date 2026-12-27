@@ -34,6 +34,96 @@ type hands struct {
 	held    protocol.ItemInstance
 	opened  map[protocol.BlockPos]bool           // signs the console opened for writing, and whether it was the front
 	records map[protocol.BlockPos]map[string]any // what the console last said a block holds
+	ids     map[protocol.BlockPos]uint32         // the number the console last gave for the block in a place
+	known   map[State]uint32                     // the console's own number for a block, once it's been seen
+	why     string                               // how the last thing that failed went wrong
+}
+
+// The console ignores a click that names the wrong block, and it names blocks by number. The numbers shift with every game
+// update that adds blocks, so working them out from a block list goes wrong as soon as the list is a little old. Until
+// 0.6.6 that's what happened, and a real Xbox ignored every click. The console sends the number itself whenever a block
+// changes nearby, so the builder changes the block, puts it back and reads the number.
+
+const (
+	whyIgnored = "the console didn't react when Brickie tapped them"
+	whyLost    = "the console didn't keep what Brickie wrote or placed"
+	whyReach   = "Brickie couldn't get next to them"
+)
+
+// note keeps a line for the report the player can copy.
+func (p *hands) note(f string, a ...any) {
+	joinTrace.hand(fmt.Sprintf(f, a...))
+}
+
+// guess works out a block's number from the block list, for when the console hasn't said.
+func (p *hands) guess(st State) uint32 {
+	rid, ok := stateRID(st)
+	if !ok {
+		return 0
+	}
+	if p.conn.GameData().UseBlockNetworkIDHashes {
+		if h, ok := world.DefaultBlockRegistry.RuntimeIDToHash(rid); ok {
+			return h
+		}
+	}
+	return rid
+}
+
+func setblock(at protocol.BlockPos, st State) string {
+	return strings.TrimSpace(fmt.Sprintf("/setblock %d %d %d %s %s", at[0], at[1], at[2], strings.TrimPrefix(st.Name, "minecraft:"), st.Props))
+}
+
+// number finds out the console's own number for a block by swapping it for something else and putting it back.
+func (p *hands) number(ctx context.Context, by commander, at protocol.BlockPos, st State, swap string) uint32 {
+	p.mu.Lock()
+	id, ok := p.known[st]
+	p.mu.Unlock()
+	if ok {
+		return id
+	}
+	mine := p.guess(st)
+	put := func(s State) (uint32, bool) {
+		p.mu.Lock()
+		delete(p.ids, at)
+		p.mu.Unlock()
+		for try := 0; try < 12; try++ { // whatever was taken away has to go back
+			if r, err := by.Do(ctx, setblock(at, s), 5*time.Second); err == nil && judge(r) == vDone {
+				break
+			}
+			if ctx.Err() != nil || p.ctx.Err() != nil {
+				return 0, false
+			}
+			time.Sleep(150 * time.Millisecond)
+		}
+		var id uint32
+		ok := p.until(ctx, 800*time.Millisecond, func() (y bool) { id, y = p.ids[at]; return })
+		return id, ok
+	}
+	other, _ := put(State{Name: swap})
+	id, ok = put(st)
+	if !ok || id == other {
+		p.note("the console didn't give its number for %s %s, so using %d", st.Name, st.Props, mine)
+		return mine
+	}
+	p.note("%s %s is %d on the console, %d in MapDrop's list", st.Name, st.Props, id, mine)
+	p.mu.Lock()
+	p.known[st] = id
+	p.mu.Unlock()
+	return id
+}
+
+// holds says whether swapping a block out for a moment would lose something.
+func holds(st State) bool {
+	return st.Name == "" || hasAnyOf(st.Name, "chest", "barrel", "shulker", "furnace", "smoker", "hopper", "dispenser", "dropper", "brewing", "lectern", "jukebox", "beacon", "command", "spawner", "shelf", "campfire", "crafter", "pot", "sign", "door", "bed", "vault", "hive", "nest", "sand", "gravel", "concrete_powder", "piston", "head", "skull", "banner", "air")
+}
+
+func hasAnyOf(s string, l ...string) bool {
+	for _, x := range l {
+		if strings.Contains(s, x) && !(x == "bed" && strings.Contains(s, "bedrock")) && !(x == "air" && strings.Contains(s, "stairs")) && !(x == "sand" && strings.Contains(s, "sandstone")) {
+			return true
+		}
+	}
+	return false
 }
 
 // useHands lets the builder do things by hand until Close is called.
@@ -41,7 +131,9 @@ func useHands(b *Bot) *hands {
 	b.mu.Lock()
 	at := b.pos
 	b.mu.Unlock()
-	p := &hands{conn: b.conn, bot: b, pos: at, opened: map[protocol.BlockPos]bool{}, records: map[protocol.BlockPos]map[string]any{}}
+	p := &hands{conn: b.conn, bot: b, pos: at, opened: map[protocol.BlockPos]bool{}, records: map[protocol.BlockPos]map[string]any{}, ids: map[protocol.BlockPos]uint32{}, known: map[State]uint32{}}
+	joinTrace.hand("")
+	p.note("The console names blocks by %s", map[bool]string{true: "hash", false: "place in the list"}[b.conn.GameData().UseBlockNetworkIDHashes])
 	p.ctx, p.cancel = context.WithCancel(b.ctx)
 	b.hand.Store(p)
 	return p
@@ -75,6 +167,14 @@ func (p *hands) see(pk packet.Packet) {
 		p.opened[k.Position] = k.FrontSide
 	case *packet.BlockActorData:
 		p.records[k.Position] = k.NBTData
+	case *packet.UpdateBlock:
+		if k.Layer == 0 {
+			p.ids[k.Position] = k.NewBlockRuntimeID
+		}
+	case *packet.UpdateSubChunkBlocks:
+		for _, c := range k.Blocks {
+			p.ids[c.BlockPos] = c.BlockRuntimeID
+		}
 	}
 }
 
@@ -105,22 +205,23 @@ func (p *hands) until(ctx context.Context, wait time.Duration, ok func() bool) b
 	return false
 }
 
-// click uses whatever is held on a face of a block. st is the block being clicked.
-func (p *hands) click(at protocol.BlockPos, face int32, st State) error {
-	id := uint32(0)
-	if rid, ok := stateRID(st); ok {
-		id = rid
-		if p.conn.GameData().UseBlockNetworkIDHashes {
-			if h, ok := world.DefaultBlockRegistry.RuntimeIDToHash(rid); ok {
-				id = h
-			}
-		}
-	}
+// click uses whatever is held on a face of a block, the way a player's tap does. id is the console's number for that block.
+func (p *hands) click(at protocol.BlockPos, face int32, id uint32) error {
+	next := at
+	next[[6]int{1, 1, 2, 2, 0, 0}[face]] += [6]int32{-1, 1, -1, 1, -1, 1}[face]
+	spot := [6]mgl32.Vec3{{.5, 0, .5}, {.5, 1, .5}, {.5, .5, 0}, {.5, .5, 1}, {0, .5, .5}, {1, .5, .5}}[face]
+	me := p.conn.GameData().EntityRuntimeID
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if err := p.conn.WritePacket(&packet.PlayerAction{EntityRuntimeID: me, ActionType: protocol.PlayerActionStartItemUseOn, BlockPosition: at, ResultPosition: next, BlockFace: face}); err != nil {
+		return err
+	}
+	defer func() {
+		_ = p.conn.WritePacket(&packet.PlayerAction{EntityRuntimeID: me, ActionType: protocol.PlayerActionStopItemUseOn, BlockPosition: next})
+	}()
 	return p.conn.WritePacket(&packet.InventoryTransaction{TransactionData: &protocol.UseItemTransactionData{
 		ActionType: protocol.UseItemActionClickBlock, TriggerType: protocol.TriggerTypePlayerInput, BlockPosition: at, BlockFace: face,
-		HeldItem: p.held, Position: p.pos, ClickedPosition: mgl32.Vec3{.5, .5, .5}, BlockRuntimeID: id, ClientPrediction: protocol.ClientPredictionSuccess,
+		HeldItem: p.held, Position: p.pos, ClickedPosition: spot, BlockRuntimeID: id, ClientPrediction: protocol.ClientPredictionSuccess,
 	}})
 }
 
@@ -175,8 +276,12 @@ func (p *hands) sign(ctx context.Context, by commander, j handJob) bool {
 	}
 	cx, cy, cz := float64(j.X)+.5, float64(j.Y)+.5, float64(j.Z)+.5
 	at := protocol.BlockPos{j.X, j.Y, j.Z}
-	done := true
-	for _, side := range []struct {
+	feet := float64(j.Y) - .6
+	if l.Face < 0 { // on the ground, not in it
+		feet = float64(j.Y)
+	}
+	done, id := true, uint32(0)
+	for n, side := range []struct {
 		front bool
 		text  string
 	}{{true, j.Text}, {false, j.Back}} {
@@ -187,46 +292,80 @@ func (p *hands) sign(ctx context.Context, by commander, j handJob) bool {
 		if !side.front {
 			k = -1.6
 		}
-		if p.stand(ctx, by, cx+nx*k, float64(j.Y)-.6, cz+nz*k, cx, cy, cz) != nil {
+		if err := p.stand(ctx, by, cx+nx*k, feet, cz+nz*k, cx, cy, cz); err != nil {
+			p.why = whyReach
+			p.note("sign at %v: %v", at, err)
 			return false
+		}
+		if n == 0 || id == 0 {
+			id = p.number(ctx, by, at, j.Block, "air")
 		}
 		p.mu.Lock()
 		delete(p.opened, at)
-		delete(p.records, at)
 		p.mu.Unlock()
 		face := map[[2]float64]int32{{0, -1}: 2, {0, 1}: 3, {-1, 0}: 4, {1, 0}: 5}[[2]float64{math.Round(nx), math.Round(nz)}]
 		if face == 0 {
 			face = 3
 		}
-		if p.click(at, face, j.Block) != nil {
+		if p.click(at, face, id) != nil {
 			return false
 		}
-		if !p.until(ctx, 2500*time.Millisecond, func() bool { _, ok := p.opened[at]; return ok }) {
+		front := side.front
+		if !p.until(ctx, 2500*time.Millisecond, func() (ok bool) { front, ok = p.opened[at]; return }) {
+			p.why = whyIgnored
+			p.note("sign at %v: tapped it as %d, and it didn't open", at, id)
 			return false
 		}
+		time.Sleep(250 * time.Millisecond) // the sign's own record follows
 		words := func(s string) map[string]any {
-			return map[string]any{"Text": s, "TextOwner": "", "SignTextColor": int32(-16777216), "IgnoreLighting": uint8(0), "HideGlowOutline": uint8(0), "PersistFormatting": uint8(1)}
+			return map[string]any{"Text": s, "TextOwner": "", "SignTextColor": int32(-16777216), "IgnoreLighting": uint8(0), "HideGlowOutline": uint8(0), "PersistFormatting": uint8(1), "FilteredText": ""}
 		}
-		id := "Sign"
+		kind := "Sign"
 		if strings.Contains(j.Block.Name, "hanging") {
-			id = "HangingSign"
+			kind = "HangingSign"
 		}
-		front, back := j.Text, ""
-		if !side.front {
-			back = j.Back
-		}
+		key := map[bool]string{true: "FrontText", false: "BackText"}[side.front]
+		// Send back the console's own record of the sign with one side's text changed, as the game does. Without one, make it up.
 		p.mu.Lock()
-		err := p.conn.WritePacket(&packet.BlockActorData{Position: at, NBTData: map[string]any{"id": id, "x": j.X, "y": j.Y, "z": j.Z, "isMovable": uint8(1), "IsWaxed": uint8(0), "LockedForEditingBy": p.conn.GameData().EntityUniqueID, "FrontText": words(clip(front)), "BackText": words(clip(back))}})
+		rec := p.records[at]
+		_, own := rec[key].(map[string]any)
+		out := map[string]any{"id": kind, "x": j.X, "y": j.Y, "z": j.Z, "IsWaxed": uint8(0), "LockedForEditingBy": p.conn.GameData().EntityUniqueID, "FrontText": words(clip(j.Text)), "BackText": words("")}
+		if own {
+			out = map[string]any{}
+			for k, v := range rec {
+				out[k] = v
+			}
+			s := map[string]any{}
+			for k, v := range rec[key].(map[string]any) {
+				s[k] = v
+			}
+			out[key] = s
+		}
+		had, _ := out[key].(map[string]any)["Text"].(string)
+		already := own && strings.TrimSpace(had) == strings.TrimSpace(clip(side.text)) // an earlier try did it, unannounced
+		out[key].(map[string]any)["Text"] = clip(side.text)
+		delete(p.records, at)
+		err := p.conn.WritePacket(&packet.BlockActorData{Position: at, NBTData: out})
 		p.mu.Unlock()
 		if err != nil {
 			return false
 		}
-		key := map[bool]string{true: "FrontText", false: "BackText"}[side.front]
-		done = p.until(ctx, 2500*time.Millisecond, func() bool {
+		if front != side.front {
+			p.note("sign at %v: the console opened its other side", at)
+		}
+		kept := already || p.until(ctx, 2500*time.Millisecond, func() bool {
 			s, _ := p.records[at][key].(map[string]any)
 			t, _ := s["Text"].(string)
 			return strings.TrimSpace(t) == strings.TrimSpace(clip(side.text))
-		}) && done
+		})
+		if !kept {
+			p.mu.Lock()
+			rec := p.records[at]
+			p.mu.Unlock()
+			p.why = whyLost
+			p.note("sign at %v: opened and written (from the console's record: %v), then the console sent back %v", at, own, rec)
+		}
+		done = kept && done
 	}
 	return done
 }
@@ -259,18 +398,29 @@ func (p *hands) bed(ctx context.Context, by commander, j handJob, under State) b
 		r, _ := by.Do(ctx, fmt.Sprintf(f, a...), 5*time.Second)
 		return r
 	}
+	floor := protocol.BlockPos{j.X, j.Y - 1, j.Z}
 	do("/setblock %d %d %d air", hx, j.Y, hz)
 	do("/setblock %d %d %d air", j.X, j.Y, j.Z)
 	at := protocol.BlockPos{j.X, j.Y, j.Z}
 	p.mu.Lock()
 	delete(p.records, at)
 	p.mu.Unlock()
+	id := p.guess(under)
+	if !holds(under) {
+		swap := "stone"
+		if strings.HasSuffix(under.Name, ":stone") {
+			swap = "dirt"
+		}
+		id = p.number(ctx, by, floor, under, swap)
+	}
 	time.Sleep(110 * time.Millisecond)
-	if p.click(protocol.BlockPos{j.X, j.Y - 1, j.Z}, 1, under) == nil {
+	if p.click(floor, 1, id) == nil {
 		time.Sleep(200 * time.Millisecond)
 		if judge(do(`/testforblock %d %d %d bed ["direction"=%d,"head_piece_bit"=false]`, j.X, j.Y, j.Z, dir)) == vDone && judge(do(`/testforblock %d %d %d bed ["direction"=%d,"head_piece_bit"=true]`, hx, j.Y, hz, dir)) == vDone {
 			return true
 		}
+		p.why = whyIgnored
+		p.note("bed at %v: tapped the %s under it as %d, and no bed came", at, under.Name, id)
 	}
 	do("/setblock %d %d %d bed %s", j.X, j.Y, j.Z, j.Block.Props)
 	do("/setblock %d %d %d bed %s", hx, j.Y, hz, strings.Replace(j.Block.Props, `"head_piece_bit"=false`, `"head_piece_bit"=true`, 1))
@@ -283,15 +433,21 @@ func (p *hands) pot(ctx context.Context, by commander, j handJob) bool {
 		return false
 	}
 	at := protocol.BlockPos{j.X, j.Y, j.Z}
+	id := p.number(ctx, by, at, j.Block, "air")
 	p.mu.Lock()
 	delete(p.records, at)
 	p.mu.Unlock()
-	if p.click(at, 1, j.Block) != nil {
+	if p.click(at, 1, id) != nil {
 		return false
 	}
-	return p.until(ctx, 2*time.Second, func() bool {
+	if p.until(ctx, 2*time.Second, func() bool {
 		b, _ := p.records[at]["PlantBlock"].(map[string]any)
 		n, _ := b["name"].(string)
 		return n != "" && n != "minecraft:air"
-	})
+	}) {
+		return true
+	}
+	p.why = whyIgnored
+	p.note("pot at %v: tapped it as %d holding %s, and nothing was planted", at, id, j.Plant)
+	return false
 }

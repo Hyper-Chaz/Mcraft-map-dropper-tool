@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"hash/fnv"
 	"log/slog"
 	"math"
 	"math/rand/v2"
@@ -50,6 +51,7 @@ type fakeXbox struct {
 	signs   map[[3]int32]string
 	pots    map[[3]int32]string
 	beds    int
+	deaf    int // clicks ignored for naming the wrong block
 	popped  int
 	never   [3]int32 // a place where nothing can be put
 	looks   int      // which way the helper faces, as a bed's direction
@@ -212,6 +214,10 @@ func (h *fakeXbox) byHand(c *minecraft.Conn, pk packet.Packet) {
 			return
 		}
 		at := [3]int32(u.BlockPosition)
+		if u.BlockRuntimeID != h.number(at) { // a real console ignores a click that names the wrong block
+			h.deaf++
+			return
+		}
 		switch b := h.blocks[at]; {
 		case strings.Contains(b, "_sign") && h.holds == "":
 			_ = c.WritePacket(&packet.OpenSign{Position: u.BlockPosition, FrontSide: true})
@@ -468,5 +474,15 @@ func (h *fakeXbox) command(s string) (uint32, string) {
 		}
 		return 0, "commands.fill.failed"
 	}
+	if m[1] == "setblock" && h.guest != nil {
+		_ = h.guest.WritePacket(&packet.UpdateBlock{Position: protocol.BlockPos(p[:3]), NewBlockRuntimeID: h.number([3]int32(p[:3])), Flags: packet.BlockUpdateNetwork})
+	}
 	return 1, "commands.fill.success"
+}
+
+// number is this console's own number for the block in a place. It isn't in any list, as after a game update.
+func (h *fakeXbox) number(at [3]int32) uint32 {
+	f := fnv.New32a()
+	_, _ = f.Write([]byte(h.blocks[at]))
+	return f.Sum32() % 26000
 }

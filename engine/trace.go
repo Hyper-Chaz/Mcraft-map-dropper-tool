@@ -21,11 +21,12 @@ import (
 // Trace is a step-by-step record of the last attempt to join, for working out where it stopped. It never holds
 // sign-in tokens or the contents of login packets.
 type Trace struct {
-	mu    sync.Mutex
-	began time.Time
-	lines []string
-	last  string
-	times int
+	mu     sync.Mutex
+	began  time.Time
+	lines  []string
+	last   string
+	times  int
+	byHand []string // what happened with signs, beds and plants, kept apart so that joining can't crowd it out
 
 	offered, answered, linked, loggedIn, started bool
 }
@@ -60,6 +61,20 @@ func (t *Trace) add(f string, a ...any) {
 	}
 }
 
+// hand keeps a line about signs, beds and plants. An empty one starts a new list.
+func (t *Trace) hand(s string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if s == "" {
+		t.byHand = nil
+	} else if len(t.byHand) < 40 {
+		if len(s) > 700 {
+			s = s[:700] + "..."
+		}
+		t.byHand = append(t.byHand, s)
+	}
+}
+
 func (t *Trace) mark(b *bool) {
 	t.mu.Lock()
 	*b = true
@@ -69,7 +84,11 @@ func (t *Trace) mark(b *bool) {
 func (t *Trace) String() string {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return strings.Join(t.lines, "\n")
+	s := strings.Join(t.lines, "\n")
+	if len(t.byHand) > 0 {
+		s = "MapDrop " + version + ". Signs, beds and plants:\n" + strings.Join(t.byHand, "\n") + "\n\nJoining:\n" + s
+	}
+	return s
 }
 
 // stage says in plain words how far the attempt got.

@@ -184,7 +184,7 @@ function render(){
   if(W.world.gone&&!W.on&&!empty)d.append(el('p','say','This also clears what you removed.'));
   if(done&&!empty)d.append(btn('link',`Add ${S.map.name}, which you've already built`,()=>post('/w/adopt')));
   if(p.failed&&!W.on)d.append(el('details','',el('summary','',`${esc(p.failed)} ${p.failed===1?'step':'steps'} the game refused${W.finished?', even when tried again':''}`),el('ul','say',(p.samples||[]).map(t=>el('li','',t)))));
-  const go=btn('go'+(a.stop?' stop':''),a.t,a.f||(()=>{}));go.disabled=!a.f;const rest=W.world.paused&&W.part&&W.part.details;d.append(begun()&&!W.on&&!empty?el('div','goes',go,rest?btn('plain','Leave them',()=>post('/w/skip')):btn('plain','Start again',againSheet)):go);if(W.owed&&!W.on&&!rest&&!W.world.dirty)d.append(btn('plain','Try those details again',()=>tidyUp(0)));
+  const go=btn('go'+(a.stop?' stop':''),a.t,a.f||(()=>{}));go.disabled=!a.f;const rest=W.world.paused&&W.part&&W.part.details;d.append(begun()&&!W.on&&!empty?el('div','goes',go,rest?btn('plain','Leave them',()=>post('/w/skip')):btn('plain','Start again',againSheet)):go);if(W.owed&&!W.on&&!rest&&!W.world.dirty)d.append(btn('plain','Try those details again',()=>tidyUp(0)),btn('plain','Copy report',async ev=>{const t=await fetch('/report',{headers:hd}).then(r=>r.text());copy(t);ev.target.textContent='Copied. Paste it into the chat'}));
 }
 const stat={new:'Not built yet',part:'Partly built',moved:'Changed since it was built',built:'Built'};
 function card(it){
