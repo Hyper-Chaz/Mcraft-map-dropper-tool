@@ -94,6 +94,12 @@ func TestLive(t *testing.T) {
 	if err := s.a.move("go", "", 158, -61, 122); err != nil { // tapped the ground under the barn
 		t.Fatal(err)
 	}
+	if err := s.a.move("go", "", -4, -61, -4); err != nil { // the middle of a block west of 0 is at -3.5
+		t.Fatal(err)
+	}
+	if w := h.went[len(h.went)-1]; !strings.HasPrefix(w, "/tp @s -3.5 ") || !strings.HasSuffix(w, " -3.5") {
+		t.Error("sent to the wrong place:", w)
+	}
 	if err := s.a.move("bring", "", 92, -30, 90); err != nil {
 		t.Fatal(err)
 	}

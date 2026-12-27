@@ -4,7 +4,7 @@
 
 **Put castles, downloaded maps and your own designs into a Minecraft Bedrock world on your console, from an Android phone.**
 
-<p align="center"><a href="https://github.com/Hyper-Chaz/Mcraft-map-dropper-tool/raw/main/download/MapDrop.apk"><img src="docs/download.png" width="300" alt="Download MapDrop for Android"></a><br>Version 0.7.0, for Android 8 or newer</p>
+<p align="center"><a href="https://github.com/Hyper-Chaz/Mcraft-map-dropper-tool/raw/main/download/MapDrop.apk"><img src="docs/download.png" width="300" alt="Download MapDrop for Android"></a><br>Version 0.7.1, for Android 8 or newer</p>
 
 Open a world on the console, and MapDrop joins it over your home Wi-Fi as a guest called **Brickie**. Brickie then builds whatever you've put on the map, block by block. No Realm, no server and no second account.
 
@@ -53,7 +53,7 @@ MapDrop has no accounts, adverts or tracking. AI keys stay on your phone and are
 You need Go 1.27, a JDK 17 or newer, and the Android SDK with platform 35, build-tools 35.0.0 and an NDK.
 
 ```sh
-ANDROID_HOME=/path/to/sdk ./build.sh 16 0.7.0   # version code, version name
+ANDROID_HOME=/path/to/sdk ./build.sh 17 0.7.1   # version code, version name
 ```
 
 Without a signing key of your own, the build makes a throwaway one. Android won't install that over the copy in `download/`, so uninstall first. That also removes your saved maps.

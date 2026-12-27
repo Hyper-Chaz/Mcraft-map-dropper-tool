@@ -304,6 +304,9 @@ func (h *fakeXbox) command(s string) (uint32, string) {
 		_ = h.guest.WritePacket(&packet.MovePlayer{EntityRuntimeID: 1, Position: [3]float32{p[0], p[1] + 1.62, p[2]}, Mode: packet.MoveModeTeleport})
 		g := h.guest
 		go h.around(g, int32(math.Floor(float64(p[0]))), int32(math.Floor(float64(p[2]))), 6)
+		if !strings.Contains(s, "Chaz") {
+			return 0, "commands.tp.success.coordinates" // the real reply for a position. The count can't be relied on
+		}
 		return 1, "commands.tp.success"
 	case h.land && strings.HasPrefix(s, "/tp \"Chaz Test\" "):
 		h.went = append(h.went, s)

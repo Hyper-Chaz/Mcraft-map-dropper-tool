@@ -779,6 +779,7 @@ func (a *app) move(how, name string, x, y, z int32) error {
 		}
 		who = `"` + strings.ReplaceAll(l[0], `"`, "") + `"`
 	}
+	to, sure := mgl32.Vec3{}, false // where they should end up, if that's known
 	cmd := "/tp @s " + who
 	if how != "tome" {
 		f, _, err := bot.live.footing(x, y, z)
@@ -788,23 +789,58 @@ func (a *app) move(how, name string, x, y, z int32) error {
 		if cmd = "/tp @s"; how == "bring" {
 			cmd = "/tp " + who
 		}
-		cmd = fmt.Sprintf("%s %d.5 %d %d.5", cmd, x, f, z)
+		to, sure = mgl32.Vec3{float32(x) + .5, float32(f), float32(z) + .5}, true
+		cmd = fmt.Sprintf("%s %.1f %d %.1f", cmd, to[0], f, to[2])
 	}
-	r, err := bot.Do(ctx, cmd, 10*time.Second)
-	if err != nil {
-		if errors.Is(err, errNoReply) {
-			return errors.New("The world isn't answering commands. Check that cheats are on, then try again.")
+	there := func() bool {
+		if !sure || how == "bring" {
+			return false
 		}
-		return err
+		d := bot.live.where().Sub(mgl32.Vec3{0, 1.62, 0}).Sub(to)
+		return math.Hypot(float64(d[0]), float64(d[2])) < 1.5 && math.Abs(float64(d[1])) < 3
 	}
-	switch judge(r) {
-	case vStop:
-		return stopReason(r, bot.Name())
-	case vFailed:
-		return errors.New("Minecraft wouldn't do that teleport. Check the player is still in the world, then try again.")
+	for try := 0; ; try++ {
+		r, err := bot.Do(ctx, cmd, 10*time.Second)
+		if err != nil {
+			if errors.Is(err, errNoReply) {
+				return errors.New("The world isn't answering commands. Check that cheats are on, then try again.")
+			}
+			return err
+		}
+		v := judge(r)
+		joinTrace.see(fmt.Sprintf("teleport: %s, and the game said %q %v", strings.ReplaceAll(cmd, who, "a player"), r.message, r.params))
+		if v == vStop {
+			return stopReason(r, bot.Name())
+		}
+		for i := 0; i < 20 && !there(); i++ { // the new position arrives just behind the reply
+			if v == vDone && i >= 5 {
+				break
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		if v == vDone || there() {
+			return nil
+		}
+		if strings.HasSuffix(r.message, "noTargetMatch") && how != "bring" && try == 0 { // a dead player can't be moved, so get up first
+			id := bot.conn.GameData().EntityRuntimeID
+			_ = bot.conn.WritePacket(&packet.PlayerAction{EntityRuntimeID: id, ActionType: protocol.PlayerActionRespawn})
+			_ = bot.conn.WritePacket(&packet.Respawn{State: packet.RespawnStateClientReadyToSpawn, EntityRuntimeID: id})
+			time.Sleep(1200 * time.Millisecond)
+			_, _ = bot.Do(ctx, "/gamemode creative @s", 5*time.Second)
+			continue
+		}
+		if (v == vRetry || v == vSlow || strings.HasSuffix(r.message, "tp.far")) && try < 3 {
+			time.Sleep(500 * time.Millisecond)
+			continue
+		}
+		why := map[string]string{"tp.far": "That spot is too far away for the game to load.", "notSameDimension": "You're in different dimensions, such as the Nether and the Overworld.", "noTargetMatch": "The game couldn't find that player.", "safeTeleportFail": "There isn't room to stand there."}
+		for k, t := range why {
+			if strings.HasSuffix(r.message, k) {
+				return errors.New(t)
+			}
+		}
+		return fmt.Errorf("Minecraft wouldn't do that teleport.\nIt said: %s. Tap Copy report and paste it into the chat.", strings.TrimSpace(r.message+" "+strings.Join(r.params, " ")))
 	}
-	time.Sleep(250 * time.Millisecond) // the new position arrives just behind the reply
-	return nil
 }
 
 // prove checks a few blocks that were read against the game itself, once the builder may run commands.

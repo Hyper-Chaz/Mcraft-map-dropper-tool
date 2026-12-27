@@ -369,7 +369,7 @@ func judge(r result) verdict {
 		return vSlow
 	case has("outOfWorld", "NotLoaded", "chunk.notFound"):
 		return vRetry
-	case r.ok, has("fill.failed", "setblock.noChange", "success"):
+	case r.ok, has("fill.failed", "setblock.noChange", "success"), strings.Contains(m, "tp.success"): // tp.success.coordinates, for one
 		return vDone
 	}
 	return vFailed

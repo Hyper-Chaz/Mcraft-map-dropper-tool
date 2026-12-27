@@ -1,5 +1,14 @@
 # Changes
 
+## 0.7.1
+
+- Fixed: sending Brickie to a spot could say "Minecraft wouldn't do that teleport" when it had worked. MapDrop now checks where he ended up. If a teleport really fails, it says why.
+- Fixed: west or north of 0, a teleport landed one block away from the one you tapped.
+- Fixed: on some phones the teleport buttons on the map were cut off.
+- **Build here:** tap a spot on the map or in 3D, then pick something from the library, and it goes there.
+- Other players' markers move more smoothly.
+- Reading the live world now works on a real Xbox.
+
 ## 0.7.0
 
 - **See your live world.** When Brickie joins, the land round him appears on the World map and in 3D. It only looks: nothing in your world changes.
