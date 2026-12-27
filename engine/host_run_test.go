@@ -14,6 +14,10 @@ func TestServe(t *testing.T) {
 	}
 	h := startHost(t)
 	h.perTick = 40
+	if f := os.Getenv("FARM"); f != "" {
+		h.farmland(t, f)
+		h.player = [3]float32{150.5, -53, 150.5}
+	}
 	if os.Getenv("SNOW") != "" {
 		h.snowKingdom(110)
 	}

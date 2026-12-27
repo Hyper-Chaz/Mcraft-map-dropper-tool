@@ -84,6 +84,7 @@ type Bot struct {
 	waiting map[uuid.UUID]chan result
 	err     error
 	blind   atomic.Bool
+	live    *live                 // the land and players the console shows the builder
 	hand    atomic.Pointer[hands] // set only while signs, beds and pots are done by hand, at the end of a build
 }
 
@@ -193,6 +194,13 @@ func joinOnce(ctx context.Context, f *Finder, h Host, src oauth2.TokenSource, w 
 	}
 	b := &Bot{conn: c, waiting: map[uuid.UUID]chan result{}, pos: c.GameData().PlayerPosition}
 	b.ctx, b.cancel = context.WithCancel(context.Background())
+	b.live = newLive(c, func() mgl32.Vec3 {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		return b.pos
+	})
+	go b.live.ask(b.ctx)
+	go b.live.prove(b.ctx, b)
 	go b.read()
 	go b.tick()
 	return b, nil
@@ -232,6 +240,7 @@ func (b *Bot) read() {
 		if h := b.hand.Load(); h != nil {
 			h.see(pk)
 		}
+		b.live.see(pk)
 		switch p := pk.(type) {
 		case *packet.CommandOutput:
 			r := result{ok: p.SuccessCount > 0}

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"hash/fnv"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/df-mc/go-nethernet"
 	"github.com/df-mc/go-nethernet/discovery"
+	"github.com/google/uuid"
 	"github.com/sandertv/gophertunnel/minecraft"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
@@ -51,6 +53,10 @@ type fakeXbox struct {
 	signs   map[[3]int32]string
 	pots    map[[3]int32]string
 	beds    int
+	player  [3]float32
+	went    []string
+	land    bool // shows guests the land, as a real console does
+	lands   map[string]uint32
 	deaf    int // clicks ignored for naming the wrong block
 	popped  int
 	never   [3]int32 // a place where nothing can be put
@@ -173,12 +179,30 @@ func (h *fakeXbox) serve(c *minecraft.Conn) {
 	if err := c.StartGame(minecraft.GameData{WorldName: "My Flat World", EntityRuntimeID: 1, EntityUniqueID: 1, PlayerPosition: [3]float32{0, -59, 0}, WorldGameMode: 1, ChunkRadius: 8, BaseGameVersion: "1.26.70", GameRules: []protocol.GameRule{{Name: "dotiledrops", Value: true}}}); err != nil {
 		return
 	}
+	if h.land {
+		_ = c.WritePacket(&packet.PlayerList{Entries: []protocol.PlayerListEntry{{UUID: uuid.New(), EntityUniqueID: 7, Username: "Chaz Test"}}})
+		_ = c.WritePacket(&packet.AddPlayer{UUID: uuid.New(), Username: "Chaz Test", EntityRuntimeID: 7, Position: h.player, AbilityData: protocol.AbilityData{EntityUniqueID: 7}})
+		h.around(c, 0, 0, 6)
+	}
 	for {
 		pk, err := c.ReadPacket()
 		if err != nil {
 			return
 		}
 		h.byHand(c, pk)
+		if q, ok := pk.(*packet.SubChunkRequest); ok && h.land {
+			h.mu.Lock()
+			o := &packet.SubChunk{Dimension: q.Dimension, Position: q.Position}
+			for _, f := range q.Offsets {
+				e := protocol.SubChunkEntry{Offset: f, Result: protocol.SubChunkResultSuccessAllAir}
+				if b := h.section(q.Position[0]+int32(f[0]), q.Position[1]+int32(f[1]), q.Position[2]+int32(f[2])); b != nil {
+					e.Result, e.RawPayload = protocol.SubChunkResultSuccess, protocol.Option(b)
+				}
+				o.SubChunkEntries = append(o.SubChunkEntries, e)
+			}
+			h.mu.Unlock()
+			_ = c.WritePacket(o)
+		}
 		r, ok := pk.(*packet.CommandRequest)
 		if !ok {
 			continue
@@ -271,6 +295,21 @@ func (h *fakeXbox) command(s string) (uint32, string) {
 		return 0, "commands.generic.unknown"
 	case !h.cheats:
 		return 0, "commands.generic.disabled"
+	case h.land && strings.HasPrefix(s, "/tp @s \"Chaz Test\""), h.land && strings.HasPrefix(s, "/tp @s ") && !strings.Contains(s, "~"):
+		p := h.player
+		if !strings.Contains(s, "Chaz") {
+			fmt.Sscanf(s, "/tp @s %f %f %f", &p[0], &p[1], &p[2])
+		}
+		h.went = append(h.went, s)
+		_ = h.guest.WritePacket(&packet.MovePlayer{EntityRuntimeID: 1, Position: [3]float32{p[0], p[1] + 1.62, p[2]}, Mode: packet.MoveModeTeleport})
+		g := h.guest
+		go h.around(g, int32(math.Floor(float64(p[0]))), int32(math.Floor(float64(p[2]))), 6)
+		return 1, "commands.tp.success"
+	case h.land && strings.HasPrefix(s, "/tp \"Chaz Test\" "):
+		h.went = append(h.went, s)
+		fmt.Sscanf(s, "/tp \"Chaz Test\" %f %f %f", &h.player[0], &h.player[1], &h.player[2])
+		_ = h.guest.WritePacket(&packet.MovePlayer{EntityRuntimeID: 7, Position: [3]float32{h.player[0], h.player[1] + 1.62, h.player[2]}})
+		return 1, "commands.tp.success"
 	case strings.HasPrefix(s, "/tp "), strings.HasPrefix(s, "/gamemode "):
 		return 1, "commands.tp.success"
 	case strings.HasPrefix(s, "/gamerule dotiledrops "):
@@ -310,7 +349,7 @@ func (h *fakeXbox) command(s string) (uint32, string) {
 		}
 		b := h.blocks[p]
 		if len(f) == 5 { // a name alone matches the block in any state
-			if time.Now().Before(h.areaAt) || p[0] < h.area[0] || p[0] > h.area[2] || p[2] < h.area[1] || p[2] > h.area[3] {
+			if !h.land && (time.Now().Before(h.areaAt) || p[0] < h.area[0] || p[0] > h.area[2] || p[2] < h.area[1] || p[2] > h.area[3]) {
 				return 0, "commands.testforblock.outOfWorld"
 			}
 			if n, _, _ := strings.Cut(b, "["); f[4] == "air" && b == "" || n == "minecraft:"+f[4] {
@@ -482,7 +521,82 @@ func (h *fakeXbox) command(s string) (uint32, string) {
 
 // number is this console's own number for the block in a place. It isn't in any list, as after a game update.
 func (h *fakeXbox) number(at [3]int32) uint32 {
+	if h.land {
+		return h.real(h.blocks[at])
+	}
 	f := fnv.New32a()
 	_, _ = f.Write([]byte(h.blocks[at]))
 	return f.Sum32() % 26000
+}
+
+// real is the block's number in the game's own list.
+func (h *fakeXbox) real(b string) uint32 {
+	if n, ok := h.lands[b]; ok {
+		return n
+	}
+	name, props, _ := strings.Cut(b, "[")
+	if name == "" {
+		name = "minecraft:air"
+	}
+	if props != "" {
+		props = "[" + props
+	}
+	n, ok := theBook().number(State{Name: name, Props: props}, false)
+	if !ok {
+		h.t.Error("not in the game's list:", b)
+	}
+	if h.lands == nil {
+		h.lands = map[string]uint32{}
+	}
+	h.lands[b] = n
+	return n
+}
+
+// section packs 16 by 16 by 16 blocks the way the game sends them, or gives nil if it's all air.
+func (h *fakeXbox) section(cx, cy, cz int32) []byte {
+	pal, at := []uint32{}, map[uint32]int{}
+	var ids [4096]int
+	some := false
+	for i := int32(0); i < 4096; i++ {
+		b := h.blocks[[3]int32{cx<<4 + i>>8, cy<<4 + i&15, cz<<4 + i>>4&15}]
+		some = some || b != ""
+		n := h.real(b)
+		if _, ok := at[n]; !ok {
+			at[n] = len(pal)
+			pal = append(pal, n)
+		}
+		ids[i] = at[n]
+	}
+	if !some {
+		return nil
+	}
+	bits := 1
+	for _, b := range []int{1, 2, 3, 4, 5, 6, 8, 16} {
+		if bits = b; len(pal) <= 1<<b {
+			break
+		}
+	}
+	out := []byte{9, 1, byte(int8(cy)), byte(bits<<1 | 1)}
+	per := 32 / bits
+	for i := 0; i < 4096; i += per {
+		w := uint32(0)
+		for j := 0; j < per && i+j < 4096; j++ {
+			w |= uint32(ids[i+j]) << (j * bits)
+		}
+		out = binary.LittleEndian.AppendUint32(out, w)
+	}
+	out = binary.AppendVarint(out, int64(len(pal)))
+	for _, n := range pal {
+		out = binary.AppendVarint(out, int64(n))
+	}
+	return out
+}
+
+// around sends word of the land round a spot.
+func (h *fakeXbox) around(c *minecraft.Conn, x, z, r int32) {
+	for dx := -r; dx <= r; dx++ {
+		for dz := -r; dz <= r; dz++ {
+			_ = c.WritePacket(&packet.LevelChunk{Position: protocol.ChunkPos{x>>4 + dx, z>>4 + dz}, SubChunkLimit: protocol.Option(int32(9))})
+		}
+	}
 }

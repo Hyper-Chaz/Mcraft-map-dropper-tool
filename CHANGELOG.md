@@ -1,5 +1,14 @@
 # Changes
 
+## 0.7.0
+
+- **See your live world.** When Brickie joins, the land round him appears on the World map and in 3D. It only looks: nothing in your world changes.
+- **Bring Brickie to me** teleports him to you, so you can find a spot in the game and see it in MapDrop straight away. On a flat world you can then place a build there.
+- **Tap to teleport.** Tap a block in the 3D view, or on the map, to send Brickie there or bring yourself. MapDrop picks a safe place to stand.
+- MapDrop now has the game's full block list for 1.26.70. It checks what it read against the game, and says so if anything doesn't match.
+- Building on hills, coast and forest isn't here yet. It's next.
+- Checked on a simulated console. Not yet confirmed on a real Xbox.
+
 ## 0.6.6
 
 - Fixed: signs stayed blank on a real Xbox. Coloured beds and potted plants are done the same way, so they were probably affected too. Brickie taps those blocks the way a player does, and the console ignores a tap that names the block by the wrong number. MapDrop worked the numbers out from a list that had fallen behind the game. It now reads them from the console.

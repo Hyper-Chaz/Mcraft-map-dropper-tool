@@ -225,6 +225,9 @@ func (s *studio) state() map[string]any {
 		ai["draft"] = map[string]any{"name": d.D.Name, "about": d.D.About, "parts": len(d.D.Parts), "w": d.M.W, "h": d.M.H, "d": d.M.D, "notes": d.M.Notes, "swaps": sw, "asks": d.Asks, "entry": d.Entry, "partial": d.Partial}
 	}
 	out["ai"] = ai
+	if l := s.a.land(); l != nil {
+		out["live"] = l.state()
+	}
 	return out
 }
 
@@ -293,6 +296,14 @@ func (s *studio) subject(r *http.Request) (m *Model, grass bool, off *[3]int32, 
 			err = errors.New("There's no design to show.")
 		}
 		return m, true, nil, err
+	case q.Get("live") != "":
+		l := s.a.land()
+		if l == nil {
+			return nil, false, nil, errors.New("Join your world to see it here.")
+		}
+		num := func(k string) int32 { n, _ := strconv.Atoi(q.Get(k)); return int32(n) }
+		ox, oz := num("ox")&^15, num("oz")&^15
+		return l.model(ox, oz, num("w"), num("d")), false, &[3]int32{ox, -64, oz}, nil
 	case q.Get("world") != "":
 		s.mu.Lock()
 		c := s.world().copyWorld()
@@ -360,7 +371,7 @@ func (s *studio) look(w http.ResponseWriter, r *http.Request) {
 	}
 	// keep remembers a picture of something that never changes, such as a library map.
 	keep := func(k string, f func() ([]byte, error)) ([]byte, error) {
-		if q.Get("src") == "" || q.Get("draft") != "" || q.Get("world") != "" || q.Get("item") != "" {
+		if q.Get("src") == "" || q.Get("draft") != "" || q.Get("world") != "" || q.Get("item") != "" || q.Get("live") != "" {
 			return f()
 		}
 		return s.drawn.get(k+q.Get("rot")+" "+q.Get("src"), f)
@@ -460,6 +471,15 @@ func (s *studio) post(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	switch r.URL.Path {
+	case "/w/go": // move the builder, or bring a player somewhere
+		var q struct {
+			How, Name string
+			X, Y, Z   int32
+		}
+		if err := decode(&q); err != nil {
+			return err
+		}
+		return s.a.move(q.How, q.Name, q.X, q.Y, q.Z)
 	case "/w/add":
 		var q struct {
 			Src    Source

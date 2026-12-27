@@ -1,0 +1,907 @@
+package main
+
+import (
+	"bytes"
+	"compress/gzip"
+	"context"
+	_ "embed"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"hash/fnv"
+	"math"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/go-gl/mathgl/mgl32"
+	"github.com/sandertv/gophertunnel/minecraft"
+	"github.com/sandertv/gophertunnel/minecraft/nbt"
+	"github.com/sandertv/gophertunnel/minecraft/protocol"
+	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
+)
+
+// The player's own world, as the console shows it to the builder. Every guest is told which land is in range and asks for
+// the blocks, or it would see nothing. The builder does the same, and MapDrop draws the result. Reading changes nothing.
+
+//go:embed assets/states.txt.gz
+var statesGz []byte
+
+// stateBook is every block this version of the game knows, in the game's own order. The console names blocks either by
+// their place in this list or by a hash of their name and state.
+type stateBook struct {
+	list   []State
+	byHash map[uint32]uint32
+	place  map[string]uint32 // name and state, to place in the list
+}
+
+var theBook = sync.OnceValue(func() *stateBook {
+	b := &stateBook{byHash: map[uint32]uint32{}, place: map[string]uint32{}}
+	z, err := gzip.NewReader(bytes.NewReader(statesGz))
+	if err != nil {
+		return b
+	}
+	var all bytes.Buffer
+	_, _ = all.ReadFrom(z)
+	name := ""
+	for _, l := range strings.Split(all.String(), "\n") {
+		n, st, _ := strings.Cut(l, "\t")
+		if n != "" {
+			name = "minecraft:" + n
+		}
+		p := map[string]any{}
+		h := fnv.New32a()
+		str := func(s string) {
+			_, _ = h.Write(binary.LittleEndian.AppendUint16(nil, uint16(len(s))))
+			_, _ = h.Write([]byte(s))
+		}
+		_, _ = h.Write([]byte{10, 0, 0, 8})
+		str("name")
+		str(name)
+		_, _ = h.Write([]byte{10})
+		str("states")
+		if st != "" {
+			for _, kv := range strings.Split(st, ";") { // already in order
+				k, v, _ := strings.Cut(kv, "=")
+				switch v[0] {
+				case 'b':
+					p[k] = v[1:] == "1"
+					_, _ = h.Write([]byte{1})
+					str(k)
+					_, _ = h.Write([]byte{v[1] - '0'})
+				case 'i':
+					i, _ := strconv.Atoi(v[1:])
+					p[k] = int32(i)
+					_, _ = h.Write([]byte{3})
+					str(k)
+					_, _ = h.Write(binary.LittleEndian.AppendUint32(nil, uint32(i)))
+				default:
+					p[k] = v[1:]
+					_, _ = h.Write([]byte{8})
+					str(k)
+					str(v[1:])
+				}
+			}
+		}
+		_, _ = h.Write([]byte{0, 0})
+		id := uint32(len(b.list))
+		s := State{Name: name, Props: commandProps(p), Pass: classify(name, p)}
+		if s.Pass == passSkip && (strings.HasSuffix(name, "water") || strings.HasSuffix(name, "lava")) {
+			s.Pass = passLiquid // flowing water is worth seeing, even though it's never built
+		}
+		b.list = append(b.list, s)
+		b.byHash[h.Sum32()] = id
+		b.place[name+s.Props] = id
+	}
+	return b
+})
+
+// state looks a block up by the number the console used for it.
+func (b *stateBook) state(id uint32, hashed bool) (State, bool) {
+	if hashed {
+		i, ok := b.byHash[id]
+		if !ok {
+			return State{}, false
+		}
+		id = i
+	}
+	if id >= uint32(len(b.list)) {
+		return State{}, false
+	}
+	return b.list[id], true
+}
+
+// number is what the console calls a block.
+func (b *stateBook) number(st State, hashed bool) (uint32, bool) {
+	name := st.Name
+	if !strings.Contains(name, ":") {
+		name = "minecraft:" + name
+	}
+	i, ok := b.place[name+st.Props]
+	if rid, found := stateRID(st); !ok && found { // some of its states may be left out, meaning the usual ones
+		v := newVolume()
+		s := v.States[v.InternRID(rid)]
+		i, ok = b.place[s.Name+s.Props]
+	}
+	if ok && hashed {
+		for h, j := range b.byHash {
+			if j == i {
+				return h, true
+			}
+		}
+	}
+	return i, ok
+}
+
+const (
+	liveLow  = -4 // the lowest section of a world, at Y -64
+	liveHigh = 24 // sections from bottom to top
+	liveMax  = 3000
+)
+
+type liveCol struct {
+	raw   [liveHigh][]byte
+	patch map[int32]uint32 // blocks that changed since, by y<<8|z<<4|x counted from Y -64
+	ver   uint32
+	at    time.Time
+	got   bool
+}
+
+type person struct {
+	Name string
+	Pos  mgl32.Vec3
+}
+
+// live is the land and the players the builder has been shown.
+type live struct {
+	id     string
+	conn   *minecraft.Conn
+	book   *stateBook
+	hashed bool
+	where  func() mgl32.Vec3 // the builder
+
+	mu     sync.Mutex
+	dim    int32
+	cols   map[[2]int32]*liveCol
+	want   map[[2]int32]int8 // land the console says is in range, and how many sections up it goes
+	asked  map[[2]int32]time.Time
+	tries  map[[2]int32]int
+	shown  map[[2]int32]uint32 // versions of each 128-block square given to the map
+	people map[uint64]*person
+	names  map[int64]string
+	held   int
+	odd    map[uint32]int // numbers that aren't in the list
+	proof  string
+}
+
+func newLive(c *minecraft.Conn, where func() mgl32.Vec3) *live {
+	g := c.GameData()
+	l := &live{id: newID(), conn: c, book: theBook(), hashed: g.UseBlockNetworkIDHashes, where: where, dim: g.Dimension,
+		people: map[uint64]*person{}, names: map[int64]string{}, odd: map[uint32]int{}}
+	l.clear()
+	return l
+}
+
+func (l *live) clear() {
+	l.cols, l.want, l.asked, l.tries, l.shown = map[[2]int32]*liveCol{}, map[[2]int32]int8{}, map[[2]int32]time.Time{}, map[[2]int32]int{}, map[[2]int32]uint32{}
+}
+
+// hold keeps the reader quiet while something is being built. Afterwards everything in range is read again.
+func (l *live) hold(on bool) {
+	if l == nil {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if on {
+		l.held++
+		return
+	}
+	if l.held--; l.held == 0 {
+		clear(l.asked)
+		clear(l.tries)
+	}
+}
+
+func chunkOf(p mgl32.Vec3) [2]int32 {
+	return [2]int32{int32(math.Floor(float64(p[0]))) >> 4, int32(math.Floor(float64(p[2]))) >> 4}
+}
+
+// see is shown everything the console sends the builder. It must be quick, as command replies wait behind it.
+func (l *live) see(pk packet.Packet) {
+	defer func() { // whatever the console sends, reading the land must never cost the connection
+		if r := recover(); r != nil {
+			joinTrace.see(fmt.Sprintf("couldn't read a %T: %v", pk, r))
+		}
+	}()
+	switch k := pk.(type) {
+	case *packet.LevelChunk:
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		if k.Dimension != l.dim {
+			return
+		}
+		c := [2]int32{k.Position[0], k.Position[1]}
+		if n, ask := k.SubChunkLimit.Value(); ask || k.SubChunkCount == 0 {
+			if !ask || n < 0 || n > liveHigh {
+				n = liveHigh
+			}
+			l.want[c] = int8(n)
+			delete(l.asked, c) // sent again means changed
+			delete(l.tries, c)
+			return
+		}
+		if l.held > 0 {
+			return
+		}
+		b, col := slices.Clone(k.RawPayload), &liveCol{got: true, ver: 1, at: time.Now()}
+		if old := l.cols[c]; old != nil {
+			col.ver = old.ver + 1
+		}
+		for i := 0; i < int(k.SubChunkCount) && i < liveHigh; i++ {
+			n, ok := storageSize(b)
+			if !ok {
+				break
+			}
+			col.raw[i], b = b[:n], b[n:]
+		}
+		l.cols[c] = col
+	case *packet.SubChunk:
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		if k.Dimension != l.dim {
+			return
+		}
+		for _, e := range k.SubChunkEntries {
+			c, y := [2]int32{k.Position[0] + int32(e.Offset[0]), k.Position[2] + int32(e.Offset[2])}, k.Position[1]+int32(e.Offset[1])-liveLow
+			if y < 0 || y >= liveHigh {
+				continue
+			}
+			if e.Result != protocol.SubChunkResultSuccess && e.Result != protocol.SubChunkResultSuccessAllAir {
+				continue
+			}
+			col := l.cols[c]
+			if col == nil {
+				col = &liveCol{}
+				l.cols[c] = col
+			}
+			raw, _ := e.RawPayload.Value()
+			if e.Result == protocol.SubChunkResultSuccessAllAir {
+				raw = nil
+			}
+			col.raw[y], col.got, col.at = slices.Clone(raw), true, time.Now()
+			col.ver++
+			for i := range col.patch {
+				if i>>12 == y {
+					delete(col.patch, i)
+				}
+			}
+			l.tries[c] = 9 // answered
+		}
+	case *packet.UpdateBlock:
+		if k.Layer == 0 {
+			l.mu.Lock()
+			l.change(k.Position, k.NewBlockRuntimeID)
+			l.mu.Unlock()
+		}
+	case *packet.UpdateSubChunkBlocks:
+		l.mu.Lock()
+		for _, c := range k.Blocks {
+			l.change(c.BlockPos, c.BlockRuntimeID)
+		}
+		l.mu.Unlock()
+	case *packet.AddPlayer:
+		l.mu.Lock()
+		l.people[k.EntityRuntimeID] = &person{k.Username, k.Position}
+		l.mu.Unlock()
+	case *packet.MovePlayer:
+		l.mu.Lock()
+		if p := l.people[k.EntityRuntimeID]; p != nil {
+			p.Pos = k.Position.Sub(mgl32.Vec3{0, 1.62, 0})
+		}
+		l.mu.Unlock()
+	case *packet.PlayerList:
+		l.mu.Lock()
+		for _, e := range k.Entries {
+			if e.ActionType == protocol.PlayerListActionAdd {
+				l.names[e.EntityUniqueID] = e.Username
+			} else {
+				delete(l.names, e.EntityUniqueID)
+			}
+		}
+		l.mu.Unlock()
+	case *packet.ChangeDimension:
+		l.mu.Lock()
+		l.dim = k.Dimension
+		l.clear()
+		clear(l.people)
+		l.id = newID()
+		l.mu.Unlock()
+	}
+}
+
+func (l *live) change(p protocol.BlockPos, id uint32) {
+	if l.held > 0 {
+		return
+	}
+	col := l.cols[[2]int32{p[0] >> 4, p[2] >> 4}]
+	if y := p[1] - liveLow*16; col != nil && y >= 0 && y < liveHigh*16 {
+		if col.patch == nil {
+			col.patch = map[int32]uint32{}
+		}
+		col.patch[y<<8|(p[2]&15)<<4|p[0]&15] = id
+		col.ver++
+		col.at = time.Now()
+	}
+}
+
+// ask requests the blocks of whatever is in range and hasn't been read, nearest first.
+func (l *live) ask(ctx context.Context) {
+	t := time.NewTicker(50 * time.Millisecond)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		me := chunkOf(l.where())
+		l.mu.Lock()
+		if l.held > 0 {
+			l.mu.Unlock()
+			continue
+		}
+		type job struct {
+			c [2]int32
+			d int32
+		}
+		var todo []job
+		flying := 0
+		now := time.Now()
+		for c := range l.want {
+			n, at := l.tries[c], l.asked[c]
+			if n >= 9 {
+				continue
+			}
+			if !at.IsZero() && now.Sub(at) < 3*time.Second {
+				flying++
+				continue
+			}
+			if n >= 4 {
+				continue
+			}
+			todo = append(todo, job{c, sq(c[0]-me[0]) + sq(c[1]-me[1])})
+		}
+		sort.Slice(todo, func(i, j int) bool { return todo[i].d < todo[j].d })
+		var out []packet.Packet
+		for _, j := range todo[:min(len(todo), max(0, 12-flying))] {
+			l.asked[j.c] = now
+			l.tries[j.c]++
+			q := &packet.SubChunkRequest{Dimension: l.dim, Position: protocol.SubChunkPos{j.c[0], 0, j.c[1]}}
+			for y := int32(0); y < int32(l.want[j.c]); y++ {
+				q.Offsets = append(q.Offsets, protocol.SubChunkOffset{0, int8(y + liveLow), 0})
+			}
+			out = append(out, q)
+		}
+		if len(l.cols) > liveMax { // let go of what's farthest away
+			keys := make([]job, 0, len(l.cols))
+			for c := range l.cols {
+				keys = append(keys, job{c, sq(c[0]-me[0]) + sq(c[1]-me[1])})
+			}
+			sort.Slice(keys, func(i, j int) bool { return keys[i].d > keys[j].d })
+			for _, k := range keys[:len(keys)-liveMax*9/10] {
+				delete(l.cols, k.c)
+			}
+		}
+		l.mu.Unlock()
+		for _, p := range out {
+			if l.conn.WritePacket(p) != nil {
+				return
+			}
+		}
+	}
+}
+
+// storage reads one layer of blocks: its palette of numbers, and which of them each block is. n is how long it was.
+func storage(b []byte) (pal []uint32, at func(i int32) uint32, n int, ok bool) {
+	defer func() {
+		if recover() != nil {
+			ok = false
+		}
+	}()
+	bits := int(b[0] >> 1)
+	p := 1
+	num := func() uint32 {
+		v, k := binary.Uvarint(b[p:])
+		if k <= 0 {
+			panic("short")
+		}
+		p += k
+		return uint32(int32(uint32(v)>>1) ^ -int32(v&1))
+	}
+	if bits == 0 {
+		return []uint32{num()}, func(int32) uint32 { return 0 }, p, true
+	}
+	if bits > 16 {
+		return nil, nil, 0, false
+	}
+	per := int32(32 / bits)
+	words := (4096 + int(per) - 1) / int(per)
+	w := b[p : p+words*4]
+	p += words * 4
+	c := int32(num())
+	if c < 0 || c > 4096 {
+		return nil, nil, 0, false
+	}
+	pal = make([]uint32, c)
+	for i := range pal {
+		pal[i] = num()
+	}
+	mask := uint32(1)<<bits - 1
+	return pal, func(i int32) uint32 {
+		v := binary.LittleEndian.Uint32(w[i/per*4:]) >> (int(i%per) * bits) & mask
+		if v >= uint32(len(pal)) {
+			return 0
+		}
+		return v
+	}, p, true
+}
+
+// layers splits a section into its layers of blocks. What's left over is the records of signs, chests and so on.
+func layers(b []byte) (l [][]byte, rest []byte, ok bool) {
+	if len(b) < 2 {
+		return nil, nil, len(b) == 0
+	}
+	n, p := 1, 1
+	switch b[0] {
+	case 1:
+	case 8:
+		n, p = int(b[1]), 2
+	case 9:
+		n, p = int(b[1]), 3
+	default:
+		return nil, nil, false
+	}
+	for range n {
+		if p >= len(b) {
+			return l, nil, false
+		}
+		_, _, k, ok := storage(b[p:])
+		if !ok {
+			return l, nil, false
+		}
+		l = append(l, b[p:p+k])
+		p += k
+	}
+	return l, b[p:], true
+}
+
+func storageSize(b []byte) (int, bool) {
+	_, rest, ok := layers(b)
+	return len(b) - len(rest), ok
+}
+
+// fill puts one column's blocks into a volume, whose sections are counted from ox, Y -64 and oz.
+func (l *live) fill(v *Volume, c [2]int32, col *liveCol, ox, oz int32, known map[uint32]uint16) {
+	id := func(n uint32) uint16 {
+		if i, ok := known[n]; ok {
+			return i
+		}
+		s, ok := l.book.state(n, l.hashed)
+		if !ok {
+			l.odd[n]++
+			s = State{Name: "minecraft:unknown", Pass: passSolid}
+		}
+		i := uint16(0)
+		if s.Name != "minecraft:air" {
+			i = v.intern(s)
+		}
+		known[n] = i
+		return i
+	}
+	for y, raw := range col.raw {
+		ls, _, _ := layers(raw)
+		if len(ls) == 0 {
+			continue
+		}
+		pal, at, _, ok := storage(ls[0])
+		if !ok {
+			continue
+		}
+		ids := make([]uint16, max(1, len(pal)))
+		some := false
+		for i, n := range pal {
+			ids[i] = id(n)
+			some = some || ids[i] != 0
+		}
+		if !some {
+			continue
+		}
+		s := v.section(c[0]-ox>>4, int32(y), c[1]-oz>>4)
+		for i := int32(0); i < 4096; i++ { // sent X first, then Z, then Y
+			s.B[(i&15)<<8|(i>>4&15)<<4|i>>8] = ids[at(i)]
+		}
+		if len(ls) > 1 {
+			if pal, at, _, ok := storage(ls[1]); ok {
+				wet := make([]bool, max(1, len(pal)))
+				any := false
+				for i, n := range pal {
+					b, _ := l.book.state(n, l.hashed)
+					wet[i] = strings.HasSuffix(b.Name, "water")
+					any = any || wet[i]
+				}
+				if any {
+					s.Water = map[uint16]struct{}{}
+					for i := int32(0); i < 4096; i++ {
+						if wet[at(i)] {
+							s.Water[uint16((i&15)<<8|(i>>4&15)<<4|i>>8)] = struct{}{}
+						}
+					}
+				}
+			}
+		}
+	}
+	for i, n := range col.patch {
+		v.Set(c[0]<<4-ox+i&15, i>>8, c[1]<<4-oz+i>>4&15, id(n))
+	}
+}
+
+// model is a window on the live land. Its corner has to be on a chunk.
+func (l *live) model(ox, oz, w, d int32) *Model {
+	ox, oz = ox&^15, oz&^15
+	w, d = max(16, min(1024, w)), max(16, min(1024, d))
+	m := &Model{Name: "Your world", W: w, D: d, H: 32, Ground: 0}
+	l.mu.Lock()
+	for c, col := range l.cols {
+		if x, z := c[0]<<4-ox, c[1]<<4-oz; x < 0 || z < 0 || x >= w || z >= d {
+			continue
+		}
+		for y := int32(liveHigh - 1); y >= 0 && (y+1)*16 > m.H; y-- {
+			if col.raw[y] != nil {
+				m.H = (y + 1) * 16
+			}
+		}
+		for i := range col.patch {
+			m.H = max(m.H, i>>12<<4+16)
+		}
+	}
+	l.mu.Unlock()
+	read := func(x1, z1, x2, z2 int32) *Volume {
+		v := newVolume()
+		v.Name, v.Format = m.Name, "World"
+		known := map[uint32]uint16{}
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		for cx := (x1 + ox) >> 4; cx <= (x2+ox)>>4; cx++ {
+			for cz := (z1 + oz) >> 4; cz <= (z2+oz)>>4; cz++ {
+				if col := l.cols[[2]int32{cx, cz}]; col != nil {
+					l.fill(v, [2]int32{cx, cz}, col, ox, oz, known)
+				}
+			}
+		}
+		return v
+	}
+	m.src = func(x1, z1, x2, z2 int32) (Win, error) { return Win{V: read(x1, z1, x2, z2)}, nil }
+	m.ext = func(x1, z1, x2, z2 int32) (out []Extra) {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		for cx := (x1 + ox) >> 4; cx <= (x2+ox)>>4; cx++ {
+			for cz := (z1 + oz) >> 4; cz <= (z2+oz)>>4; cz++ {
+				col := l.cols[[2]int32{cx, cz}]
+				if col == nil {
+					continue
+				}
+				for _, raw := range col.raw {
+					_, rest, ok := layers(raw)
+					if !ok || len(rest) == 0 {
+						continue
+					}
+					buf := bytes.NewBuffer(rest)
+					dec := nbt.NewDecoderWithEncoding(buf, nbt.NetworkLittleEndian)
+					for buf.Len() > 0 {
+						var r map[string]any
+						if dec.Decode(&r) != nil {
+							break
+						}
+						if e, ok := bedrockExtra(r); ok {
+							e.X, e.Y, e.Z = e.X-ox, e.Y+64, e.Z-oz
+							out = append(out, e)
+						}
+					}
+				}
+			}
+		}
+		return
+	}
+	// The ground, for saying how high things are: the usual height of the land in the middle.
+	var hs []int32
+	if v := read(w/2-8, d/2-8, w/2+7, d/2+7); len(v.Sections) > 0 {
+		lk := make([]look, len(v.States))
+		for i, s := range v.States {
+			lk[i] = lookOf(s)
+		}
+		for x := w/2 - 8; x < w/2+8; x += 2 {
+			for z := d/2 - 8; z < d/2+8; z += 2 {
+				for y := m.H - 1; y > 0; y-- {
+					if k := lk[v.At(x, y, z)]; k.Shape == shCube && !k.Leaves {
+						hs = append(hs, y)
+						break
+					}
+				}
+			}
+		}
+	}
+	if len(hs) > 0 {
+		slices.Sort(hs)
+		m.Ground = hs[len(hs)/2]
+	}
+	return m
+}
+
+// state is what the map screen needs: which squares have been read, and who's where.
+func (l *live) state() map[string]any {
+	me := l.where()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	type sum struct {
+		ver uint32
+		at  time.Time
+	}
+	r := map[[2]int32]*sum{}
+	got, waiting := 0, 0
+	b := [4]int32{1 << 30, 1 << 30, -1 << 30, -1 << 30}
+	for c, col := range l.cols {
+		if !col.got {
+			continue
+		}
+		got++
+		b = [4]int32{min(b[0], c[0]<<4), min(b[1], c[1]<<4), max(b[2], c[0]<<4+15), max(b[3], c[1]<<4+15)}
+		k := [2]int32{c[0] >> 3, c[1] >> 3}
+		if r[k] == nil {
+			r[k] = &sum{}
+		}
+		r[k].ver += col.ver
+		if col.at.After(r[k].at) {
+			r[k].at = col.at
+		}
+	}
+	for c := range l.want {
+		if n := l.tries[c]; n < 4 {
+			waiting++
+		}
+	}
+	squares := [][3]int64{}
+	for k, s := range r {
+		if time.Since(s.at) > 500*time.Millisecond || l.shown[k] == 0 { // don't redraw a square for every piece that arrives
+			l.shown[k] = s.ver
+		}
+		squares = append(squares, [3]int64{int64(k[0]), int64(k[1]), int64(l.shown[k])})
+	}
+	sort.Slice(squares, func(i, j int) bool {
+		return squares[i][0] < squares[j][0] || squares[i][0] == squares[j][0] && squares[i][1] < squares[j][1]
+	})
+	players := []map[string]any{}
+	near := map[string]bool{}
+	for _, p := range l.people {
+		near[p.Name] = true
+		players = append(players, map[string]any{"name": p.Name, "x": p.Pos[0], "y": p.Pos[1], "z": p.Pos[2]})
+	}
+	own := l.conn.IdentityData().DisplayName
+	for _, n := range l.names {
+		if n != own && !near[n] {
+			players = append(players, map[string]any{"name": n})
+		}
+	}
+	sort.Slice(players, func(i, j int) bool { return players[i]["name"].(string) < players[j]["name"].(string) })
+	out := map[string]any{"id": l.id, "squares": squares, "got": got, "waiting": waiting, "players": players, "dim": l.dim, "proof": l.proof,
+		"me": [3]float32{me[0], me[1] - 1.62, me[2]}}
+	if got > 0 {
+		out["box"] = b
+	}
+	return out
+}
+
+// others names the players who aren't the builder.
+func (l *live) others() (out []string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	own := l.conn.IdentityData().DisplayName
+	seen := map[string]bool{own: true, "": true}
+	for _, n := range l.names {
+		if !seen[n] {
+			seen[n] = true
+			out = append(out, n)
+		}
+	}
+	for _, p := range l.people {
+		if !seen[p.Name] {
+			seen[p.Name] = true
+			out = append(out, p.Name)
+		}
+	}
+	sort.Strings(out)
+	return
+}
+
+var hurts = []string{"lava", "fire", "magma", "cactus", "sweet_berry", "powder_snow", "wither_rose"}
+
+// footing finds where someone can stand at or above a block: room for feet and head, on something that won't hurt.
+// known is false where the land hasn't been read.
+func (l *live) footing(x, y, z int32) (feet int32, known bool, err error) {
+	m := l.model(x&^15, z&^15, 16, 16)
+	w, _ := m.win(x&15, z&15, x&15, z&15)
+	if len(w.V.Sections) == 0 {
+		return y + 1, false, nil
+	}
+	at := func(y int32) State { return w.V.States[w.V.At(x&15, y+64, z&15)] }
+	clear := func(s State) bool {
+		k := lookOf(s)
+		return s.Name == "minecraft:air" || k.Shape == shNone || k.Shape == shPlant || k.Shape == shLiquid || strings.Contains(s.Name, "carpet") || strings.Contains(s.Name, "torch")
+	}
+	bad := func(s State) bool { return hasAnyOf(s.Name, hurts...) }
+	for f := y; f < min(y+48, 318); f++ {
+		if f == y && !clear(at(y)) {
+			continue
+		}
+		if !clear(at(f)) || !clear(at(f+1)) {
+			continue
+		}
+		if bad(at(f)) || bad(at(f+1)) || bad(at(f-1)) {
+			return 0, true, errors.New("That spot isn't safe to stand on. Pick another block.")
+		}
+		return f, true, nil
+	}
+	return 0, true, errors.New("There's no room to stand there. Pick another block.")
+}
+
+// go moves the builder or a player. how is "tome" (the builder goes to a player), "go" (the builder goes to a block)
+// or "bring" (a player goes to a block).
+func (a *app) move(how, name string, x, y, z int32) error {
+	a.mu.Lock()
+	bot, busy := a.bot, a.running || a.busy != ""
+	a.mu.Unlock()
+	switch {
+	case bot == nil || bot.Err() != nil:
+		return errors.New("Join your Xbox world first.")
+	case busy:
+		return errors.New("Brickie is busy building. Pause it first.")
+	}
+	ctx, stop := context.WithTimeout(context.Background(), 12*time.Second)
+	defer stop()
+	who := `"` + strings.ReplaceAll(name, `"`, "") + `"`
+	if how != "go" && name == "" {
+		l := bot.live.others()
+		if len(l) == 0 {
+			return errors.New("MapDrop can't see another player in this world yet. Wait a few seconds and try again.")
+		}
+		who = `"` + strings.ReplaceAll(l[0], `"`, "") + `"`
+	}
+	cmd := "/tp @s " + who
+	if how != "tome" {
+		f, _, err := bot.live.footing(x, y, z)
+		if err != nil {
+			return err
+		}
+		if cmd = "/tp @s"; how == "bring" {
+			cmd = "/tp " + who
+		}
+		cmd = fmt.Sprintf("%s %d.5 %d %d.5", cmd, x, f, z)
+	}
+	r, err := bot.Do(ctx, cmd, 10*time.Second)
+	if err != nil {
+		if errors.Is(err, errNoReply) {
+			return errors.New("The world isn't answering commands. Check that cheats are on, then try again.")
+		}
+		return err
+	}
+	switch judge(r) {
+	case vStop:
+		return stopReason(r, bot.Name())
+	case vFailed:
+		return errors.New("Minecraft wouldn't do that teleport. Check the player is still in the world, then try again.")
+	}
+	time.Sleep(250 * time.Millisecond) // the new position arrives just behind the reply
+	return nil
+}
+
+// prove checks a few blocks that were read against the game itself, once the builder may run commands.
+func (l *live) prove(ctx context.Context, bot *Bot) {
+	for wait := 3 * time.Second; ; wait = min(time.Minute, wait*3/2) {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		}
+		l.mu.Lock()
+		quiet, n := l.held > 0, len(l.cols)
+		l.mu.Unlock()
+		if quiet || n < 4 {
+			continue
+		}
+		p := l.where()
+		x, z := int32(math.Floor(float64(p[0]))), int32(math.Floor(float64(p[2])))
+		m := l.model(x&^15, z&^15, 16, 16)
+		w, _ := m.win(0, 0, 15, 15)
+		type spot struct {
+			x, y, z int32
+			s       State
+		}
+		seen := map[string]bool{}
+		var l3 []spot
+		for y := m.H - 1; y >= 0 && len(l3) < 3; y-- {
+			for i := int32(0); i < 256 && len(l3) < 3; i++ {
+				s := w.V.States[w.V.At(i&15, y, i>>4)]
+				if s.Name == "minecraft:air" || s.Pass != passSolid || seen[s.Name] || strings.Contains(s.Name, "leaves") {
+					continue
+				}
+				seen[s.Name] = true
+				l3 = append(l3, spot{x&^15 + i&15, y - 64, z&^15 + i>>4, s})
+			}
+		}
+		if len(l3) == 0 {
+			continue
+		}
+		right, wrong := 0, 0
+		for _, q := range l3 {
+			r, err := bot.Do(ctx, fmt.Sprintf("/testforblock %d %d %d %s", q.x, q.y, q.z, strings.TrimPrefix(q.s.Name, "minecraft:")), 6*time.Second)
+			if err != nil || judge(r) == vStop {
+				break // not an Operator yet
+			}
+			if judge(r) == vDone {
+				right++
+			} else if strings.Contains(r.message, "failed") {
+				wrong++
+			}
+			joinTrace.see(fmt.Sprintf("checked %d %d %d: read as %s, the game says %s %v", q.x, q.y, q.z, q.s.Name, r.message, r.params))
+		}
+		if right+wrong == 0 {
+			continue
+		}
+		l.mu.Lock()
+		l.proof = "right"
+		if wrong > 0 {
+			l.proof = "wrong"
+		}
+		l.mu.Unlock()
+		return
+	}
+}
+
+// report adds what was read to the report the player can copy.
+func (l *live) report() string {
+	if l == nil {
+		return ""
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	n, secs := 0, 0
+	for _, c := range l.cols {
+		if c.got {
+			n++
+		}
+		for _, r := range c.raw {
+			if r != nil {
+				secs++
+			}
+		}
+	}
+	s := fmt.Sprintf("Your world: %d chunks read of %d in range, %d sections, dimension %d, blocks named by %s, %d numbers not in the list, check: %s", n, len(l.want), secs, l.dim, map[bool]string{true: "hash", false: "place in the list"}[l.hashed], len(l.odd), l.proof)
+	me := chunkOf(l.where())
+	if c := l.cols[me]; c != nil {
+		for y, r := range c.raw {
+			if ls, _, ok := layers(r); ok && len(ls) > 0 {
+				pal, _, _, _ := storage(ls[0])
+				names := []string{}
+				for _, p := range pal[:min(8, len(pal))] {
+					b, _ := l.book.state(p, l.hashed)
+					names = append(names, fmt.Sprintf("%d=%s", p, strings.TrimPrefix(b.Name, "minecraft:")))
+				}
+				s += fmt.Sprintf("\n  Y %d: %s", (y+liveLow)*16, strings.Join(names, ", "))
+			}
+		}
+	}
+	return s
+}

@@ -136,6 +136,12 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	case "/report":
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		a.mu.Lock()
+		b := a.bot
+		a.mu.Unlock()
+		if b != nil {
+			_, _ = io.WriteString(w, b.live.report()+"\n\n")
+		}
 		_, _ = io.WriteString(w, joinTrace.String())
 		return
 	case "/preview.png":
@@ -473,6 +479,16 @@ func joinError(err error, signedIn bool) error {
 	return fmt.Errorf("The Xbox didn't let MapDrop in as a guest. Sign in with a second Microsoft account below, then try again.\n%s", m)
 }
 
+// land is the live world, while the builder is in it.
+func (a *app) land() *live {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.bot == nil || a.bot.Err() != nil {
+		return nil
+	}
+	return a.bot.live
+}
+
 func (a *app) leave() {
 	a.mu.Lock()
 	b := a.bot
@@ -559,6 +575,8 @@ func (a *app) build(off [3]int32, resume bool) error {
 		}
 	}
 	go func() {
+		r.bot.live.hold(true)
+		defer r.bot.live.hold(false)
 		err := r.run(ctx)
 		a.mu.Lock()
 		if p := a.prog; err == nil && p.Failed > 0 {

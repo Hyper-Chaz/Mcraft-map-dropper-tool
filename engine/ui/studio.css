@@ -156,3 +156,6 @@ label.f>*{margin-top:5px}
 #libs>.grp:first-child{margin-top:0}
 @media (prefers-reduced-motion:no-preference){#sheet>div{animation:up .18s ease-out}@keyframes up{from{transform:translateY(24px)}}}
 #t-world:has(>.faults:not(:empty)) .mtools{display:none}
+
+.acts{display:grid;gap:10px;margin-top:10px}
+#spot .two{margin-top:9px;grid-template-columns:auto auto}#spot .two button{padding:0 14px;min-height:44px;background:var(--edge);white-space:nowrap}

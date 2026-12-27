@@ -9,7 +9,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/df-mc/dragonfly/server/world"
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/sandertv/gophertunnel/minecraft"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
@@ -57,16 +56,8 @@ func (p *hands) note(f string, a ...any) {
 
 // guess works out a block's number from the block list, for when the console hasn't said.
 func (p *hands) guess(st State) uint32 {
-	rid, ok := stateRID(st)
-	if !ok {
-		return 0
-	}
-	if p.conn.GameData().UseBlockNetworkIDHashes {
-		if h, ok := world.DefaultBlockRegistry.RuntimeIDToHash(rid); ok {
-			return h
-		}
-	}
-	return rid
+	n, _ := theBook().number(st, p.conn.GameData().UseBlockNetworkIDHashes)
+	return n
 }
 
 func setblock(at protocol.BlockPos, st State) string {

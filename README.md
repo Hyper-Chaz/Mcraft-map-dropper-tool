@@ -4,7 +4,7 @@
 
 **Put castles, downloaded maps and your own designs into a Minecraft Bedrock world on your console, from an Android phone.**
 
-<p align="center"><a href="https://github.com/Hyper-Chaz/Mcraft-map-dropper-tool/raw/main/download/MapDrop.apk"><img src="docs/download.png" width="300" alt="Download MapDrop for Android"></a><br>Version 0.6.6, for Android 8 or newer</p>
+<p align="center"><a href="https://github.com/Hyper-Chaz/Mcraft-map-dropper-tool/raw/main/download/MapDrop.apk"><img src="docs/download.png" width="300" alt="Download MapDrop for Android"></a><br>Version 0.7.0, for Android 8 or newer</p>
 
 Open a world on the console, and MapDrop joins it over your home Wi-Fi as a guest called **Brickie**. Brickie then builds whatever you've put on the map, block by block. No Realm, no server and no second account.
 
@@ -15,6 +15,7 @@ Open a world on the console, and MapDrop joins it over your home Wi-Fi as a gues
 - **Imports maps:** `.mcworld`, Java world `.zip`, `.mcstructure`, `.schem`, `.litematic` and `.schematic`. Java blocks are translated to Bedrock.
 - **Many builds in one world:** place them side by side, move them, turn them or take them out. Only what changed is rebuilt.
 - **Ready-made builds and land:** 33 structures and 20 biome terrains, up to 1,024 by 1,024 blocks.
+- **Shows your live world:** see the land round Brickie on the map and in 3D, and tap a block to teleport there.
 - **Design with AI:** describe a build and see it take shape, with your own Claude, OpenAI or Gemini key. You can also copy the prompt into any AI chat.
 - **Look before you build:** a 3D view you can fly into, layer plans with coordinates, and an exact materials list.
 - **Stops and starts:** pause, lose Wi-Fi or close the app, and it carries on from the same step.
@@ -52,7 +53,7 @@ MapDrop has no accounts, adverts or tracking. AI keys stay on your phone and are
 You need Go 1.27, a JDK 17 or newer, and the Android SDK with platform 35, build-tools 35.0.0 and an NDK.
 
 ```sh
-ANDROID_HOME=/path/to/sdk ./build.sh 15 0.6.6   # version code, version name
+ANDROID_HOME=/path/to/sdk ./build.sh 16 0.7.0   # version code, version name
 ```
 
 Without a signing key of your own, the build makes a throwaway one. Android won't install that over the copy in `download/`, so uninstall first. That also removes your saved maps.
@@ -61,7 +62,7 @@ Without a signing key of your own, the build makes a throwaway one. Android won'
 
 - `engine/` is the Go program that does the work. It reads maps, plans commands, joins the world and serves the app's screens on `127.0.0.1`.
   - `bot.go` `plan.go` join and build. `java.go` `bedrock.go` `load.go` `structure.go` `schematic.go` `importer.go` read maps.
-  - `world.go` keeps track of what's been built where. `ground.go` measures the ground. `mend.go` retries refused steps. `details.go` `hands.go` do signs, chests, beds and pots.
+  - `world.go` keeps track of what's been built where. `ground.go` measures the ground. `mend.go` retries refused steps. `details.go` `hands.go` do signs, chests, beds and pots. `live.go` reads the world Brickie is standing in, and teleports.
   - `design.go` `shape.go` `presets.go` `terrain.go` make the ready-made builds and land. `ai.go` `guide.go` run the AI designer.
   - `mesh.go` `closeup.go` `inspect.go` draw the pictures. `ui/` holds the screens.
 - `android/` is the app around it.
@@ -77,7 +78,7 @@ Without a signing key of your own, the build makes a throwaway one. Android won'
 
 `TestPin` checks that the commands sent for known maps haven't changed. `hands_test.go` and `scan_test.go` use a real [dragonfly](https://github.com/df-mc/dragonfly) server and need `-tags dragon`.
 
-When Minecraft updates, it's usually enough to update gophertunnel and rebuild.
+When Minecraft updates, update gophertunnel, remake `engine/assets/states.txt.gz` from minecraft-data's `blockStates.json` for the new version, and rebuild.
 
 ## Licence
 

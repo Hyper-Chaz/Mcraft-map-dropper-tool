@@ -726,6 +726,8 @@ func (s *studio) buildAs(over, trust, level bool) error {
 	s.on, s.done, s.ask, s.fresh, s.sunk, s.prog = true, "", nil, false, nil, Progress{Phase: "Getting ready"}
 	s.mu.Unlock()
 	go func() {
+		bot.live.hold(true)
+		defer bot.live.hold(false)
 		err := func() (err error) {
 			defer func() {
 				if r := recover(); r != nil {

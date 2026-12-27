@@ -26,6 +26,7 @@ type Trace struct {
 	lines  []string
 	last   string
 	times  int
+	land   []string // how reading the world went
 	byHand []string // what happened with signs, beds and plants, kept apart so that joining can't crowd it out
 
 	offered, answered, linked, loggedIn, started bool
@@ -35,7 +36,7 @@ var joinTrace = &Trace{began: time.Now()}
 
 func (t *Trace) reset(what string) {
 	t.mu.Lock()
-	t.began, t.lines, t.last, t.times = time.Now(), nil, "", 0
+	t.began, t.lines, t.last, t.times, t.land, t.byHand = time.Now(), nil, "", 0, nil, nil
 	t.offered, t.answered, t.linked, t.loggedIn, t.started = false, false, false, false, false
 	t.mu.Unlock()
 	t.add("%s", what)
@@ -75,6 +76,15 @@ func (t *Trace) hand(s string) {
 	}
 }
 
+// see keeps a line about reading the world.
+func (t *Trace) see(s string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if len(t.land) < 20 {
+		t.land = append(t.land, s[:min(len(s), 400)])
+	}
+}
+
 func (t *Trace) mark(b *bool) {
 	t.mu.Lock()
 	*b = true
@@ -87,6 +97,9 @@ func (t *Trace) String() string {
 	s := strings.Join(t.lines, "\n")
 	if len(t.byHand) > 0 {
 		s = "MapDrop " + version + ". Signs, beds and plants:\n" + strings.Join(t.byHand, "\n") + "\n\nJoining:\n" + s
+	}
+	if len(t.land) > 0 {
+		s = strings.Join(t.land, "\n") + "\n\n" + s
 	}
 	return s
 }

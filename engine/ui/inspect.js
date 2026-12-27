@@ -71,8 +71,8 @@ function Look({el,btn,svg,q,hd,copy,esc,I}){
     const card=(f,extra,hint)=>{const b=el('div','found');if(!f){b.append(el('p','say',hint));return b}
       b.append(...[el('h2','',f.hit?f.name:'Nothing here'),f.facts&&f.facts.length?el('p','',cap(f.facts.join(', '))):null,el('p','say',where(f)),extra].filter(Boolean));return b};
     const solid=()=>{drop();stage.classList.add('view');
-      const tell=f=>{found=f;panel.textContent='';panel.append(card(f,f&&el('div','two',btn('plain','Go closer',()=>v.v.go([f.x,f.y,f.z],Math.max(12,Math.min(34,v.v.dist*.5)))),btn('plain','See this layer',()=>{y=f.y;go('layers',f)})),'Tap a block to see what it is. Keep zooming in to go inside.'))};
-      v=view3d(stage,null,{what:tell,scene:s=>{scene=s}});tell(null);v.show(args)};
+      const tell=f=>{found=f;panel.textContent='';panel.append(card(f,f&&el('div','acts',o.act&&f.world?o.act(f):null,el('div','two',btn('plain','Go closer',()=>v.v.go([f.x,f.y,f.z],Math.max(12,Math.min(34,v.v.dist*.5)))),btn('plain','See this layer',()=>{y=f.y;go('layers',f)}))),'Tap a block to see what it is. Keep zooming in to go inside.'))};
+      v=view3d(stage,null,{what:tell,scene:s=>{scene=s;if(o.at)v.v.go(o.at,70)}});tell(null);v.show(args)};
     const layers=at=>{drop();stage.classList.add('plan');if(y==null)y=Math.min(scene.h-1,scene.ground+1);
       const big=el('b','big'),sub=el('span','say'),sl=range(0,scene.h-1,y,'Layer'),info=el('div','');
       const tell=f=>{found=f&&f.hit?f:found;info.textContent='';info.append(...[f?el('p','',el('b','',f.hit?f.name:'Nothing here'),f.facts&&f.facts.length?', '+f.facts.join(', '):''):el('p','say','Tap a square to see what goes there.'),f?el('p','say',f.world?`X ${f.world[0]}, Y ${f.world[1]}, Z ${f.world[2]}`:`X ${f.x}, Z ${f.z} from its north-west corner`):null].filter(Boolean))};
