@@ -49,6 +49,13 @@ func openStudio(a *app) *studio {
 	}
 	read("worlds.json", &w)
 	s.W, s.Cur = w.Worlds, w.Cur
+	for _, w := range s.W { // big builds had straight edges before 0.15, and one that's already up stays as it is
+		for _, it := range w.Items {
+			if it.Fit > 0 && it.Built != nil && !it.Built.Fit && it.pieced() {
+				it.Fit = -1
+			}
+		}
+	}
 	read("library.json", &s.lib)
 	read("config.json", &s.conf)
 	if s.conf.Console == "" {
@@ -215,7 +222,7 @@ func (s *studio) state() map[string]any {
 	dirty := len(todo)
 	out := map[string]any{
 		"world":  map[string]any{"id": w.ID, "name": w.Name, "host": w.Host, "flat": w.Flat, "ground": w.Ground, "deep": w.Kind != "", "room": w.Ground - w.floor(), "items": items, "gone": len(w.Gone), "dirty": dirty, "todo": todo, "paused": w.Queue != nil && !s.on},
-		"worlds": worlds, "library": s.lib, "on": s.on, "progress": s.prog, "finished": s.done == w.ID, "ask": s.ask, "chests": s.chests, "kept": s.kept, "fresh": s.fresh, "sunk": s.sunk, "wary": s.wary, "twin": s.twin, "short": s.short, "last": s.last,
+		"worlds": worlds, "library": s.lib, "on": s.on, "progress": s.prog, "finished": s.done == w.ID, "ask": s.ask, "chests": s.chests, "kept": s.kept, "fresh": s.fresh, "sunk": s.sunk, "wary": s.wary, "twin": s.twin, "short": s.short, "clash": s.clashed, "last": s.last,
 		"details": !s.conf.NoDetails, "report": w.Report.words(), "owed": w.Report.left(), "console": s.conf.console(), "gentle": s.gentle(),
 	}
 	if q := w.Queue; q != nil {
@@ -437,6 +444,9 @@ func (s *studio) look(w http.ResponseWriter, r *http.Request) {
 			bad(err)
 			return
 		}
+		if o, err := s.outline(&Item{Src: Source{Kind: src.Kind, ID: src.ID}, Rot: rot}); err == nil { // how high its land ends at each side
+			w.Header().Set("X-Ends", o.ends(q.Get("along"), num("at")))
+		}
 		w.Header().Set("Content-Type", "image/png")
 		_, _ = w.Write(b)
 		return
@@ -574,7 +584,7 @@ func (s *studio) post(w http.ResponseWriter, r *http.Request) error {
 		err := f(m)
 		if err == nil {
 			s.done, s.ask, s.fresh, s.sunk = "", nil, false, nil
-			s.wary, s.twin = nil, nil
+			s.wary, s.twin, s.short, s.clashed = nil, nil, nil, nil
 			s.save()
 		}
 		return err
@@ -673,11 +683,25 @@ func (s *studio) post(w http.ResponseWriter, r *http.Request) error {
 				*it = old
 				return err
 			}
+			if it.X != old.X || it.Z != old.Z || it.Rot != old.Rot || it.W != old.W || it.D != old.D {
+				it.Meet = nil // whatever it was agreed to run into, it's somewhere else now
+			}
 			if q.Rot != nil && q.X == nil { // turn on the spot
 				it.X += (old.W - it.W) / 2
 				it.Z += (old.D - it.D) / 2
 			}
 			return nil
+		})
+	case "/w/apart": // move a build clear of the others, or say that two are meant to meet
+		var q struct {
+			ID, With int
+			Move     bool
+		}
+		if err := decode(&q); err != nil {
+			return err
+		}
+		return edit(func(m *World) error {
+			return s.settleClash(m, q.ID, q.With, q.Move)
 		})
 	case "/w/remove":
 		var q struct{ ID int }
@@ -842,7 +866,7 @@ func (s *studio) post(w http.ResponseWriter, r *http.Request) error {
 	case "/w/calm": // put away the finished message or the question
 		s.mu.Lock()
 		s.done, s.ask, s.fresh, s.sunk, s.ai.Err = "", nil, false, nil, ""
-		s.wary, s.twin = nil, nil
+		s.wary, s.twin, s.short, s.clashed = nil, nil, nil, nil
 		s.mu.Unlock()
 		return nil
 	case "/w/import":
@@ -1254,10 +1278,10 @@ func (s *studio) export(what string, src Source) (string, string, error) {
 	w := &World{Name: m.Name, Flat: true, Ground: flatGround}
 	one := &studio{a: s.a}
 	k := Source{Kind: "one"}
-	if deep > 0 {
+	if src.Kind == "lib" {
 		k = Source{Kind: "lib", ID: "one"}
 		s.mu2.Lock()
-		one.kinds = map[string]bool{"one": s.kinds[src.ID]}
+		one.kinds, one.maps = map[string]bool{"one": s.kinds[src.ID]}, map[string]bool{"one": s.maps[src.ID]}
 		s.mu2.Unlock()
 	}
 	b, _ := json.Marshal(k)
@@ -1265,8 +1289,8 @@ func (s *studio) export(what string, src Source) (string, string, error) {
 	if deep > 0 {
 		k.Line, k.Down, k.Raise = m.Ground+1, deep, true
 	}
-	w.Items = []*Item{{ID: 1, Name: m.Name, Src: k, W: m.W, H: m.H, D: m.D, Base: m.Ground, Terrain: m.Terrain}}
-	bx := w.Items[0].box()
+	w.Items = []*Item{{ID: 1, Name: m.Name, Src: k, W: m.W, H: m.H, D: m.D, Base: m.Ground, Terrain: m.Terrain, Loose: m.Blend, Fit: 1}}
+	bx := w.Items[0].room() // with the ground that slopes to meet it
 	bx.Top = min(319, one.level(w, w.Items[0])-m.Ground+m.H-1)
 	return s.writeWorld(one, w, bx, [3]int32{m.W / 2, flatGround + 1, m.D + 4})
 }

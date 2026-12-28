@@ -4,7 +4,7 @@
 
 **Put castles, downloaded maps and your own designs into a Minecraft Bedrock world on your console, from an Android phone.**
 
-<p align="center"><a href="https://github.com/Hyper-Chaz/Mcraft-map-dropper-tool/raw/main/download/MapDrop.apk"><img src="docs/download.png" width="300" alt="Download MapDrop for Android"></a><br>Version 0.14.0, for Android 8 or newer</p>
+<p align="center"><a href="https://github.com/Hyper-Chaz/Mcraft-map-dropper-tool/raw/main/download/MapDrop.apk"><img src="docs/download.png" width="300" alt="Download MapDrop for Android"></a><br>Version 0.15.0, for Android 8 or newer</p>
 
 Open a world on the console, and MapDrop joins it over your home Wi-Fi as a guest called **Brickie**. Brickie then builds whatever you've put on the map, block by block. No Realm, no server and no second account.
 
@@ -12,12 +12,20 @@ Open a world on the console, and MapDrop joins it over your home Wi-Fi as a gues
 
 ## What's new
 
+**0.15: maps that land smoothly**
+
+<p align="center"><img src="docs/smooth.jpg" width="900" alt="Three screens: a map's ground level set for you, a plain warning when it is lifted 3 blocks, and a question before a cottage is built through a castle"></p>
+
+- **No more maps on a square of earth.** Your land slopes to meet a map where its own land really ends, up to 1,024 blocks across.
+- **Ground level is set for you.** If you change it, MapDrop says in plain words what that does, and can put it back.
+- **Builds can't ruin each other.** MapDrop shows overlaps in red, asks before it replaces anything, and can move a build clear.
+
 **0.14: maps that go underground**
 
 <p align="center"><img src="docs/ground.jpg" width="900" alt="A map cut through from the side with a line to drag to its ground level, a warning that it goes deeper than the world, and the library search"></p>
 
 - **Tunnels, cuttings and cellars are dug out** as they are in the map, and **Dig it out** clears them in maps you've already built.
-- **Ground level is worked out for you.** See the map from the side and drag the line if you want it somewhere else.
+- **See any map from the side**, cut through, with its tunnels and cellars.
 - **Too shallow?** MapDrop says so before it builds, and can raise the map on a hill so everything fits.
 - **Much less waiting before a build**, above all for very big maps.
 
@@ -64,7 +72,7 @@ The newest parts have only been tested on a simulated console, so keep a copy of
 - **Imports maps:** `.mcworld`, Java world `.zip`, `.mcstructure`, `.schem`, `.litematic` and `.schematic`. Java blocks are translated to Bedrock.
 - **Many builds in one world:** place them side by side, move them, turn them or take them out. Only what changed is rebuilt.
 - **Builds what's underground:** tunnels, cuttings and cellars are dug out. You can see any map from the side and choose where its ground goes.
-- **Blends builds into the land:** the ground slopes to meet them, and trees are kept off their walls. You can turn this off for each build.
+- **Blends builds into the land:** the ground slopes to meet them and the land at a map's edges, and trees are kept off their walls. You can turn this off for each build.
 - **Puts back what was there:** Brickie saves the blocks already in your world before he builds, and restores them if you move or remove the build.
 - **Changes part of your world:** save, copy, level, fill, swap blocks or clear trees inside a box you drag on the map, with undo.
 - **Ready-made builds and land:** 61 structures, 14 natural landscapes up to 2,048 by 2,048 blocks, and 20 simpler biomes.
@@ -108,7 +116,7 @@ MapDrop has no accounts, adverts or tracking. AI keys stay on your phone and are
 You need Go 1.27, a JDK 17 or newer, and the Android SDK with platform 35, build-tools 35.0.0 and an NDK.
 
 ```sh
-ANDROID_HOME=/path/to/sdk ./build.sh 26 0.14.0   # version code, version name
+ANDROID_HOME=/path/to/sdk ./build.sh 27 0.15.0   # version code, version name
 ```
 
 Without a signing key of your own, the build makes a throwaway one. Android won't install that over the copy in `download/`, so uninstall first. That also removes your saved maps.
@@ -117,7 +125,7 @@ Without a signing key of your own, the build makes a throwaway one. Android won'
 
 - `engine/` is the Go program that does the work. It reads maps, plans commands, joins the world and serves the app's screens on `127.0.0.1`.
   - `bot.go` `plan.go` join and build. `java.go` `bedrock.go` `load.go` `structure.go` `schematic.go` `importer.go` read maps.
-  - `world.go` keeps track of what's been built where. `ground.go` measures the ground. `mend.go` retries refused steps. `details.go` `hands.go` do signs, chests, beds and pots. `live.go` reads the world Brickie is standing in, and teleports. `commands.go` `hint.go` run commands and suggest them. `fit.go` slopes the land to meet a build and clears trees from its walls, using `plot.go` to tell trees and land from things people have built. `saved.go` keeps the blocks that were there before, and puts them back. `area.go` saves, copies and changes a box of the live world. `places.go` keeps places, kits and command buttons.
+  - `world.go` keeps track of what's been built where. `ground.go` measures the ground. `fit.go` `rim.go` slope the land to meet a build. `clash.go` looks for builds in each other's way. `mend.go` retries refused steps. `details.go` `hands.go` do signs, chests, beds and pots. `live.go` reads the world Brickie is standing in, and teleports. `commands.go` `hint.go` run commands and suggest them. `fit.go` slopes the land to meet a build and clears trees from its walls, using `plot.go` to tell trees and land from things people have built. `saved.go` keeps the blocks that were there before, and puts them back. `area.go` saves, copies and changes a box of the live world. `places.go` keeps places, kits and command buttons.
   - `design.go` `shape.go` `presets.go` `terrain.go` make the ready-made builds and land. `wild.go` `wilds.go` `flora.go` make the natural landscapes. `kit.go` is the furniture, and `gallery.go` lists the newer builds in `decor.go` `homes.go` `homes2.go` `grand.go` `grand2.go` `treehouse.go`. `ai.go` `guide.go` run the AI designer.
   - `mesh.go` `closeup.go` `inspect.go` draw the pictures. `ui/` holds the screens.
 - `android/` is the app around it.

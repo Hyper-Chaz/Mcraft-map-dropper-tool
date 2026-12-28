@@ -18,17 +18,20 @@ import (
 // Source.Down says how many layers under its ground a library build brings with it. Builds placed before MapDrop dug
 // anything out have 0 there, and stay as they were built until they're fixed or placed again.
 
-const deepV = 1 // raise this when what depths holds changes
+const deepV = 2 // raise this when what depths holds changes
 
 // depths is what a map has at each height, from its lowest block up.
 type depths struct {
 	V      int
 	H      int32
 	World  bool    // part of a world, with land round it, rather than a saved structure
+	Round  int32   // how many columns are in the outermost two
 	Made   []int32 // blocks somebody placed
 	Roofed []int32 // empty blocks with something over and under them in their column
 	Bed    []int32 // columns whose highest solid block is here
 	Edge   []int32 // the same near the edge, counting water as ground
+	Rim    []int32 // the same again for the outermost two
+	Lawn   []int32 // and those of them with earth, grass or sand on top
 	Top    []int32 // and everywhere
 	Turf   []int32 // columns with grass or a path on top here
 	Sill   []int32 // doors to the outside that stand on this layer
@@ -36,13 +39,17 @@ type depths struct {
 	Col    []int32 // and from north to south
 }
 
+// openGround is what people walk on out of doors, and hardly ever build a wall of.
+var openGround = map[string]bool{"grass_block": true, "grass_path": true, "dirt": true, "coarse_dirt": true, "podzol": true, "mycelium": true, "moss_block": true, "dirt_with_roots": true, "farmland": true, "mud": true,
+	"sand": true, "red_sand": true, "gravel": true, "crimson_nylium": true, "warped_nylium": true, "soul_sand": true, "soul_soil": true}
+
 // digs says whether a build has its open spaces below ground dug out.
 func (s Source) digs() bool { return s.Kind == "lib" && s.Down > 0 }
 
 func depthsOf(m *Model, world bool) (*depths, error) {
 	n := int(m.H)
-	d := &depths{V: deepV, H: m.H, World: world}
-	for _, l := range []*[]int32{&d.Made, &d.Roofed, &d.Bed, &d.Edge, &d.Top, &d.Turf, &d.Sill, &d.Row, &d.Col} {
+	d := &depths{V: deepV, H: m.H, World: world, Round: m.W*m.D - max(0, m.W-4)*max(0, m.D-4)}
+	for _, l := range []*[]int32{&d.Made, &d.Roofed, &d.Bed, &d.Edge, &d.Rim, &d.Lawn, &d.Top, &d.Turf, &d.Sill, &d.Row, &d.Col} {
 		*l = make([]int32, n)
 	}
 	rows, cols := make([]int32, int(m.D)*n), make([]int32, int(m.W)*n)
@@ -59,6 +66,7 @@ func depthsOf(m *Model, world bool) (*depths, error) {
 				ground
 				turf
 				door
+				open
 			)
 			is := make([]uint8, len(w.V.States))
 			for i, st := range w.V.States {
@@ -79,13 +87,16 @@ func depthsOf(m *Model, world bool) (*depths, error) {
 				case "grass_block", "grass_path", "dirt_path", "podzol", "mycelium", "farmland":
 					is[i] |= turf
 				}
+				if openGround[bare(st)] || st.Pass == passLiquid {
+					is[i] |= open
+				}
 				if strings.HasSuffix(st.Name, "_door") && strings.Contains(st.Props, `"upper_block_bit"=false`) {
 					is[i] |= door
 				}
 			}
 			for z := tz; z <= z2; z++ {
 				for x := tx; x <= x2; x++ {
-					near := min(x, z, m.W-1-x, m.D-1-z) < 8
+					in := min(x, z, m.W-1-x, m.D-1-z)
 					top, bed := false, false
 					var gap []int32 // empty blocks since the last one that wasn't
 					for y := m.H - 1; y >= 0; y-- {
@@ -115,8 +126,13 @@ func depthsOf(m *Model, world bool) (*depths, error) {
 						if f&ground != 0 && !top {
 							top = true
 							d.Top[y]++
-							if near {
+							if in < 8 {
 								d.Edge[y]++
+							}
+							if in < 2 {
+								if d.Rim[y]++; f&open != 0 {
+									d.Lawn[y]++
+								}
 							}
 							if f&turf != 0 {
 								d.Turf[y]++
@@ -169,6 +185,18 @@ func (d *depths) ground() (int32, bool) {
 		}
 		return
 	}
+	about := func(l []int32, y int32) (n int32) { // how many are within a block of a height
+		for q := max(0, y-1); q <= y+1 && int(q) < len(l); q++ {
+			n += l[q]
+		}
+		return
+	}
+	r, _, ra := most(d.Rim)
+	if !d.World { // a slab of land with something on it, saved as a structure
+		if y, _, all := most(d.Lawn); y > 0 && all*2 >= d.Round && about(d.Lawn, y)*2 >= all {
+			return y, true
+		}
+	}
 	if !d.World { // a structure is usually saved from its floor up, unless it has land or a front door that says otherwise
 		_, _, all := most(d.Top)
 		if y, n, _ := most(d.Turf); n*4 >= all && n > 0 {
@@ -182,6 +210,9 @@ func (d *depths) ground() (int32, bool) {
 	e, en, ea := most(d.Edge)
 	if en*2 >= ea { // most of the way round is level
 		return e, true
+	}
+	if ra*2 >= d.Round && about(d.Rim, r)*2 >= ra { // it's level right at the edge, even if hills begin soon after
+		return r, true
 	}
 	if y, n, all := most(d.Top); n*3 >= all && n*ea > en*all {
 		return y, false
@@ -418,6 +449,9 @@ func (m *Model) slice(along string, at int32) ([]byte, error) {
 		for i, st := range w.V.States {
 			if i > 0 && st.Pass != passSkip {
 				c := lookOf(st).Side
+				if n := bare(st); n == "grass_block" || n == "podzol" || n == "mycelium" { // known by its top
+					c = lookOf(st).Top
+				}
 				cs[i] = color.NRGBA{uint8(c >> 16), uint8(c >> 8), uint8(c), 255}
 			}
 		}
@@ -542,11 +576,11 @@ func (s *studio) blankIn(m *Model, id string) map[[3]int32]bool {
 
 // noteKinds keeps which library maps were cut from a world, for reading without the studio's lock. s.mu is held.
 func (s *studio) noteKinds() {
-	k := map[string]bool{}
+	k, m := map[string]bool{}, map[string]bool{}
 	for _, e := range s.lib {
-		k[e.ID] = e.world()
+		k[e.ID], m[e.ID] = e.world(), e.Kind == "map"
 	}
 	s.mu2.Lock()
-	s.kinds = k
+	s.kinds, s.maps = k, m
 	s.mu2.Unlock()
 }

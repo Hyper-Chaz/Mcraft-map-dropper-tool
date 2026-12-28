@@ -16,7 +16,7 @@ import (
 const (
 	fitReach = 32           // the widest a slope gets
 	fitRoom  = fitReach + 8 // and how far round a build the land matters, as a tree on the slope may lean out past it
-	fitMax   = 320          // builds bigger than this keep a straight edge
+	fitMax   = 1024         // builds bigger than this keep a straight edge
 	fitApron = 2.9          // flat ground kept round the walls
 	noGround = int32(-1 << 20)
 )
@@ -120,7 +120,10 @@ var livingTop = map[string]bool{"grass_block": true, "podzol": true, "mycelium":
 func bare(s State) string { return strings.TrimPrefix(s.Name, "minecraft:") }
 
 // ripple is gentle, repeatable unevenness from -1 to 1, so a slope doesn't look like a staircase.
-func ripple(x, z int32) float64 {
+func ripple(x, z int32) float64 { return swell(x, z, 5) }
+
+// swell is the same with a size: p is how many blocks there are from one bump to the next.
+func swell(x, z int32, p float64) float64 {
 	at := func(a, b int32) float64 {
 		h := uint32(a)*0x9E3779B1 ^ uint32(b)*0x85EBCA77
 		h ^= h >> 15
@@ -128,7 +131,6 @@ func ripple(x, z int32) float64 {
 		h ^= h >> 13
 		return float64(h&0xffff)/32767.5 - 1
 	}
-	const p = 5
 	fx, fz := float64(x)/p, float64(z)/p
 	ix, iz := math.Floor(fx), math.Floor(fz)
 	u, w := smooth(0, 1, fx-ix), smooth(0, 1, fz-iz)
@@ -141,6 +143,13 @@ func (s *studio) patch(w *World, it *Item) (*patch, error) {
 	room, y0 := it.room(), s.level(w, it)
 	h := fnv.New128a()
 	alone := w.Flat && y0 == w.Ground
+	if alone { // and its own land ends at that height
+		o, err := s.outline(it)
+		if err != nil {
+			return nil, err
+		}
+		alone = o.level(it.Base)
+	}
 	fmt.Fprint(h, w.ID, w.Flat, w.Ground, w.Kind, "|")
 	for _, st := range s.stands(w) {
 		if st.l != nil && st.l.Box.hits(room) {
@@ -184,15 +193,61 @@ func (s *studio) patch(w *World, it *Item) (*patch, error) {
 	return p, nil
 }
 
+// fitIn works a patch out, a piece at a time if the build is big.
 func (s *studio) fitIn(w *World, it *Item, room Box, y0 int32) (*patch, error) {
-	out := &patch{v: newVolume()}
-	m, err := s.model(it.Src, it.Rot)
+	l, err := s.lieOf(it, room, y0)
 	if err != nil {
 		return nil, err
 	}
+	out := &patch{v: newVolume()}
+	cores := l.pieces(!it.pieced(), !w.Flat)
+	for _, core := range cores {
+		v := out.v
+		if len(cores) > 1 {
+			v = newVolume()
+		}
+		if err := s.fitPart(w, it, l, core, y0, v); err != nil {
+			return nil, err
+		}
+		if len(cores) > 1 {
+			ids := make([]uint16, len(v.States))
+			eachBlock(v, func(x, y, z int32, id uint16, _ bool) {
+				if ids[id] == 0 {
+					ids[id] = out.v.intern(v.States[id])
+				}
+				out.v.Set(x, y, z, ids[id])
+			})
+		}
+	}
+	out.box = Box{1 << 30, 1 << 30, -1 << 30, -1 << 30, -65}
+	out.low = 320
+	sum := fnv.New64a()
+	for _, k := range sortedSections(out.v) {
+		for i, id := range out.v.Sections[k].B {
+			if id == 0 {
+				continue
+			}
+			x, y, z := k[0]<<4|int32(i&15), k[1]<<4|int32(i>>8), k[2]<<4|int32(i>>4&15)
+			st := out.v.States[id]
+			out.n++
+			out.low = min(out.low, y)
+			out.box = out.box.join(Box{x, z, x, z, y})
+			fmt.Fprint(sum, x, y, z, st.Name, st.Props)
+		}
+	}
+	if out.n == 0 {
+		out.v, out.box = newVolume(), Box{}
+	}
+	out.hash = sum.Sum64()
+	return out, nil
+}
+
+// fitPart works out one piece, and puts only what really changes in into.
+func (s *studio) fitPart(w *World, it *Item, l *lie, core Box, y0 int32, into *Volume) error {
+	room := Box{max(l.room.X1, core.X1-fitReach), max(l.room.Z1, core.Z1-fitReach), min(l.room.X2, core.X2+fitReach), min(l.room.Z2, core.Z2+fitReach), l.room.Top}
 	u, _, err := s.composeTo(w, room, it.ID)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	// Terrain has rocks and the like in blocks that people build with too. They count as land.
 	terrain := func() (*Volume, error) {
@@ -211,81 +266,27 @@ func (s *studio) fitIn(w *World, it *Item, room Box, y0 int32) (*patch, error) {
 	}
 	pl, err := lookOver(u, room, terrain)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if pl == nil {
-		return out, nil
+		return nil
 	}
 	low, top, W, D, A := pl.low, pl.top, pl.W, pl.D, pl.A
 	cell, kinds, names, kind := pl.cell, pl.kinds, pl.names, pl.kind
 	g, wl, made, foot, seeds, owner, tree := pl.g, pl.wl, pl.made, pl.foot, pl.seeds, pl.owner, pl.tree
 
-	// The build's own footprint, with any courtyards, and how far everything else is from it.
-	own, solid := make([]bool, A), make([]bool, A)
-	pc, err := m.win(0, 0, m.W-1, m.D-1)
-	if err != nil {
-		return nil, err
-	}
-	for z := int32(0); z < m.D; z++ {
-		for x := int32(0); x < m.W; x++ {
-			for y := int32(0); y < m.H; y++ {
-				if pc.At(x, y, z) != 0 {
-					own[(it.Z+z-room.Z1)*W+it.X+x-room.X1] = true
-					break
-				}
-			}
-		}
-	}
-	outside := make([]bool, A)
-	todo := make([]int32, 0, A)
+	at := func(c int32) int32 { return (c/W+room.Z1-l.room.Z1)*l.W + c%W + room.X1 - l.room.X1 } // a cell's place in the whole
+	own, solid, dist := l.own, make([]bool, A), make([]float32, A)
 	for c := int32(0); c < A; c++ {
-		if x, z := c%W, c/W; x == 0 || z == 0 || x == W-1 || z == D-1 {
-			outside[c] = true
-			todo = append(todo, c)
-		}
-	}
-	for len(todo) > 0 {
-		c := todo[len(todo)-1]
-		todo = todo[:len(todo)-1]
-		x, z := c%W, c/W
-		for _, q := range [][2]int32{{x - 1, z}, {x + 1, z}, {x, z - 1}, {x, z + 1}} {
-			if n := q[1]*W + q[0]; q[0] >= 0 && q[1] >= 0 && q[0] < W && q[1] < D && !outside[n] && !own[n] {
-				outside[n] = true
-				todo = append(todo, n)
-			}
-		}
-	}
-	dist := make([]float32, A)
-	for c := range dist {
-		if solid[c] = !outside[c]; !solid[c] {
-			dist[c] = 1e6
-		}
-	}
-	near := func(c, x, z int32, by float32) {
-		if x >= 0 && z >= 0 && x < W && z < D {
-			dist[c] = min(dist[c], dist[z*W+x]+by)
-		}
-	}
-	for c := int32(0); c < A; c++ {
-		x, z := c%W, c/W
-		near(c, x-1, z, 1)
-		near(c, x, z-1, 1)
-		near(c, x-1, z-1, 1.414)
-		near(c, x+1, z-1, 1.414)
-	}
-	for c := A - 1; c >= 0; c-- {
-		x, z := c%W, c/W
-		near(c, x+1, z, 1)
-		near(c, x, z+1, 1)
-		near(c, x+1, z+1, 1.414)
-		near(c, x-1, z+1, 1.414)
+		n := at(c)
+		solid[c], dist[c] = !l.outside[n], l.dist[n]
 	}
 	away := func(c int32) float64 { return max(0, float64(dist[c])-fitApron) } // 0 where the ground is kept flat
 
 	// Which columns set an example for the ground, and which one each column follows.
 	rock := pl.rocky*100 > 35*(pl.rocky+pl.soily)
 	from := make([]int32, A)
-	todo = todo[:0]
+	todo := make([]int32, 0, A)
 	for c := int32(0); c < A; c++ {
 		from[c] = -1
 		if g[c] == noGround || made[c] || wl[c] > g[c] || foot[c] != 0 {
@@ -308,6 +309,29 @@ func (s *studio) fitIn(w *World, it *Item, room Box, y0 int32) (*patch, error) {
 		}
 	}
 
+	// The gardens and yards of other builds are theirs. A slope stops at their edge, unless this one stands inside them.
+	theirs := make([]bool, A)
+	for _, o := range w.layered() {
+		if o.ID == it.ID {
+			break
+		}
+		b := o.box()
+		if o.Terrain || o.Loose || !b.hits(room) || it.box().within(b) {
+			continue
+		}
+		ol, err := s.outline(o)
+		if err != nil {
+			return err
+		}
+		for z := max(b.Z1, room.Z1); z <= min(b.Z2, room.Z2); z++ {
+			for x := max(b.X1, room.X1); x <= min(b.X2, room.X2); x++ {
+				if ol.own[(z-b.Z1)*ol.W+x-b.X1] {
+					theirs[(z-room.Z1)*W+x-room.X1] = true
+				}
+			}
+		}
+	}
+
 	// How high the ground will be.
 	floor := int32(-63)
 	if w.Flat {
@@ -316,34 +340,74 @@ func (s *studio) fitIn(w *World, it *Item, room Box, y0 int32) (*patch, error) {
 	level := max(y0, floor)
 	to := make([]int32, A)
 	left := make([]bool, A) // left just as it is
+	soft := make([]bool, A) // on a slope that runs from the build's own land
+	slope := func(c, end int32, d float64) (int32, bool) {
+		land := max(g[c], wl[c])
+		diff := float64(land - end)
+		wide := min(fitReach, math.Abs(diff)*1.7+2)
+		if diff == 0 || d >= wide {
+			return 0, false
+		}
+		x, z := room.X1+c%W, room.Z1+c/W
+		roll := 0.0
+		if l.rim != nil { // a map has long, straight sides, so its slopes run in and out like real ones
+			wide = max(min(wide, 3), min(fitReach, max(math.Abs(diff)*1.2, min(26, wide)*(1.02+.42*swell(x, z, 23)))))
+			if d >= wide {
+				return 0, false
+			}
+			roll = swell(x+977, z-431, 13) * min(2, math.Abs(diff)*.1)
+		}
+		t := d / wide
+		v := diff*smooth(0, 1, t) + (ripple(x, z)*2*min(1, math.Abs(diff)/3)+roll*4)*t*(1-t)
+		y := end + round32(v)
+		return max(min(end, land), min(max(end, land), y)), true
+	}
 	for c := int32(0); c < A; c++ {
 		to[c] = g[c]
-		if g[c] == noGround || made[c] && !solid[c] {
+		if g[c] == noGround || (made[c] || theirs[c]) && !solid[c] {
 			left[c] = true
 			continue
 		}
 		wet, d := wl[c] > g[c], away(c)
+		if end, yes := l.follow(at(c), level, floor); yes {
+			y, near := slope(c, end, max(0, float64(dist[c])-1))
+			if !near || wet && y <= wl[c] {
+				continue
+			}
+			to[c], soft[c] = y, true
+			continue
+		}
 		if d == 0 {
 			if to[c] = level; !solid[c] && wet && wl[c] >= level {
 				to[c], left[c] = g[c], true
 			}
 			continue
 		}
-		land := max(g[c], wl[c])
-		diff := float64(land - level)
-		wide := min(fitReach, math.Abs(diff)*1.7+2)
-		if diff == 0 || d >= wide {
-			continue
-		}
-		t := d / wide
-		x, z := room.X1+c%W, room.Z1+c/W
-		v := diff*smooth(0, 1, t) + ripple(x, z)*2*t*(1-t)*min(1, math.Abs(diff)/3)
-		y := level + round32(v)
-		y = max(min(level, land), min(max(level, land), y))
-		if wet && y <= wl[c] { // a slope runs down into water, and never drains it
+		y, near := slope(c, level, d)
+		if !near || wet && y <= wl[c] { // a slope runs down into water, and never drains it
 			continue
 		}
 		to[c] = y
+	}
+	if slices.Contains(soft, true) {
+		soften(to, soft, W, D, func(c int32) (int32, bool) { return l.end(at(c), level, floor), solid[c] }, func(c int32) bool { return left[c] && !solid[c] })
+		for c := int32(0); c < A; c++ { // and the build's own water stays in
+			if !soft[c] {
+				continue
+			}
+			for dz := int32(-1); dz <= 1; dz++ {
+				for dx := int32(-1); dx <= 1; dx++ {
+					if x, z := c%W+dx, c/W+dz; x >= 0 && z >= 0 && x < W && z < D && solid[z*W+x] {
+						if b := l.brink[at(z*W+x)]; b != noGround && b <= level+rimHigh {
+							to[c] = max(to[c], b)
+						}
+					}
+				}
+			}
+			if wl[c] > g[c] && to[c] <= wl[c] {
+				to[c], soft[c] = g[c], false
+			}
+		}
 	}
 	for c := int32(0); c < A; c++ { // nor does it let water out at the side
 		if to[c] >= g[c] || solid[c] || left[c] {
@@ -361,19 +425,19 @@ func (s *studio) fitIn(w *World, it *Item, room Box, y0 int32) (*patch, error) {
 	}
 
 	ids := map[uint16]uint16{}
-	dig := out.v.intern(State{Name: digName, Pass: passSkip})
+	dig := into.intern(State{Name: digName, Pass: passSkip})
 	set := func(c, y int32, id uint16) { // id is one of u's, or 0 for empty
-		if y < -64 || y > 319 {
+		if y < -64 || y > 319 || !core.has(room.X1+c%W, room.Z1+c/W) {
 			return
 		}
 		n := dig
 		if id != 0 {
 			if ids[id] == 0 {
-				ids[id] = out.v.intern(u.States[id])
+				ids[id] = into.intern(u.States[id])
 			}
 			n = ids[id]
 		}
-		out.v.Set(room.X1+c%W, y, room.Z1+c/W, n)
+		into.Set(room.X1+c%W, y, room.Z1+c/W, n)
 	}
 	get := func(c, y int32) uint16 {
 		if y < low || y > top {
@@ -430,7 +494,7 @@ func (s *studio) fitIn(w *World, it *Item, room Box, y0 int32) (*patch, error) {
 		if left[c] || g[c] == noGround {
 			continue
 		}
-		h, was, flat := to[c], g[c], away(c) == 0
+		h, was, flat := to[c], g[c], away(c) == 0 && !soft[c]
 		skin := get(c, was)
 		trunk := foot[c] != 0 && fell[foot[c]]
 		if from[c] >= 0 && (from[c] != c || trunk) {
@@ -503,7 +567,7 @@ func (s *studio) fitIn(w *World, it *Item, room Box, y0 int32) (*patch, error) {
 				}
 			}
 		}
-		if flat && !own[c] && from[c] >= 0 { // snow lies on the flat ground too, wherever it's open to the sky
+		if flat && !own[at(c)] && from[c] >= 0 { // snow lies on the flat ground too, wherever it's open to the sky
 			if id := get(from[c], g[from[c]]+1); names[id] == "snow_layer" {
 				set(c, h+1, id)
 			}
@@ -511,32 +575,19 @@ func (s *studio) fitIn(w *World, it *Item, room Box, y0 int32) (*patch, error) {
 	}
 
 	// Keep only what really changes.
-	out.box = Box{1 << 30, 1 << 30, -1 << 30, -1 << 30, -65}
-	out.low = 320
-	sum := fnv.New64a()
-	for _, k := range sortedSections(out.v) {
-		sec := out.v.Sections[k]
+	for k, sec := range into.Sections {
 		for i, id := range sec.B {
 			if id == 0 {
 				continue
 			}
 			x, y, z := k[0]<<4|int32(i&15), k[1]<<4|int32(i>>8), k[2]<<4|int32(i>>4&15)
-			st := out.v.States[id]
+			st := into.States[id]
 			if o := u.States[u.At(x, y, z)]; id == dig && o.Name == "minecraft:air" || o.Name == st.Name && o.Props == st.Props {
 				sec.B[i] = 0
-				continue
 			}
-			out.n++
-			out.low = min(out.low, y)
-			out.box = out.box.join(Box{x, z, x, z, y})
-			fmt.Fprint(sum, x, y, z, st.Name, st.Props)
 		}
 	}
-	if out.n == 0 {
-		out.v, out.box = newVolume(), Box{}
-	}
-	out.hash = sum.Sum64()
-	return out, nil
+	return nil
 }
 
 // apply lays a patch over a volume, inside a box.

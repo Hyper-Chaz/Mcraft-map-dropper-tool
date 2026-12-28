@@ -1,5 +1,18 @@
 # Changes
 
+## 0.15.0
+
+- **No more maps on a square of earth.** Your land now slopes to meet a map where its own land really ends, hills, dips and riverbanks included. Before this, moving a map's ground line up or down left a sheer wall or a ditch all the way round it.
+- **Big maps blend in too.** Blending used to stop at 320 blocks across. It now works up to 1,024.
+- **Ground level is set for you, and says so.** The Library shows one line, "Set for you", and keeps the picture out of the way unless you want to change it. If you do move it, MapDrop says in plain words what that does, such as "This sinks the map 5 blocks into the ground", with a **Put it back** button beside it.
+- **A clearer ground picture.** It shows where the map meets your world, your bedrock, the map's own ground and the lowest layer that gets built. The buttons say **Raise the map** and **Sink the map**. Only the yellow tag moves the line, so scrolling past can't move it by accident.
+- **Better guesses.** MapDrop finds the ground on maps with hills close to their edge, and on structures saved with a thick slab of land under them.
+- **Builds can't ruin each other.** If something you've placed would replace part of another build, the overlap turns red on the Live Map. MapDrop asks before it builds, says how many blocks would go, and offers to move it clear. Setting a cottage down on a map's meadow needs no asking.
+- **A slope never buries the garden of the build next door.**
+- Opening a map file puts it straight in your Library, instead of asking where it should go. One map is still under More.
+- A map saved as a world file has blended edges as well.
+- Big builds already in your world keep the edges they have.
+
 ## 0.14.0
 
 - **Maps that go underground are built properly.** Tunnels, cuttings, cellars and mines are dug out as they are in the map. Before this, open space below ground was left full of earth, so a rail in a cutting ended up under grass.

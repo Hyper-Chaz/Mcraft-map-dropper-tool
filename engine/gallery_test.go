@@ -106,7 +106,7 @@ func TestGallery(t *testing.T) {
 	if err := s.measure(house); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.build(false, false); err != nil {
+	if err := s.build(true, false); err != nil { // the land can't be read here, so it would ask first
 		t.Fatal(err)
 	}
 	if e := s.wait(t); e != "" {

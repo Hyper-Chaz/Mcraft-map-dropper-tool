@@ -301,9 +301,16 @@ body.intro #intro{position:fixed;inset:0;z-index:60;display:grid;grid-template-r
 /* the ground view */
 .gv{position:relative;height:216px;clip-path:var(--cut);background:#5c4531;overflow:hidden}
 .gv canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y;cursor:grab}
-.gv .gb{position:absolute;left:0;right:0;height:52px;touch-action:none;cursor:ns-resize}
-.gv .gl{position:absolute;right:10px;top:8px;background:var(--hay);color:var(--ink);font-size:13px;font-weight:700;padding:8px 12px;clip-path:var(--cut);pointer-events:none}
-.gv .gd{position:absolute;left:10px;background:rgba(20,38,44,.86);font-size:12.5px;font-weight:600;padding:3px 9px;pointer-events:none}
+.gv .gl{position:absolute;right:10px;min-height:44px;min-width:112px;background:var(--hay);color:var(--ink);font-size:14px;font-weight:700;padding:0 14px 0 30px;clip-path:var(--cut);touch-action:none;cursor:ns-resize;border:0}
+.gv .gl::before{content:"";position:absolute;left:12px;top:50%;width:8px;height:16px;margin-top:-8px;background:linear-gradient(currentColor 2px,transparent 2px 7px,currentColor 7px 9px,transparent 9px 14px,currentColor 14px)}
+.gv .gl.off{background:#ff9d6b}
+.gv .gd{position:absolute;left:10px;background:rgba(20,38,44,.88);font-size:12.5px;font-weight:600;padding:3px 9px;pointer-events:none}
+.gv .gw{color:#b5e08a}.gv .gk{color:#bcc4c9}
+.gh{position:relative;padding:14px 16px;background:var(--bank);clip-path:var(--cut);display:grid;gap:4px}.gh b{font-size:17px}.gh p{color:var(--reed);font-size:15px}.gh .gt{margin-top:8px}
+.gh:has(>.gt1){padding-left:52px}.gh .gt1{position:absolute;left:18px;top:15px;width:20px;height:20px;background:#8ccf78;clip-path:polygon(12% 48%,0 60%,38% 96%,100% 22%,88% 10%,38% 70%)}
+.gh.off{background:#5a3620}.gh.off p,.gh.ask p{color:var(--mist)}.gh.ask{background:#4d4220}
+.gh .chip{clip-path:var(--cut);border-radius:0}.gh .chip.hay{background:var(--hay);color:var(--ink)}
+.gt2 .plain{min-height:52px}
 .gt{display:flex;flex-wrap:wrap;gap:8px}.gt .chip{clip-path:var(--cut)}
 .slide{display:flex;gap:12px;align-items:center;font-size:14px;color:var(--reed)}
 .seg.even{display:grid;grid-auto-flow:column;grid-auto-columns:1fr}.seg.even button{padding:4px 6px;font-size:14px;line-height:1.2}

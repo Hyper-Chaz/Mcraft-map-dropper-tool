@@ -43,6 +43,7 @@ type Item struct {
 	Fit     int    `json:"fit,omitempty"`     // 1 to blend it into the land, -1 not to. 0 is from before MapDrop could
 	Read    bool   `json:"read,omitempty"`    // what was there before it has been saved
 	Loose   bool   `json:"loose,omitempty"`   // sits among what's there already, like a tree
+	Meet    []int  `json:"meet,omitempty"`    // other builds the player means it to run into
 }
 
 // Snap is how an item stood when it was built.
@@ -285,11 +286,13 @@ type studio struct {
 	done     string
 	ask      []string // names of builds that would land on something
 	short    *Short   // a map goes deeper than this world has room for
+	clashed  *Clash   // two builds would run into each other
 	deepMu   sync.Mutex
 	deeps    map[string]*depths // what library maps have at each height
 	deepBusy bool
 	mu2      sync.Mutex // for the next two, which are read while a build is laid out
 	kinds    map[string]bool
+	maps     map[string]bool // which library entries are maps, and not designs
 	blanks   map[blankKey]map[[3]int32]bool
 	sunk     *Sunk // the map was built at the wrong height for this world
 	fresh    bool  // the world that was joined isn't the one this map was built in
@@ -306,6 +309,7 @@ type studio struct {
 	kept     bool // what stands there has been read, and would be put back
 	fitMu    sync.Mutex
 	fitted   map[string]*patch
+	edges    map[outlineKey]*outline
 	savedMu  sync.Mutex
 	savedAll map[string]*saved
 	shots    []*Shot
@@ -611,6 +615,14 @@ func (s *studio) composeTo(w *World, b Box, until int) (*Volume, int32, error) {
 				ids[i] = v.intern(st)
 			}
 		}
+		var open []bool // round a big build, only what's under it is levelled here. The rest has been sloped to meet it
+		if fits && it.pieced() && w.Flat {
+			o, err := s.outline(it)
+			if err != nil {
+				return nil, 0, err
+			}
+			open = o.open
+		}
 		anyWet := false
 		for _, sec := range pc.V.Sections {
 			anyWet = anyWet || len(sec.Water) > 0
@@ -619,7 +631,7 @@ func (s *studio) composeTo(w *World, b Box, until int) (*Volume, int32, error) {
 		for z := max(b.Z1, ib.Z1); z <= min(b.Z2, ib.Z2); z++ {
 			for x := max(b.X1, ib.X1); x <= min(b.X2, ib.X2); x++ {
 				mx, mz := x-it.X, z-it.Z
-				if !m.Blend && !m.Terrain && !fits {
+				if !m.Blend && !m.Terrain && (!fits || open != nil && !open[mz*m.W+mx]) {
 					// Level the ground under a building: cut away what's above, fill what's missing below.
 					for y := y0 + 1; y <= top; y++ {
 						if v.At(x, y, z) != 0 {
@@ -830,7 +842,7 @@ func (s *studio) buildAs(ans answers) error {
 	w := s.world()
 	s.busy.Store(true)
 	s.on, s.done, s.ask, s.fresh, s.sunk, s.prog = true, "", nil, false, nil, Progress{Phase: "Getting ready"}
-	if s.wary, s.did, s.short = nil, nil, nil; !ans.Mend {
+	if s.wary, s.did, s.short, s.clashed = nil, nil, nil, nil; !ans.Mend {
 		s.twin = nil
 	}
 	s.mu.Unlock()
@@ -909,6 +921,19 @@ func (s *studio) run(ctx context.Context, w *World, bot *Bot, host string, ans a
 		if s.short = s.shallow(w); s.short != nil { // it goes deeper than there's room for
 			s.mu.Unlock()
 			return errAsk
+		}
+		if !over && !ans.Keep { // two builds in one place would ruin each other
+			look := w.copyWorld()
+			s.mu.Unlock()
+			c, err := s.clash(look)
+			s.mu.Lock()
+			if s.clashed = c; err != nil || c != nil {
+				s.mu.Unlock()
+				if err != nil {
+					return err
+				}
+				return errAsk
+			}
 		}
 		boxes, fresh := s.changes(w)
 		if len(boxes) == 0 {

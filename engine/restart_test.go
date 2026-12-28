@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"compress/gzip"
+	"github.com/df-mc/dragonfly/server/world"
 	"os"
 	"path/filepath"
 	"testing"
@@ -82,6 +83,7 @@ func TestStartAgain(t *testing.T) {
 
 // TestSchematics writes the same small build in each kind of schematic and reads it back.
 func TestSchematics(t *testing.T) {
+	world.DefaultBlockRegistry.Finalize() // as the app does when it starts
 	const w, h, d = 21, 9, 18
 	names := []string{"minecraft:air", "minecraft:stone_bricks", "minecraft:oak_stairs[facing=east,half=top,shape=straight,waterlogged=false]", "minecraft:oak_log[axis=x]", "minecraft:glass"}
 	at := func(x, y, z int) int { return (x*7 + y*3 + z*5 + x*z) % len(names) }
@@ -164,7 +166,7 @@ func TestSchematics(t *testing.T) {
 		if wrong > 0 || len(v.Unknown) > 0 {
 			t.Errorf("%s: %d blocks wrong, unknown %v", name, wrong, v.Unknown)
 		}
-		if _, _, from, _, err := readMap(f, name, t.TempDir(), t.TempDir(), Area{Auto: true}, func(string) {}); err != nil || from != "Java" {
+		if _, _, from, _, err := readMap(f, name, t.TempDir(), t.TempDir(), Area{Auto: true}, func(string) {}); err != nil || from != "Schematic" {
 			t.Error(name, from, err)
 		}
 	}
