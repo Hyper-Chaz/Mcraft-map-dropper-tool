@@ -293,7 +293,11 @@ func (s *studio) get(w http.ResponseWriter, r *http.Request) bool {
 
 func biomeList() (l []map[string]any) {
 	for _, b := range biomes {
-		l = append(l, map[string]any{"id": b.ID, "name": b.Name})
+		m := map[string]any{"id": b.ID, "name": b.Name, "max": maxBiome}
+		if b.wild != nil {
+			m["about"], m["max"] = b.wild.about, maxWild
+		}
+		l = append(l, m)
 	}
 	return
 }

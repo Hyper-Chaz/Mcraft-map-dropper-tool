@@ -37,6 +37,10 @@ type bld struct {
 	reserve map[[2]int32]bool // columns scatter must leave alone
 	pads    [][4]int32        // patches terrain must leave level
 	extras  map[[3]int32]Extra
+	wide    bool       // land may run past 1,024 blocks
+	steps3  [][3]int32 // the treads of the last spiral stair
+	vines   [][5]int32 // each hanging vine and the block it holds on to
+	calm    bool       // blends keep like with like, instead of speckling
 }
 
 func newBld(name string, seed int64) *bld {
@@ -267,7 +271,7 @@ func (b *bld) set(x, y, z int32, s string) {
 		}
 		return
 	}
-	if wx < -512 || wx > 1023 || wz < -512 || wz > 1023 || wy < -60 || wy > 370 {
+	if wx < -512 || wz < -512 || (wx > 1023 || wz > 1023) && !b.wide || wy < -60 || wy > 370 {
 		b.note("some blocks are out of range, near %d,%d,%d", wx, wy, wz)
 		return
 	}
@@ -277,6 +281,9 @@ func (b *bld) set(x, y, z int32, s string) {
 			return
 		}
 		r := b.rnd(wx, wy, wz)
+		if b.calm {
+			r = b.clump(wx, wy, wz)*.68 + r*.32
+		}
 		s = m.names[len(m.names)-1]
 		for i, u := range m.upTo {
 			if r < u {
@@ -1190,7 +1197,11 @@ func (b *bld) part(where string, p map[string]any) {
 			return
 		}
 		b.nest(where, func() {
-			b.at(i(at[0]), i(at[1]), i(at[2]), quarter(p), func() { pr.Build(b, pr.options(presetSize(p), str(p, "style"), 0)) })
+			b.at(i(at[0]), i(at[1]), i(at[2]), quarter(p), func() {
+				o := pr.options(presetSize(p), str(p, "style"), 0)
+				o.V = pr.V
+				pr.Build(b, o)
+			})
 		})
 	case "terrain", "biome":
 		if need(okF && okT, "from and to") {

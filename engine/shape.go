@@ -81,6 +81,9 @@ var lookTable = sync.OnceValue(func() map[string][3]uint32 {
 			m[n] = [3]uint32{uint32(a), uint32(b), uint32(c)}
 		}
 	}
+	for n, c := range map[string]uint32{"pale_oak_leaves": 0x7d8679, "bush": 0x6b9a3e, "firefly_bush": 0x5e7d38} { // their textures are tinted by the game
+		m[n] = [3]uint32{c, c, 30}
+	}
 	return m
 })
 

@@ -1,5 +1,18 @@
 # Changes
 
+## 0.11.0
+
+- **14 natural landscapes**, up to 2,048 by 2,048 blocks: ancient woodland, river valley, highlands, alpine valleys, giant redwoods, rainforest, wetland, sea cliffs, volcanic island, red canyon, sand dunes, karst peaks, fjord and pale forest. Rain and rivers shape the ground, streams run downhill to lakes or the sea, and trees grow where they would in nature.
+- **28 more ready-made builds**, most in three styles:
+  - *Garden and street:* gazebo, rose arbour, street lamps, park corner, statues, flower cart, bee garden, zen garden, torii gates, standing stones, ruins, camp and jetty.
+  - *Furnished houses and shops:* tavern, farmhouse, bakery, wizard's tower, watermill, tea house, hillside burrow, mushroom house and glasshouse.
+  - *Grand buildings:* manor, cathedral, library, railway station, art deco tower and marble temple.
+- **A new treehouse.** The rooms sit beside the trunk instead of round it, with wide decks and a proper stair. Medium adds a bedroom hut, and large adds a second tree over a rope bridge.
+- **Room to walk.** Every new build is checked for walkways at least two blocks wide, with nothing standing in the way. The modern house, pagoda and windmill now have stairs or ladders that reach every floor.
+- Builds already in your world keep the design they had. To swap one, open it in Builds, tap Change, then Switch to the new design.
+- The Library has buttons to jump to each kind of build, and quick sizes for land.
+- Rooted dirt from imported maps is now drawn as a block in the 3D view, and placed with the ground instead of afterwards.
+
 ## 0.10.0
 
 - **Work on an area:** tap the dotted square on the Live Map and drag a box over part of your world, up to 256 by 256 blocks.

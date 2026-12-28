@@ -33,6 +33,7 @@ type biome struct {
 	rockPer  float64
 	snowAt   int32 // height where snow starts, 0 for never
 	kind     string
+	wild     *wild // for natural land, which has its own ways of doing all this
 }
 
 var biomes = []biome{
@@ -105,6 +106,7 @@ type land struct {
 	snow               int32
 	hills              float64
 	bare               bool // no grass or flowers
+	terra              *terra
 }
 
 type sprouting struct {
@@ -126,6 +128,9 @@ func (b *bld) layout(name string, x1, z1, x2, z2 int32, hills float64, blendEdge
 	}
 	hills = max(0, min(3, hills))
 	w, d := x2-x1+1, z2-z1+1
+	if bi.wild != nil {
+		return b.wildLayout(bi, x1, z1, w, d, hills, blendEdges)
+	}
 	l := &land{bi: bi, x1: x1, z1: z1, w: w, d: d, liquid: bi.liquid, bed: bi.bed, shore: bi.shore, hills: hills, hs: make([]int32, w*d), wet: make([]bool, w*d)}
 	if l.liquid == "" {
 		l.liquid = "water"
@@ -311,6 +316,10 @@ var mesaBands = []string{"terracotta", "orange_terracotta", "terracotta", "yello
 
 // lay puts down the part of the land between two corners. Laid in pieces, it comes out the same as all at once.
 func (b *bld) lay(l *land, ax, az, cx, cz int32) {
+	if l.terra != nil {
+		b.layWild(l, ax, az, cx, cz)
+		return
+	}
 	bi, x1, z1 := l.bi, l.x1, l.z1
 	ax, az, cx, cz = max(ax, x1), max(az, z1), min(cx, x1+l.w-1), min(cz, z1+l.d-1)
 	// Water must be held in, so ground beside a pond is never lower than its surface.

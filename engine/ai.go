@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -633,11 +634,14 @@ func (s *studio) loadDraft() {
 }
 
 // aiGuide is everything the AI needs to know. The lists come from the code, so they're always right.
-func aiGuide() string {
+var aiGuide = sync.OnceValue(func() string {
 	var ps, bs strings.Builder
 	for _, p := range presets {
 		fmt.Fprintf(&ps, "- %s: %s. Styles: %s. Sizes 0-%d", p.ID, p.About, strings.Join(p.Styles, ", "), len(p.Sizes)-1)
-		if m, err := makeSource(Source{Kind: "preset", ID: p.ID}); err == nil {
+		if len(p.Sizes) > 1 && p.Sizes[0] != "Small" {
+			fmt.Fprintf(&ps, " (%s)", strings.Join(p.Sizes, ", "))
+		}
+		if m, err := makeSource(Source{Kind: "preset", ID: p.ID, V: p.V}); err == nil {
 			fmt.Fprintf(&ps, ", smallest is %d wide (X) by %d deep (Z) by %d high", m.W, m.D, m.H)
 		}
 		ps.WriteString(".\n")
@@ -646,4 +650,4 @@ func aiGuide() string {
 		fmt.Fprintf(&bs, "%s, ", b.ID)
 	}
 	return strings.NewReplacer("{{PRESETS}}", ps.String(), "{{BIOMES}}", strings.TrimSuffix(bs.String(), ", ")).Replace(guideText)
-}
+})

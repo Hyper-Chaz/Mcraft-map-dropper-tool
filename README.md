@@ -4,13 +4,22 @@
 
 **Put castles, downloaded maps and your own designs into a Minecraft Bedrock world on your console, from an Android phone.**
 
-<p align="center"><a href="https://github.com/Hyper-Chaz/Mcraft-map-dropper-tool/raw/main/download/MapDrop.apk"><img src="docs/download.png" width="300" alt="Download MapDrop for Android"></a><br>Version 0.10.0, for Android 8 or newer</p>
+<p align="center"><a href="https://github.com/Hyper-Chaz/Mcraft-map-dropper-tool/raw/main/download/MapDrop.apk"><img src="docs/download.png" width="300" alt="Download MapDrop for Android"></a><br>Version 0.11.0, for Android 8 or newer</p>
 
 Open a world on the console, and MapDrop joins it over your home Wi-Fi as a guest called **Brickie**. Brickie then builds whatever you've put on the map, block by block. No Realm, no server and no second account.
 
 <p align="center"><img src="docs/screens.png" width="900" alt="The Live Map, its 3D view, planning with Live off, and the library"></p>
 
 ## What's new
+
+**0.11: natural landscapes and furnished buildings**
+
+<p align="center"><img src="docs/land.jpg" width="900" alt="A river valley, a red canyon, karst peaks, snowy mountains, a rainforest and a volcanic island"></p>
+
+<p align="center"><img src="docs/builds.jpg" width="900" alt="A treehouse, tavern, manor, cathedral, library, watermill, hillside burrow, station and wizard's tower"></p>
+
+- **14 natural landscapes**, up to 2,048 by 2,048 blocks, with rivers, lakes, cliffs and forests.
+- **28 more builds**, from lamps and statues to a cathedral. The ones with rooms are furnished, with space to walk about.
 
 **0.10: tools for the world you've already got**
 
@@ -28,7 +37,7 @@ Open a world on the console, and MapDrop joins it over your home Wi-Fi as a gues
 - **Builds blend into the land.** The ground slopes up or down to meet them, and trees and plants are kept off their walls.
 - **Brickie puts back what was there.** He saves your blocks before he builds, and restores them if you move or remove the build. That covers things you made by hand, and the words on signs.
 
-The new parts of 0.8, 0.9 and 0.10 have only been tested on a simulated console, so keep a copy of your world. [Everything that's changed](CHANGELOG.md).
+The new parts of 0.8 to 0.11 have only been tested on a simulated console, so keep a copy of your world. [Everything that's changed](CHANGELOG.md).
 
 ## What it does
 
@@ -37,7 +46,7 @@ The new parts of 0.8, 0.9 and 0.10 have only been tested on a simulated console,
 - **Blends builds into the land:** the ground slopes to meet them, and trees are kept off their walls. You can turn this off for each build.
 - **Puts back what was there:** Brickie saves the blocks already in your world before he builds, and restores them if you move or remove the build.
 - **Changes part of your world:** save, copy, level, fill, swap blocks or clear trees inside a box you drag on the map, with undo.
-- **Ready-made builds and land:** 33 structures and 20 biome terrains, up to 1,024 by 1,024 blocks.
+- **Ready-made builds and land:** 61 structures, 14 natural landscapes up to 2,048 by 2,048 blocks, and 20 simpler biomes.
 - **Shows your live world:** see the land round Brickie on the map and in 3D, and tap a block to teleport there.
 - **Runs commands:** choose who and what from lists of the players, mobs and items in your live world, or type your own. Give kits, save places to teleport to, and keep commands as buttons.
 - **Design with AI:** describe a build and see it take shape, with your own Claude, OpenAI or Gemini key. You can also copy the prompt into any AI chat.
@@ -66,7 +75,7 @@ The new parts of 0.8, 0.9 and 0.10 have only been tested on a simulated console,
 - Commands can't change a biome, so grass colour and weather stay as they are.
 - Mobs, add-on blocks, command block contents, banner patterns and item enchantments aren't copied.
 - When Brickie saves what was there, or an area you've picked, he can't save what's inside chests, or animals. If he can't read the land, MapDrop falls back on the ground a flat world starts with.
-- A very big map takes a while. At 200 steps a second, 1,024 by 1,024 blocks of jungle takes about 100 minutes.
+- A very big map takes a while. At 200 steps a second, 1,024 by 1,024 blocks takes one to three hours, and 2,048 by 2,048 takes three to nine. You can stop and carry on whenever you like.
 - Flat worlds work best. MapDrop measures the ground first, and stops if it isn't level. To build on hills, turn off "It's a flat world" in the world's settings and set the height of the ground.
 
 ## Privacy
@@ -78,7 +87,7 @@ MapDrop has no accounts, adverts or tracking. AI keys stay on your phone and are
 You need Go 1.27, a JDK 17 or newer, and the Android SDK with platform 35, build-tools 35.0.0 and an NDK.
 
 ```sh
-ANDROID_HOME=/path/to/sdk ./build.sh 22 0.10.0   # version code, version name
+ANDROID_HOME=/path/to/sdk ./build.sh 23 0.11.0   # version code, version name
 ```
 
 Without a signing key of your own, the build makes a throwaway one. Android won't install that over the copy in `download/`, so uninstall first. That also removes your saved maps.
@@ -88,11 +97,11 @@ Without a signing key of your own, the build makes a throwaway one. Android won'
 - `engine/` is the Go program that does the work. It reads maps, plans commands, joins the world and serves the app's screens on `127.0.0.1`.
   - `bot.go` `plan.go` join and build. `java.go` `bedrock.go` `load.go` `structure.go` `schematic.go` `importer.go` read maps.
   - `world.go` keeps track of what's been built where. `ground.go` measures the ground. `mend.go` retries refused steps. `details.go` `hands.go` do signs, chests, beds and pots. `live.go` reads the world Brickie is standing in, and teleports. `commands.go` `hint.go` run commands and suggest them. `fit.go` slopes the land to meet a build and clears trees from its walls, using `plot.go` to tell trees and land from things people have built. `saved.go` keeps the blocks that were there before, and puts them back. `area.go` saves, copies and changes a box of the live world. `places.go` keeps places, kits and command buttons.
-  - `design.go` `shape.go` `presets.go` `terrain.go` make the ready-made builds and land. `ai.go` `guide.go` run the AI designer.
+  - `design.go` `shape.go` `presets.go` `terrain.go` make the ready-made builds and land. `wild.go` `wilds.go` `flora.go` make the natural landscapes. `kit.go` is the furniture, and `gallery.go` lists the newer builds in `decor.go` `homes.go` `homes2.go` `grand.go` `grand2.go` `treehouse.go`. `ai.go` `guide.go` run the AI designer.
   - `mesh.go` `closeup.go` `inspect.go` draw the pictures. `ui/` holds the screens.
 - `android/` is the app around it.
 - `download/` holds the newest APK. [CHANGELOG.md](CHANGELOG.md) says what changed.
-- `tools/` makes the icon, the library pictures and the block colours.
+- `tools/` makes the icon, the library pictures and the block colours. `ray.c` draws the bigger pictures.
 
 ### Tests
 
@@ -101,7 +110,7 @@ Without a signing key of your own, the build makes a throwaway one. Android won'
 - `data/mojang-blocks.json`, from [Mojang/bedrock-samples](https://github.com/Mojang/bedrock-samples) (`metadata/vanilladata_modules/mojang-blocks.json`)
 - `samples/`, the unpacked `prismarine-provider-anvil` package from npm
 
-`TestPin` checks that the commands sent for known maps haven't changed. `hands_test.go` and `scan_test.go` use a real [dragonfly](https://github.com/df-mc/dragonfly) server and need `-tags dragon`.
+`TestPin` checks that the commands sent for known maps haven't changed. `TestQuality` walks through the ready-made builds, looking for blocked ways, dark corners and things with nothing holding them up. `hands_test.go` and `scan_test.go` use a real [dragonfly](https://github.com/df-mc/dragonfly) server and need `-tags dragon`.
 
 When Minecraft updates, update gophertunnel, remake `engine/assets/states.txt.gz` from minecraft-data's `blockStates.json` for the new version, and rebuild.
 

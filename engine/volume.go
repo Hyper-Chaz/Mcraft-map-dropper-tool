@@ -156,7 +156,7 @@ var attachedWords = []string{"torch", "button", "lever", "rail", "redstone_wire"
 	"cake", "turtle_egg", "sniffer_egg", "frog_spawn", "tallgrass", "double_plant", "lilac", "rose_bush", "peony", "sunflower", "weeping", "twisting", "string", "coral_fan"}
 
 var solidWords = []string{"mushroom_block", "mushroom_stem", "snow_block", "bedrock", "redstone_block", "redstone_lamp", "redstone_ore",
-	"moss_block", "sea_lantern", "jack_o_lantern", "nether_wart_block", "warped_wart_block", "dripstone_block", "rooted_dirt", "mangrove_roots", "headstone",
+	"moss_block", "sea_lantern", "jack_o_lantern", "nether_wart_block", "warped_wart_block", "dripstone_block", "rooted_dirt", "dirt_with_roots", "mangrove_roots", "headstone",
 	"budding_amethyst", "amethyst_block", "bamboo_block", "bamboo_planks", "bamboo_mosaic", "bamboo_slab", "bamboo_stairs", "bamboo_fence", "dried_kelp_block", "azalea_leaves", "infested"}
 
 func classify(name string, props map[string]any) uint8 {

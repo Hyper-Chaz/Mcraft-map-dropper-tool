@@ -637,7 +637,7 @@ func TestPresetsSound(t *testing.T) {
 	n := 0
 	for i := range presets {
 		p := &presets[i]
-		seen := map[int32]bool{}
+		seen := map[string]bool{}
 		for z := range max(1, len(p.Sizes)) {
 			size := "1"
 			if len(p.Sizes) == 3 {
@@ -655,7 +655,15 @@ func TestPresetsSound(t *testing.T) {
 				if n++; len(m.Notes) > 0 {
 					t.Errorf("%s %s %s: %v", p.ID, size, st, m.Notes)
 				}
-				seen[m.W*1000+m.H*100+m.D] = true
+				filled := 0
+				for _, q := range m.V.Sections {
+					for _, id := range q.B {
+						if id != 0 {
+							filled++
+						}
+					}
+				}
+				seen[fmt.Sprint(m.W, m.H, m.D, filled)] = true
 			}
 		}
 		if len(p.Sizes) == 3 && len(seen) < 3 {

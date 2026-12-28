@@ -65,10 +65,14 @@ func TestModelPin(t *testing.T) {
 		_ = os.WriteFile("testdata/models-0.4.txt", []byte(out.String()), 0o644)
 		t.Skip("fingerprints written")
 	}
-	a, b := strings.Split(string(want), "\n"), strings.Split(out.String(), "\n")
-	for i := range a {
-		if i >= len(b) || a[i] != b[i] {
-			t.Errorf("was %s, now %s", a[i], b[min(i, len(b)-1)])
+	got := map[string]string{}
+	for _, l := range strings.Split(out.String(), "\n") {
+		k, v, _ := strings.Cut(l, ": ")
+		got[k] = v
+	}
+	for _, l := range strings.Split(strings.TrimSpace(string(want)), "\n") {
+		if k, v, _ := strings.Cut(l, ": "); got[k] != v {
+			t.Errorf("%s was %s, now %s", k, v, got[k])
 		}
 	}
 }

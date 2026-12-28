@@ -15,7 +15,8 @@ type Preset struct {
 	About  string              `json:"about"`
 	Styles []string            `json:"styles"`
 	Sizes  []string            `json:"sizes"`
-	Blend  bool                `json:"blend"` // sits among what's there instead of clearing its whole box
+	V      int                 `json:"v,omitempty"` // goes up when a design is redone. Ones already placed keep the design they had
+	Blend  bool                `json:"blend"`       // sits among what's there instead of clearing its whole box
 	Build  func(b *bld, o Opt) `json:"-"`
 }
 
@@ -23,6 +24,7 @@ type Opt struct {
 	Size  int
 	Style int
 	Seed  int64
+	V     int
 }
 
 func (p *Preset) options(size int, style string, seed int64) Opt {
@@ -307,6 +309,29 @@ func modernHouse(b *bld, o Opt) {
 	b.fill(3, -1, d+3, w/3+1, -1, d+5, "light_blue_concrete")
 	b.fill(3, 0, d+3, w/3+1, 0, d+5, "water")
 	b.tree("oak", w+1, 0, d+7, 0)
+	if o.V > 0 { // the first design's stairs came up inside a wall
+		b.fill(w-9, 1, 1, w-3, 4, 2, "air")
+		b.fill(w/3+1, 5, 2, w-3, 5, 2, c[0])
+		b.fill(w/3+1, 5, 3, w-3, 5, 3, c[2]+"_planks")
+		b.stairwell(w-3, 1, 4, "west", c[2], 2, 5, "")
+		b.fill(w-6, 6, 5, w-3, 6, 5, c[2]+"_fence")
+		b.fill(w-3, 6, 3, w-3, 6, 4, c[2]+"_fence")
+		// and it had nearly nothing in it
+		b.table(w-7, 1, d-3, w-5, d-3, c[2], c[2], true)
+		b.sofa(3, 1, d-1, "south", 3, "quartz")
+		b.set(w-1, 1, d-1, "smooth_quartz")
+		b.set(w-1, 2, d-1, "flowering_azalea_leaves")
+		b.set(1, 1, d-1, "smooth_quartz")
+		b.set(1, 2, d-1, "azalea_leaves")
+		b.wardrobe(w+1, 6, d+3, "south", c[2])
+		b.desk(w/3+4, 6, d+3, "south", c[2])
+		b.rug(w-1, 6, 7, w+1, 9, "light_gray", "white")
+		b.hang(w-1, 10, 6, 0)
+		b.hang(w/3+3, 10, 4, 0)
+		b.hang(w-6, 5, d-3, 0)
+		b.hang(w, 10, d+2, 0)
+		b.fill(w/3-1, 6, 1, w/3-1, 6, d-1, "air") // the terrace door opened onto its own railing
+	}
 }
 
 func logCabin(b *bld, o Opt) {
@@ -352,6 +377,10 @@ func logCabin(b *bld, o Opt) {
 }
 
 func treehouse(b *bld, o Opt) {
+	if o.V > 0 {
+		greatTreehouse(b, o)
+		return
+	}
 	wd := []string{"jungle", "oak", "dark_oak"}[o.Style]
 	h := int32(12 + o.Size*4)
 	c := int32(8)
@@ -688,6 +717,24 @@ func windmill(b *bld, o Opt) {
 	}
 	b.set(ci, y, z, "dark_oak_log[axis=z]")
 	b.set(ci, y, z+1, "dark_oak_button[face=wall,facing=south]")
+	if o.V > 0 { // a way up, and something to grind
+		k := ri - 2
+		b.disc(c, 6, c, r-1.6, r-1.6, 0, p.floor)
+		b.post(ci, ci-k, 1, h+1, p.frame)
+		for y := int32(1); y <= h; y++ {
+			b.set(ci, y, ci-k+1, "ladder[facing=south]")
+		}
+		b.fill(ci, h+1, ci-k, ci, h+1, ci-k, "air")
+		b.set(ci-1, 7, ci, "smooth_stone")
+		b.set(ci-1, 8, ci, "stripped_dark_oak_log")
+		b.set(ci+k-1, 7, ci+1, "hay_block")
+		b.set(ci+k-1, 7, ci, "barrel[facing=up]")
+		b.set(ci-k+1, 1, ci+1, "barrel[facing=up]")
+		b.set(ci-k+1, 1, ci, "hay_block")
+		b.set(ci+k-1, 1, ci, "crafting_table")
+		b.set(ci+2, h+1, ci+1, "lantern[hanging=false]")
+		b.set(ci+1, 7, ci+k-1, "lantern[hanging=false]")
+	}
 }
 
 func blacksmith(b *bld, o Opt) {
@@ -959,6 +1006,52 @@ func pyramid(b *bld, o Opt) {
 	}
 }
 
+func pagodaFloors(b *bld, m, r, tiers int32, c [3]string) {
+	for t := int32(0); t < tiers; t++ {
+		q, y, d := r-2-t, 2+t*7, 1-2*(t%2) // d is the corner: north-west, then south-east
+		if t+1 < tiers {
+			k, f := d*(q-2), map[int32]string{1: "east", -1: "west"}[d]
+			for h := y; h <= y+7; h++ {
+				if h < y+4 {
+					b.set(m-k-d, h, m-k, c[2])
+				}
+				b.set(m-k, h, m-k, "ladder[facing="+f+"]")
+			}
+		}
+		e := q - 1
+		if q > 4 {
+			for _, p := range [][2]int32{{-1, 1}, {1, -1}, {-1, -1}, {1, 1}} {
+				g := e - 1 - b2(p[0] == p[1])
+				b.set(m+p[0]*g, y+3, m+p[1]*g, "lantern[hanging=true]")
+			}
+		}
+		switch t % 4 {
+		case 0: // a shrine
+			b.fill(m-1, y, m-e, m+1, y, m-e, c[0]+"_slab[type=top]")
+			b.set(m, y+1, m-e, "gold_block")
+			b.set(m-1, y+1, m-e, "candle[candles=3,lit=true]")
+			b.set(m+1, y+1, m-e, "candle[candles=3,lit=true]")
+			b.rug(m-1, y, m-e+2, m+1, m+e-2, "red", "orange")
+			b.set(m-e, y, m+e, "decorated_pot[facing=north]")
+			b.set(m+e, y, m-e, "terracotta")
+			b.set(m+e, y+1, m-e, "azalea_leaves")
+		case 1: // tea
+			b.fill(m-1, y, m, m+1, y, m, c[0]+"_slab")
+			for x := m - 1; x <= m+1; x++ {
+				b.set(x, y, m-1, "red_carpet")
+				b.set(x, y, m+1, "red_carpet")
+			}
+			b.shelves(m-1, y, m-e, "north", 3, 2, c[0])
+		case 2: // study
+			b.desk(m-1, y, m-e, "north", c[0])
+			b.rug(m-1, y, m, m+1, m+1, "blue", "white")
+		case 3:
+			b.rug(m-1, y, m-1, m+1, m+1, "yellow", "red")
+			b.set(m-e, y, m+e, "decorated_pot[facing=east]")
+		}
+	}
+}
+
 func pagoda(b *bld, o Opt) {
 	c := [][3]string{{"cherry", "white_concrete", "red_concrete"}, {"crimson", "white_terracotta", "stripped_crimson_stem"}, {"dark_oak", "bamboo_mosaic", "stripped_dark_oak_log"}}[o.Style]
 	roof := []string{"dark_prismarine", "deepslate_tile", "warped"}[o.Style]
@@ -1010,6 +1103,10 @@ func pagoda(b *bld, o Opt) {
 	}
 	b.roof("hip", m-3, m-3, m+3, m+3, y+1, roof, "", "", 0)
 	b.fill(m, y+4, m, m, y+8, m, "gold_block")
+	if o.V > 0 { // ladders in opposite corners, and a use for every floor
+		pagodaFloors(b, m, r, tiers, c)
+		b.fill(m-1, y+1, m-1, m+1, y+1, m+1, c[0]+"_planks")
+	}
 	b.set(m, y+9, m, "lightning_rod[facing=up]")
 	b.door(m, 2, m+r-2, "south", c[0], 1)
 	b.fill(m-1, 2, m+r-2, m-1, 5, m+r-2, c[2])
@@ -1506,14 +1603,14 @@ var treeKinds = []string{"oak", "spruce", "birch", "cherry", "jungle", "acacia",
 var presets = []Preset{
 	{ID: "cottage", Name: "Cottage", Group: "Homes", About: "A furnished one-room house with a chimney and garden path", Styles: houseStyles, Sizes: sml, Build: cottage},
 	{ID: "townhouse", Name: "Medieval townhouse", Group: "Homes", About: "Stone below, timber frame above, with an overhanging upper floor", Styles: []string{"Spruce and plaster", "Dark oak and brick", "Cherry and white", "Birch and sandstone", "Oak and cobble"}, Sizes: sml, Build: townhouse},
-	{ID: "modern_house", Name: "Modern house", Group: "Homes", About: "Two floors, big windows, a roof terrace and a pool", Styles: []string{"White and grey", "Quartz and black", "Grey and teal"}, Sizes: sml, Build: modernHouse},
+	{ID: "modern_house", Name: "Modern house", Group: "Homes", About: "Two floors, big windows, a roof terrace and a pool", Styles: []string{"White and grey", "Quartz and black", "Grey and teal"}, Sizes: sml, Build: modernHouse, V: 1},
 	{ID: "log_cabin", Name: "Log cabin", Group: "Homes", About: "Stacked logs, a stone chimney and a covered porch", Styles: []string{"Spruce", "Oak", "Dark oak"}, Sizes: sml, Build: logCabin},
-	{ID: "treehouse", Name: "Treehouse", Group: "Homes", About: "A cabin in the crown of a giant tree, with a ladder up", Styles: []string{"Jungle", "Oak", "Dark oak"}, Sizes: sml, Build: treehouse},
+	{ID: "treehouse", Name: "Treehouse", Group: "Homes", About: "A furnished cabin on broad decks in a great tree, with a proper stair. Medium adds a bedroom hut, large a second tree over a rope bridge", Styles: []string{"Jungle", "Oak", "Dark oak"}, Sizes: sml, Build: treehouse, V: 1},
 	{ID: "castle", Name: "Castle", Group: "Castles", About: "Curtain walls, four round towers, a gatehouse and a keep", Styles: stoneStyles, Sizes: sml, Build: castle},
 	{ID: "watchtower", Name: "Watchtower", Group: "Castles", About: "A round tower with floors, a ladder and a pointed roof", Styles: stoneStyles, Sizes: sml, Build: watchtower},
 	{ID: "castle_wall", Name: "Castle wall", Group: "Castles", About: "A stretch of wall you can walk along. Place several end to end", Styles: stoneStyles, Sizes: []string{"16 long", "32 long", "48 long"}, Build: castleWall},
 	{ID: "barn", Name: "Barn", Group: "Farm and village", About: "Gambrel roof, hay loft and stalls", Styles: []string{"Red and white", "Spruce", "Dark oak"}, Sizes: sml, Build: barn},
-	{ID: "windmill", Name: "Windmill", Group: "Farm and village", About: "A tapered tower with cloth sails", Styles: houseStyles, Sizes: sml, Build: windmill},
+	{ID: "windmill", Name: "Windmill", Group: "Farm and village", About: "A tapered tower with cloth sails", Styles: houseStyles, Sizes: sml, Build: windmill, V: 1},
 	{ID: "blacksmith", Name: "Blacksmith", Group: "Farm and village", About: "A forge with a lava pit, anvil and workshop", Styles: houseStyles, Sizes: one, Build: blacksmith},
 	{ID: "market", Name: "Market stalls", Group: "Farm and village", About: "Striped awnings over barrels of goods", Styles: []string{"Red", "Blue", "Green", "Orange"}, Sizes: []string{"One stall", "Two stalls", "Three stalls"}, Build: market},
 	{ID: "chapel", Name: "Chapel", Group: "Farm and village", About: "Stained glass, pews and a bell tower", Styles: stoneStyles, Sizes: sml, Build: chapel},
@@ -1522,7 +1619,7 @@ var presets = []Preset{
 	{ID: "animal_pen", Name: "Animal pen", Group: "Farm and village", About: "A fenced yard with a shelter and trough", Styles: []string{"Oak", "Spruce", "Dark oak"}, Sizes: sml, Build: animalPen},
 	{ID: "lighthouse", Name: "Lighthouse", Group: "Landmarks", About: "A striped tower with a glowing lamp room", Styles: []string{"Red and white", "Blue and white", "Sandstone"}, Sizes: sml, Build: lighthouse},
 	{ID: "pyramid", Name: "Pyramid", Group: "Landmarks", About: "Hollow, with a treasure room, or a stepped jungle temple", Styles: []string{"Sandstone", "Red sandstone", "Jungle temple"}, Sizes: sml, Build: pyramid},
-	{ID: "pagoda", Name: "Pagoda", Group: "Landmarks", About: "Stacked tiers with flared roofs and lanterns", Styles: []string{"Red and teal", "Crimson", "Dark oak"}, Sizes: []string{"3 tiers", "4 tiers", "5 tiers"}, Build: pagoda},
+	{ID: "pagoda", Name: "Pagoda", Group: "Landmarks", About: "Stacked tiers with flared roofs and lanterns", Styles: []string{"Red and teal", "Crimson", "Dark oak"}, Sizes: []string{"3 tiers", "4 tiers", "5 tiers"}, Build: pagoda, V: 1},
 	{ID: "arena", Name: "Battle arena", Group: "Landmarks", About: "A colosseum with seating and two gates", Styles: stoneStyles, Sizes: sml, Build: arena},
 	{ID: "bridge", Name: "Stone bridge", Group: "Landmarks", About: "An arched bridge with lamps", Styles: stoneStyles, Sizes: sml, Build: bridge, Blend: true},
 	{ID: "ship", Name: "Sailing ship", Group: "Landmarks", About: "Two masts, a cabin and a hold", Styles: []string{"Dark oak", "Black sails", "Red sails"}, Sizes: sml, Build: ship},

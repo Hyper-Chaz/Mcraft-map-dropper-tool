@@ -282,11 +282,13 @@ func TestEveryState(t *testing.T) {
 	for _, p := range presets {
 		for size := range p.Sizes {
 			for i, style := range p.Styles {
-				m, err := makeSource(Source{Kind: "preset", ID: p.ID, Size: size, Style: style})
-				if err != nil {
-					t.Fatal(p.ID, err)
+				for v := range p.V + 1 { // the first design of each, and its later ones
+					m, err := makeSource(Source{Kind: "preset", ID: p.ID, Size: size, Style: style, V: v})
+					if err != nil {
+						t.Fatal(p.ID, err)
+					}
+					check(m.turned(i%4), p.ID)
 				}
-				check(m.turned(i%4), p.ID)
 			}
 		}
 	}

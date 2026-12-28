@@ -28,6 +28,8 @@ type Model struct {
 	Swaps   map[string]string
 	Extras  []Extra // signs, chests, beds and pots
 
+	from [3]int32 // where its corner was while it was being designed
+
 	// for models too big to hold whole, where V is nil
 	src func(x1, z1, x2, z2 int32) (Win, error)
 	ext func(x1, z1, x2, z2 int32) []Extra
@@ -39,6 +41,7 @@ type Source struct {
 	ID    string  `json:"id"`
 	Size  int     `json:"size,omitempty"`
 	Style string  `json:"style,omitempty"`
+	V     int     `json:"v,omitempty"` // which version of a preset's design
 	W     int32   `json:"w,omitempty"`
 	D     int32   `json:"d,omitempty"`
 	Hills float64 `json:"hills,omitempty"`
@@ -83,7 +86,7 @@ func (b *bld) finish() (*Model, error) {
 	}
 	m := &Model{V: v, W: hi[0] - lo[0] + 1, H: hi[1] - lo[1] + 1, D: hi[2] - lo[2] + 1}
 	ex = m.place(ex, lo)
-	return &Model{Extras: ex, Name: v.Name, V: v, W: hi[0] - lo[0] + 1, H: hi[1] - lo[1] + 1, D: hi[2] - lo[2] + 1, Ground: -lo[1], Notes: b.Notes, Swaps: b.Swaps}, nil
+	return &Model{from: lo, Extras: ex, Name: v.Name, V: v, W: hi[0] - lo[0] + 1, H: hi[1] - lo[1] + 1, D: hi[2] - lo[2] + 1, Ground: -lo[1], Notes: b.Notes, Swaps: b.Swaps}, nil
 }
 
 // moved copies the blocks between lo and hi into a new volume that starts at 0,0,0, after r quarter turns clockwise.
@@ -193,7 +196,9 @@ func makeSource(s Source) (*Model, error) {
 			return nil, fmt.Errorf("there's no preset called %q", s.ID)
 		}
 		b := newBld(p.Name, s.Seed*7919+int64(s.Size)+11)
-		p.Build(b, p.options(s.Size, s.Style, s.Seed))
+		o := p.options(s.Size, s.Style, s.Seed)
+		o.V = s.V
+		p.Build(b, o)
 		m, err := b.finish()
 		if err == nil {
 			m.Blend, m.Terrain = p.Blend, p.ID == "flat"
@@ -204,12 +209,16 @@ func makeSource(s Source) (*Model, error) {
 		if bi == nil {
 			return nil, fmt.Errorf("there's no biome called %q", s.ID)
 		}
-		w, d := max(16, min(maxBiome, s.W)), max(16, min(maxBiome, s.D))
+		most := int32(maxBiome)
+		if bi.wild != nil {
+			most = maxWild
+		}
+		w, d := max(16, min(most, s.W)), max(16, min(most, s.D))
 		h := s.Hills
 		if h == 0 {
 			h = 1
 		}
-		if w > 256 || d > 256 {
+		if w > 256 || d > 256 || bi.wild != nil && max(w, d) > 160 {
 			return bigBiome(bi, s, w, d, h), nil
 		}
 		b := newBld(bi.Name, s.Seed*104729+77)

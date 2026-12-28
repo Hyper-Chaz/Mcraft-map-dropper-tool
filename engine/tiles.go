@@ -14,6 +14,7 @@ import (
 
 const (
 	maxBiome   = 1024 // blocks a side
+	maxWild    = 2048 // for natural land
 	maxImport  = 2048
 	tileSize   = 128 // blocks a side of a saved or drawn tile
 	buildPiece = 256 // blocks a side planned and built at once
@@ -138,7 +139,7 @@ func bigBiome(bi *biome, s Source, w, d int32, hills float64) *Model {
 		top = max(top, h+3)
 	}
 	for _, t := range l.trees {
-		r := map[string]int32{"spruce": 14, "snowy_spruce": 15, "jungle": 18, "pillar": 38, "crimson": 15, "warped": 15, "chorus": 14}[t.kind]
+		r := map[string]int32{"spruce": 14, "snowy_spruce": 15, "jungle": 18, "pillar": 38, "crimson": 15, "warped": 15, "chorus": 14, "redwood": 46, "emergent": 37, "rainforest": 20, "oldoak": 18, "beech": 20, "fir": 17, "snowfir": 18, "pine": 18, "bamboo": 15}[t.kind]
 		if r == 0 {
 			r = 12
 		}
@@ -148,7 +149,7 @@ func bigBiome(bi *biome, s Source, w, d int32, hills float64) *Model {
 	m := &Model{Name: bi.Name, W: w, D: d, H: min(380, top+down+1), Ground: down, Terrain: true}
 	m.src = func(x1, z1, x2, z2 int32) (Win, error) {
 		b := newBld(bi.Name, seed)
-		b.oy = down
+		b.oy, b.wide = down, true
 		b.lay(l, x1, z1, x2, z2)
 		return Win{V: b.v}, nil
 	}
