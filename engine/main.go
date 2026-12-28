@@ -117,8 +117,12 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.studio.serve(w, r)
 		return
 	}
-	if n, ok := strings.CutPrefix(r.URL.Path, "/thumb/"); ok && !strings.Contains(n, "/") {
-		b, err := ui.ReadFile("ui/thumbs/" + n)
+	if n, ok := strings.CutPrefix(r.URL.Path, "/thumb/"); ok && !strings.Contains(strings.TrimPrefix(n, "intro/"), "/") {
+		dir := "ui/thumbs/"
+		if strings.HasPrefix(n, "intro/") {
+			dir = "ui/"
+		}
+		b, err := ui.ReadFile(dir + n)
 		if err != nil {
 			http.NotFound(w, r)
 			return
@@ -131,6 +135,9 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
 	case "/":
 		b := page()
+		if a.wantsIntro() {
+			b = bytes.Replace(b, []byte(`<body class="w">`), []byte(`<body class="w intro">`), 1)
+		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = w.Write(b)
 		return
@@ -237,7 +244,7 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // page is the app's one page, with its scripts and styles put in line.
 func page() []byte {
 	b, _ := ui.ReadFile("ui/index.html")
-	for _, f := range []string{"view3d.js", "inspect.js", "commands.js", "area.js", "studio.js"} {
+	for _, f := range []string{"view3d.js", "inspect.js", "commands.js", "area.js", "intro.js", "studio.js"} {
 		x, _ := ui.ReadFile("ui/" + f)
 		b = bytes.Replace(b, []byte(`<script src="`+f+`"></script>`), append(append([]byte("<script>"), x...), "</script>"...), 1)
 	}

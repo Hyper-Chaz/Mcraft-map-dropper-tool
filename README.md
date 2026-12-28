@@ -4,13 +4,17 @@
 
 **Put castles, downloaded maps and your own designs into a Minecraft Bedrock world on your console, from an Android phone.**
 
-<p align="center"><a href="https://github.com/Hyper-Chaz/Mcraft-map-dropper-tool/raw/main/download/MapDrop.apk"><img src="docs/download.png" width="300" alt="Download MapDrop for Android"></a><br>Version 0.11.0, for Android 8 or newer</p>
+<p align="center"><a href="https://github.com/Hyper-Chaz/Mcraft-map-dropper-tool/raw/main/download/MapDrop.apk"><img src="docs/download.png" width="300" alt="Download MapDrop for Android"></a><br>Version 0.12.0, for Android 8 or newer</p>
 
 Open a world on the console, and MapDrop joins it over your home Wi-Fi as a guest called **Brickie**. Brickie then builds whatever you've put on the map, block by block. No Realm, no server and no second account.
 
 <p align="center"><img src="docs/screens.png" width="900" alt="The Live Map, its 3D view, planning with Live off, and the library"></p>
 
 ## What's new
+
+**0.12: a proper welcome**
+
+<p align="center"><img src="docs/welcome.jpg" width="900" alt="The five first-launch screens: what MapDrop does, Brickie the builder, the same Wi-Fi, opening your world, and picking a console"></p>
 
 **0.11: natural landscapes and furnished buildings**
 
@@ -87,7 +91,7 @@ MapDrop has no accounts, adverts or tracking. AI keys stay on your phone and are
 You need Go 1.27, a JDK 17 or newer, and the Android SDK with platform 35, build-tools 35.0.0 and an NDK.
 
 ```sh
-ANDROID_HOME=/path/to/sdk ./build.sh 23 0.11.0   # version code, version name
+ANDROID_HOME=/path/to/sdk ./build.sh 24 0.12.0   # version code, version name
 ```
 
 Without a signing key of your own, the build makes a throwaway one. Android won't install that over the copy in `download/`, so uninstall first. That also removes your saved maps.
@@ -101,7 +105,7 @@ Without a signing key of your own, the build makes a throwaway one. Android won'
   - `mesh.go` `closeup.go` `inspect.go` draw the pictures. `ui/` holds the screens.
 - `android/` is the app around it.
 - `download/` holds the newest APK. [CHANGELOG.md](CHANGELOG.md) says what changed.
-- `tools/` makes the icon, the library pictures and the block colours. `ray.c` draws the bigger pictures.
+- `tools/` makes the icon, the library pictures and the block colours. `ray.c` draws the bigger pictures, and `intro.py` uses it for the first-launch screens.
 
 ### Tests
 

@@ -53,7 +53,7 @@ footer>div{max-width:520px;margin:0 auto}
 </head>
 <body class="w">
 <div class="scr" id="t-world">
-  <div class="bar"><button class="name" id="wname">My world</button><button class="chip cons"><i></i><span>Xbox</span></button></div>
+  <div class="bar"><button class="name" id="wname">My world</button><button class="chip cons"><i></i><span>Join Console</span></button></div>
   <div class="faults"></div>
   <div id="map"><canvas id="mapc" role="img" aria-label="Your world from above, north at the top"></canvas><div id="blank" hidden></div>
     <button id="livesw" role="switch" aria-checked="true"><span>Live</span><i></i></button>
@@ -62,7 +62,7 @@ footer>div{max-width:520px;margin:0 auto}
     <div id="tb-main"><div class="tb-head"><div aria-live="polite"><b id="tb-name"></b><span id="tb-say"></span></div><button class="chip" id="tb-x" hidden></button></div><div class="meter" id="tb-meter" hidden><i></i></div><div class="tools" id="tb-acts"></div><div id="tb-go"></div></div></div>
 </div>
 <div class="scr" id="t-builds" hidden>
-  <div class="bar"><h1>Builds</h1><button class="chip cons"><i></i><span>Xbox</span></button></div><div class="faults"></div>
+  <div class="bar"><h1>Builds</h1><button class="chip cons"><i></i><span>Join Console</span></button></div><div class="faults"></div>
   <div class="scroll"><div id="b-top" class="gap"></div><div id="b-list" class="gap"></div></div>
 </div>
 <div class="scr" id="t-library" hidden>
@@ -71,7 +71,7 @@ footer>div{max-width:520px;margin:0 auto}
   <div class="scroll"><p class="warnbox" id="aimnote" hidden></p><p class="warnbox" id="libbusy" hidden></p><div id="libs"></div></div>
 </div>
 <div class="scr" id="t-cmd" hidden>
-  <div class="bar"><h1>Commands</h1><button class="chip cons"><i></i><span>Xbox</span></button></div><div class="faults"></div>
+  <div class="bar"><h1>Commands</h1><button class="chip cons"><i></i><span>Join Console</span></button></div><div class="faults"></div>
   <div class="scroll"><div id="c-off" hidden></div><div id="c-main" class="gap" hidden></div></div>
   <p class="reply" id="c-say" role="status" hidden></p>
 </div>
@@ -125,16 +125,16 @@ footer>div{max-width:520px;margin:0 auto}
 </section>
 
 <section id="s-xbox" hidden>
-  <h2>Your <span class="cn">Xbox</span> world</h2>
+  <h2>Your <span class="cn">console</span> world</h2>
   <div id="how">
     <ol>
-      <li>On the <span class="cn">Xbox</span>, create a <b>new Flat world</b> in Creative with <b>cheats on</b>.</li>
+      <li>On the <span class="cn">console</span>, create a <b>new Flat world</b> in Creative with <b>cheats on</b>.</li>
       <li>In its Multiplayer settings, turn on <b>Visible to LAN players</b>.</li>
       <li>Open the world and leave it open. Your phone needs the same Wi-Fi.</li>
     </ol>
   </div>
   <div id="hosts" aria-live="polite"></div>
-  <details id="acct"><summary id="acctsum">Sign Brickie in (only if the <span class="cn">Xbox</span> won't take guests)</summary>
+  <details id="acct"><summary id="acctsum">Sign Brickie in (only if the <span class="cn">console</span> won't take guests)</summary>
     <p class="facts">Use a second Microsoft account, never the one you play on. You type the password on Microsoft's own page.</p>
     <div id="codebox" hidden><p>Open Microsoft's page and enter this code:</p><p class="big" id="code"></p><button class="plain" id="openms">Open the page</button></div>
     <p class="warn" id="accterr" hidden></p>
@@ -159,13 +159,15 @@ footer>div{max-width:520px;margin:0 auto}
 </div>
 <nav id="tabs"><button data-t="world" data-i="world">Live Map</button><button data-t="builds" data-i="builds">Builds</button><button data-t="library" data-i="lib">Library</button><button data-t="design" data-i="design">Design</button><button data-t="cmd" data-i="cmd">Commands</button><button data-t="more" data-i="more">More</button></nav>
 <div id="sheet" hidden></div>
+<div id="intro" role="dialog" aria-label="Welcome to MapDrop"></div>
 <div id="full" role="dialog" aria-label="A closer look" hidden></div>
 <script src="view3d.js"></script>
 <script src="inspect.js"></script>
 <script src="commands.js"></script>
 <script src="area.js"></script>
+<script src="intro.js"></script>
 <script>
-window.C='Xbox';
+window.C='console';
 const T=new URLSearchParams(location.search).get('t'),$=id=>document.getElementById(id),A=window.Android;
 const call=(p,b,raw)=>fetch(p,{method:'POST',headers:{'X-Token':T},body:raw?b:b?JSON.stringify(b):undefined}).then(r=>r.json()).then(draw);
 const n=x=>Number(x).toLocaleString('en-GB'),show=(e,v)=>{$(e).hidden=!v},num=id=>Math.trunc(Number($(id).value)||0);

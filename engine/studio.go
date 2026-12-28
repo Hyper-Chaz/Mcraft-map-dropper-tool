@@ -198,7 +198,7 @@ func (s *studio) state() map[string]any {
 	out := map[string]any{
 		"world":  map[string]any{"id": w.ID, "name": w.Name, "host": w.Host, "flat": w.Flat, "ground": w.Ground, "deep": w.Kind != "", "items": items, "gone": len(w.Gone), "dirty": dirty + len(w.Gone), "paused": w.Queue != nil && !s.on},
 		"worlds": worlds, "library": s.lib, "on": s.on, "progress": s.prog, "finished": s.done == w.ID, "ask": s.ask, "chests": s.chests, "kept": s.kept, "fresh": s.fresh, "sunk": s.sunk, "last": s.last,
-		"details": !s.conf.NoDetails, "report": w.Report.words(), "owed": w.Report.left(), "console": s.conf.Console, "gentle": s.gentle(), "welcome": s.conf.Welcome,
+		"details": !s.conf.NoDetails, "report": w.Report.words(), "owed": w.Report.left(), "console": s.conf.console(), "gentle": s.gentle(),
 	}
 	if q := w.Queue; q != nil {
 		out["part"] = map[string]any{"of": len(q.Parts), "share": q.share(), "steps": q.stepsAll(), "details": q.details()}
@@ -859,7 +859,7 @@ func (s *studio) post(w http.ResponseWriter, r *http.Request) error {
 			Console                   *string
 			Gentle, Details, Live     *bool
 			Provider, Key, Model, URL *string
-			Welcome                   *bool
+			Intro                     *int
 		}
 		if err := decode(&q); err != nil {
 			return err
@@ -868,7 +868,10 @@ func (s *studio) post(w http.ResponseWriter, r *http.Request) error {
 		defer s.mu.Unlock()
 		c := &s.conf
 		if q.Console != nil && consoleNames[*q.Console] != "" {
-			c.Console, c.Gentle = *q.Console, nil
+			if c.Console != *q.Console {
+				c.Console, c.Gentle = *q.Console, nil
+			}
+			c.Picked = true
 		}
 		if q.Gentle != nil {
 			c.Gentle = q.Gentle
@@ -882,8 +885,8 @@ func (s *studio) post(w http.ResponseWriter, r *http.Request) error {
 				l.enable(*q.Live)
 			}
 		}
-		if q.Welcome != nil {
-			c.Welcome = *q.Welcome
+		if q.Intro != nil {
+			c.Intro = *q.Intro
 		}
 		if c.AI.Keys == nil {
 			c.AI.Keys, c.AI.Models = map[string]string{}, map[string]string{}
@@ -994,6 +997,30 @@ func (s *studio) post(w http.ResponseWriter, r *http.Request) error {
 }
 
 var errHandled = errors.New("handled")
+
+// introNow is the newest set of first-launch screens. Raising it shows them to everyone once more.
+const introNow = 1
+
+// wantsIntro says whether to open on the first-launch screens. They never get in the way of a build.
+func (a *app) wantsIntro() bool {
+	a.mu.Lock()
+	busy := a.running || a.halfway || a.bot != nil
+	a.mu.Unlock()
+	if a.studio == nil || busy || a.studio.building() {
+		return false
+	}
+	a.studio.mu.Lock()
+	defer a.studio.mu.Unlock()
+	return a.studio.conf.Intro < introNow
+}
+
+// console is the console in use, or nothing until the player picks one.
+func (c *config) console() string {
+	if c.Picked || c.Console != "xbox" || len(c.Rate) > 0 {
+		return c.Console
+	}
+	return ""
+}
 
 var consoleNames = map[string]string{"xbox": "Xbox", "ps5": "PS5", "switch": "Switch"}
 
@@ -1256,9 +1283,12 @@ func (a *app) voice(t string) string {
 	if a.studio == nil {
 		return t
 	}
-	n := consoleNames[a.studio.conf.Console]
-	if n == "" || n == "Xbox" {
+	n := consoleNames[a.studio.conf.console()]
+	if n == "Xbox" {
 		return t
+	}
+	if n == "" {
+		n = "console"
 	}
 	return strings.ReplaceAll(t, "Xbox", n)
 }

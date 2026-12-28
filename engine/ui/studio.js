@@ -9,8 +9,11 @@ const esc=n=>Number(n).toLocaleString('en-GB'),J=JSON.stringify,hd={'X-Token':T}
 const post=async(p,b,raw)=>{let r;try{r=await fetch(p,{method:'POST',headers:hd,body:raw?b:b===undefined?undefined:J(b)}).then(x=>x.json())}catch(e){r={error:'MapDrop stopped answering. Close the app and open it again.'}}if(r.error)fault(r.error);await poll();return r};
 let W=null,D=null,cat=null,tabNow='world',sel=0,note='',wantFor='',adding=null;
 
+// ---- the first-launch screens
+const intro=Intro({el,btn,svg,T,pick:c=>post('/w/conf',c),done:find=>{tab('world');if(find)consoleSheet()}});if(intro.on())intro.open('');
+
 // ---- console names
-const cname=()=>({xbox:'Xbox',ps5:'PS5',switch:'Switch'})[W?W.console:'xbox']||'Xbox';
+const cname=()=>({xbox:'Xbox',ps5:'PS5',switch:'Switch'})[W&&W.console]||'console';
 const paintNames=()=>{window.C=cname();document.querySelectorAll('.cn').forEach(e=>{if(e.textContent!==C)e.textContent=C})};
 
 // ---- tabs
@@ -21,7 +24,7 @@ function tab(t){
   if(t==='world'){aim=null;size();render()}if(t==='builds')builds();if(t==='library')library();if(t==='design')design();if(t==='cmd'){paintCons();cmds.tick()}if(t==='more')more();
 }
 window.goTab=tab;
-window.goBack=()=>{if(!$('full').hidden){closeFull();return true}if(!$('sheet').hidden){shut();return true}if(tabNow==='world'&&Ar.on()){Ar.stop();render();return true}if(tabNow==='world'&&(sel||spot)){sel=0;tellSpot();return true}if(tabNow==='drop'){tab('more');return true}if(tabNow!=='world'){tab('world');return true}return false};
+window.goBack=()=>{if(intro.on())return intro.back();if(!$('full').hidden){closeFull();return true}if(!$('sheet').hidden){shut();return true}if(tabNow==='world'&&Ar.on()){Ar.stop();render();return true}if(tabNow==='world'&&(sel||spot)){sel=0;tellSpot();return true}if(tabNow==='drop'){tab('more');return true}if(tabNow!=='world'){tab('world');return true}return false};
 
 // ---- faults and sheets
 function fault(m){note=m;for(const e of document.querySelectorAll('.faults'))showFault(e)}
@@ -34,7 +37,7 @@ function showFault(e){
 const copy=t=>{if(A&&A.copy)A.copy(t);else navigator.clipboard&&navigator.clipboard.writeText(t)};
 let onShut=null;
 function sheet(title,...kids){
-  shut();const h=el('div','top',el('h2','',title),btn('shut','×',shut,'Close')),b=el('div','',h,...kids.flat().filter(Boolean));b.setAttribute('role','dialog');b.setAttribute('aria-label',title);
+  intro.hide();shut();const h=el('div','top',el('h2','',title),btn('shut','×',shut,'Close')),b=el('div','',h,...kids.flat().filter(Boolean));b.setAttribute('role','dialog');b.setAttribute('aria-label',title);
   const f=el('div','faults');b.insertBefore(f,b.children[1]||null);$('sheet').append(b);$('sheet').hidden=false;showFault(f);return b;
 }
 sheet.onshut=f=>{onShut=f};
@@ -173,7 +176,7 @@ let dockKey='';
 const mism=()=>S&&S.joined&&S.host&&W.world.host&&W.world.host!==S.host.world&&W.world.items.some(i=>i.built);
 const dur=s=>s<90?'a minute':s<5400?`${Math.round(s/60)} minutes`:`${(s/3600).toFixed(1).replace('.0','')} hours`;
 const left=p=>p.rate&&W.part&&W.part.steps?`about ${dur(W.part.steps*(1-W.part.share)/p.rate)} left`:'';
-function joinAct(){const h=S&&S.finding&&S.hosts||[];if(h.length===1)return{t:'Join '+(h[0].world||'the open world'),f:()=>joinW(h[0].id)};return{t:S&&S.finding?(h.length?'Pick your world':`Looking for your ${cname()}`):`Find my ${cname()}`,f:()=>{find();consoleSheet()}}}
+function joinAct(){const h=S&&S.finding&&S.hosts||[];if(h.length===1)return{t:'Join '+(h[0].world||'the open world'),f:()=>joinW(h[0].id)};return{t:S&&S.finding?(h.length?'Pick your world':`Looking for your ${cname()}`):`Find my ${cname()}`,f:consoleSheet}}
 function action(){ // the one yellow button
   const w=W.world,n=w.dirty,j=S&&S.joined;
   if(W.on)return{t:'Pause',f:()=>post('/pause'),stop:1};
@@ -201,7 +204,7 @@ function againSheet(){
     opt(0,'Change it first',n===1?'Set the ground layer, turn it or move it. Then build.':'Move, turn or swap builds. Then build.',()=>{shut();if(n===1){const i=W.world.items[0];detail({src:i.src,name:i.name,item:i})}else{sel=0;tab('builds')}}),
     opt(0,`Take ${it} out of this world`,W.world.items.every(i=>!i.built||i.read)?'Takes out what was built and puts back what was there before. Your library keeps the maps.':W.world.flat?'Takes out what was built and puts back the ground your world started with. Your library keeps the maps.':'Clears the space. Your library keeps the maps.',async()=>{shut();sel=0;for(const i of[...W.world.items])await post('/w/remove',{ID:i.id});render()}));
 }
-const paintCons=()=>document.querySelectorAll('.cons').forEach(c=>{const j=S&&S.joined,t=j?cname()+' joined':'Join '+cname();c.className='chip cons'+(j?' on':'');if(c.lastChild.textContent!==t)c.lastChild.textContent=t});
+const paintCons=()=>document.querySelectorAll('.cons').forEach(c=>{const j=S&&S.joined,t=j?cname().replace(/^c/,'C')+' joined':'Join Console';c.className='chip cons'+(j?' on':'');if(c.lastChild.textContent!==t)c.lastChild.textContent=t});
 const reportBtn=()=>btn('plain','Copy report',async ev=>{const b=ev.currentTarget,t=await fetch('/report',{headers:hd}).then(r=>r.text());copy(t);b.textContent='Copied. Paste it into the chat'});
 let warned='';
 function render(){
@@ -311,7 +314,7 @@ function removeIt(it){if(!it.built){sel=0;post('/w/remove',{ID:it.id});return}
 function consoleSheet(){
   const b=sheet('Your console',el('div','gap')),body=b.lastChild;let k='';
   const draw=()=>{if($('sheet').hidden||!W||!S)return;const n=cname(),key=J([W.console,S.hosts,S.joined,S.finding,S.busy,S.account,S.host,W.on]);if(key===k)return;k=key;body.textContent='';
-    const pk=el('div','pick',[['xbox','Xbox'],['ps5','PS5'],['switch','Switch']].map(([id,t])=>{const x=btn('',t,()=>post('/w/conf',{Console:id}));x.setAttribute('aria-pressed',String(W.console===id));return x}));body.append(pk);
+    const pk=el('div','pick',[['xbox','Xbox'],['ps5','PS5'],['switch','Switch']].map(([id,t])=>{const x=btn('',t,async()=>{await post('/w/conf',{Console:id});if(S&&!S.finding&&!S.joined)find();draw()});x.setAttribute('aria-pressed',String(W.console===id));return x}));if(!W.console&&!S.joined){body.append(el('p','','Which one do you play Minecraft on?'),pk);return}body.append(pk);
     if(S.joined){body.append(el('div','host',el('span','big','In '+S.host.world),el('small','',`Set ${S.builder} to Operator in the player list, every time Brickie joins.`)),btn('plain','Leave the world',()=>fetch('/leave',{method:'POST',headers:hd}).then(poll)))}
     else{
       body.append(el('ol','',[`On the ${n}, open a world in Creative with cheats on. For a new map, make a new Flat world.`,'In its Multiplayer settings, turn on Visible to LAN players.',`Leave it open, with this phone on the same Wi-Fi.`].map(t=>el('li','',t))));
@@ -322,7 +325,7 @@ function consoleSheet(){
     }
     if(!S.joined)body.append(btn('link',"If it won't take guests, sign Brickie in",accountSheet));
     b.querySelectorAll('.faults').forEach(showFault)};
-  draw();const i=setInterval(draw,400);onShut=()=>clearInterval(i);if(S&&!S.finding&&!S.joined)find();
+  draw();const i=setInterval(draw,400);onShut=()=>clearInterval(i);if(W&&W.console&&S&&!S.finding&&!S.joined)find();
 }
 document.querySelectorAll('.cons').forEach(c=>{c.onclick=consoleSheet});
 $('wname').onclick=()=>worldsSheet();
@@ -360,6 +363,7 @@ function more(){
     r('user','Sign Brickie in',a.signedIn?'Signed in.':"Only if your world won't take guests.",accountSheet)),
     el('div','gap',r('one','One map','The original screen. Fills a new world with a single map.',()=>tab('drop')),
     r('help','How to use MapDrop','Joining, building and getting about.',helpSheet),
+    r('world','Welcome screens','What you see the first time you open MapDrop.',()=>intro.open(W.console)),
     r('report','Copy a report','If something goes wrong, copy this and send it with your message.',async()=>{copy(await fetch('/report',{headers:hd}).then(r=>r.text()));sheet('Report copied',el('p','','Paste it where you want to send it. It lists what MapDrop did when it joined your world and what it read, including the addresses of your phone and console on your home Wi-Fi.'),btn('go','Done',shut))})),
     el('p','say',`MapDrop ${cat?cat.version:''}. Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.`));
 }

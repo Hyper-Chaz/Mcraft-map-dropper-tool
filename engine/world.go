@@ -303,7 +303,8 @@ type config struct {
 	Console   string             `json:"console"`
 	Gentle    *bool              `json:"gentle,omitempty"`
 	AI        aiConf             `json:"ai"`
-	Welcome   bool               `json:"welcome"`
+	Picked    bool               `json:"picked"` // the player has said which console
+	Intro     int                `json:"intro"`  // which first-launch screens have been seen
 	NoDetails bool               `json:"noDetails,omitempty"`
 	NoLive    bool               `json:"noLive,omitempty"` // the map shows only the plan, and the world isn't read
 	Rate      map[string]float64 `json:"rate,omitempty"`   // steps a second seen on each console

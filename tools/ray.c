@@ -87,7 +87,8 @@ static V skyc(V d,int cl){float t=d.y<0?0:d.y;V c=L_(sky1,sky0,1-powf(1-t,2.6f))
     float al=(m-.46f)*7;al=al<0?0:al>1?1:al;al*=.75f*fminf(1,(d.y-.04f)*6);V cc=night?VV(.05f,.06f,.10f):A(S(sunc,.42f),S(sky1,.5f));c=L_(c,cc,al);}
   return c;}
 static inline uint32_t rs(uint32_t*s){*s^=*s<<13;*s^=*s>>17;*s^=*s<<5;return *s;} static inline float rf(uint32_t*s){return (rs(s)&0xffffff)/16777216.f;}
-static float gp=4,ambx=0;static int mode,ns;static float fogd,skyk,lampk;
+static float gp=4,ambx=0;static int cut;static __thread float opq; // cut: leave the sky out, for pictures that go on another background
+static int mode,ns;static float fogd,skyk,lampk;
 static V lit(H*h,V c,uint32_t*sd){P*q=pl+h->id;V n=h->n;V p=A(h->p,S(n,.003f));int pt=q->kind==3;
   if(q->emit&&q->pat==10){float e=night?2.2f:1.25f;return S(c,e);}
   V Lt=VV(0,0,0);float nl=pt?.80f:D(n,sun);if(nl>0&&mode!=2){V j=N(A(sun,VV((rf(sd)-.5f)*.05f,(rf(sd)-.5f)*.05f,(rf(sd)-.5f)*.05f)));H o;if(!trace(p,j,500,&o,3|(pt?8:0)))Lt=A(Lt,S(sunc,nl));}
@@ -95,8 +96,9 @@ static V lit(H*h,V c,uint32_t*sd){P*q=pl+h->id;V n=h->n;V p=A(h->p,S(n,.003f));i
   Lt=A(Lt,S(am,1.f/ns));Lt=A(Lt,VV(ambx*(.8f+.2f*n.y+.1f*n.x),ambx*(.8f+.2f*n.y+.1f*n.x),ambx*.95f));float b;lamp(A(h->p,S(n,.5f)),&b);float bb=powf(b/15.f,1.9f);Lt=A(Lt,S(VV(1.f,.66f,.33f),lampk*bb));if(q->emit)Lt=A(Lt,VV(.5f,.4f,.25f));
   if(mode==2)Lt=A(S(Lt,.35f),VV(.62f,.62f,.62f));
   return M(c,Lt);}
-static V shade(V o,V d,uint32_t*sd){V acc=VV(0,0,0),tr=VV(1,1,1);float T=0;
+static V shade(V o,V d,uint32_t*sd){V acc=VV(0,0,0),tr=VV(1,1,1);float T=0;opq=1;
   for(int it=0;it<8;it++){H h;int hit=trace(o,d,3000,&h,0);
+    if(!hit&&cut){opq=1-(tr.x+tr.y+tr.z)/3;return acc;}
     if(!hit){V c;if(mode==2){c=VV(.93f,.92f,.88f);return A(acc,M(tr,c));}
       if(d.y<-1e-4f&&!clipd){float t=(gp-o.y)/d.y;if(t>0){V p=A(o,S(d,t));int a=floorf(p.x),b=floorf(p.z);V gc=S(VV(.128f,.284f,.050f),.9f+.2f*hf(a,1,b));c=M(gc,A(S(sunc,sun.y),S(sky1,.8f*skyk)));float f=1-expf(-(T+t)/fogd);c=L_(c,skyc(VV(d.x,.03f,d.z),0),f);return A(acc,M(tr,c));}}
       c=mode==4?VV(.97f,.97f,.95f):skyc(d,1);return A(acc,M(tr,c));}
@@ -106,13 +108,13 @@ static V shade(V o,V d,uint32_t*sd){V acc=VV(0,0,0),tr=VV(1,1,1);float T=0;
       else if(h.f!=3)col=A(col,S(VV(.06f,.07f,.07f),night?.08f:1.f));}
     else if(q->kind==5||q->kind==7){V c=tex(q,&h);faceuv(&h);float u=h.u-floorf(h.u),v=h.v-floorf(h.v);al=(u<.08f||u>.92f||v<.08f||v>.92f)?.6f:.20f;float b;lamp(h.p,&b);col=M(c,A(A(S(sunc,.35f),S(sky1,skyk*.6f)),S(VV(1.f,.62f,.28f),lampk*powf(b/15,1.5f)*1.1f)));}
     else{V c=tex(q,&h);col=lit(&h,c,sd);}
-    if(mode!=2&&mode!=4){float f=1-expf(-(T+h.t)/fogd);col=L_(col,skyc(VV(d.x,.05f,d.z),0),f);}
+    if(mode!=2&&mode!=4&&!cut){float f=1-expf(-(T+h.t)/fogd);col=L_(col,skyc(VV(d.x,.05f,d.z),0),f);}
     acc=A(acc,S(M(tr,col),al));if(al>=1)return acc;tr=S(M(tr,VV(.85f+.15f*q->c[0],.85f+.15f*q->c[1],.85f+.15f*q->c[2])),1-al);T+=h.t;o=A(h.p,S(d,.02f));
     // step past the pane
     }
   return acc;}
 static float tm(float x){x*=exposure;x=x<0?0:x;x=(x*(2.51f*x+.03f))/(x*(2.43f*x+.59f)+.14f);x=x>1?1:x;return powf(x,1/2.2f);}
-int main(int c,char**v){if(getenv("GP"))gp=atof(getenv("GP"));if(getenv("AMB"))ambx=atof(getenv("AMB"));FILE*f=fopen(v[1],"rb");int hd[4];if(fread(hd,4,4,f)!=4)return 1;nx=hd[0];ny=hd[1];nz=hd[2];np=hd[3];pl=calloc(np,sizeof(P));if(fread(pl,sizeof(P),np,f)!=np)return 1;size_t n=(size_t)nx*ny*nz;g=malloc(n*2);if(fread(g,2,n,f)!=n)return 2;fclose(f);
+int main(int c,char**v){if(getenv("GP"))gp=atof(getenv("GP"));if(getenv("AMB"))ambx=atof(getenv("AMB"));cut=getenv("CUT")!=0;FILE*f=fopen(v[1],"rb");int hd[4];if(fread(hd,4,4,f)!=4)return 1;nx=hd[0];ny=hd[1];nz=hd[2];np=hd[3];pl=calloc(np,sizeof(P));if(fread(pl,sizeof(P),np,f)!=np)return 1;size_t n=(size_t)nx*ny*nz;g=malloc(n*2);if(fread(g,2,n,f)!=n)return 2;fclose(f);
   df=malloc(n);for(size_t i=0;i<n;i++)df[i]=g[i]?0:40;
   for(int p=0;p<2;p++)for(int a=0;a<nx;a++)for(int b=0;b<ny;b++)for(int e=0;e<nz;e++){int x=p?nx-1-a:a,y=p?ny-1-b:b,z=p?nz-1-e:e,s=p?1:-1;size_t i=I(x,y,z);int m=df[i];if(!m)continue;
     for(int k=0;k<13;k++){static const int O[13][3]={{1,0,0},{1,1,0},{1,-1,0},{1,0,1},{1,0,-1},{1,1,1},{1,1,-1},{1,-1,1},{1,-1,-1},{0,1,0},{0,1,1},{0,1,-1},{0,0,1}};int X=x+s*O[k][0],Y=y+s*O[k][1],Z=z+s*O[k][2];if(X<0||Y<0||Z<0||X>=nx||Y>=ny||Z>=nz)continue;int q=df[I(X,Y,Z)]+1;if(q<m)m=q;}df[i]=m;}
@@ -128,10 +130,10 @@ int main(int c,char**v){if(getenv("GP"))gp=atof(getenv("GP"));if(getenv("AMB"))a
     if(night){sun=N(VV(-.45f,.62f,.55f));sunc=VV(.075f,.095f,.17f);sky0=VV(.006f,.010f,.032f);sky1=VV(.030f,.042f,.085f);lampk=2.3f;exposure=1.25f;}
     if(mode==3){sun=N(VV(.80f,.26f,.46f));sunc=VV(1.9f,1.16f,.58f);sky0=VV(.15f,.24f,.50f);sky1=VV(.80f,.56f,.42f);lampk=1.9f;}
     if(ns<1)ns=1;
-    V e=VV(ex,ey,ez),fw=N(VV(tx-ex,ty-ey,tz-ez));V up=fabsf(fw.y)>.99f?VV(0,0,-1):VV(0,1,0);V rt=N(X_(fw,up)),uu=X_(rt,fw);uint8_t*im=malloc((size_t)W*Hh*3);
+    V e=VV(ex,ey,ez),fw=N(VV(tx-ex,ty-ey,tz-ez));V up=fabsf(fw.y)>.99f?VV(0,0,-1):VV(0,1,0);V rt=N(X_(fw,up)),uu=X_(rt,fw);int ch=cut?4:3;uint8_t*im=malloc((size_t)W*Hh*ch);
     #pragma omp parallel for schedule(dynamic,4)
-    for(int y=0;y<Hh;y++)for(int x=0;x<W;x++){uint32_t sd=((uint32_t)(y*W+x))*2654435761u|1;rs(&sd);rs(&sd);V s=VV(0,0,0);for(int k=0;k<aa*aa;k++){float px=(x+(k%aa+rf(&sd))/aa)/W*2-1,py=1-(y+(k/aa+rf(&sd))/aa)/Hh*2;V o,d;if(ort){float hw=fov/2,hh=hw*Hh/W;o=A(e,A(S(rt,px*hw),S(uu,py*hh)));d=fw;}else{float t=tanf(fov*.0087266f);d=N(A(fw,A(S(rt,px*t),S(uu,py*t*Hh/W))));o=e;}
-        V q=shade(o,d,&sd);s=A(s,VV(tm(q.x),tm(q.y),tm(q.z)));}
-      s=S(s,1.f/(aa*aa));float lum=.3f*s.x+.59f*s.y+.11f*s.z,k=.98f;uint8_t*p=im+3*((size_t)y*W+x);float R[3]={lum+(s.x-lum)*k,lum+(s.y-lum)*k,lum+(s.z-lum)*k};for(int j=0;j<3;j++)p[j]=R[j]<0?0:R[j]>1?255:R[j]*255;}
-    f=fopen(out,"wb");fprintf(f,"P6\n%d %d\n255\n",W,Hh);fwrite(im,1,(size_t)W*Hh*3,f);fclose(f);free(im);}
+    for(int y=0;y<Hh;y++)for(int x=0;x<W;x++){uint32_t sd=((uint32_t)(y*W+x))*2654435761u|1;rs(&sd);rs(&sd);V s=VV(0,0,0);float al=0;for(int k=0;k<aa*aa;k++){float px=(x+(k%aa+rf(&sd))/aa)/W*2-1,py=1-(y+(k/aa+rf(&sd))/aa)/Hh*2;V o,d;if(ort){float hw=fov/2,hh=hw*Hh/W;o=A(e,A(S(rt,px*hw),S(uu,py*hh)));d=fw;}else{float t=tanf(fov*.0087266f);d=N(A(fw,A(S(rt,px*t),S(uu,py*t*Hh/W))));o=e;}
+        V q=shade(o,d,&sd);if(opq<=0)continue;al+=opq;q=S(q,1/opq);s=A(s,S(VV(tm(q.x),tm(q.y),tm(q.z)),opq));}
+      s=S(s,cut?(al>0?1/al:0):1.f/(aa*aa));float lum=.3f*s.x+.59f*s.y+.11f*s.z,k=.98f;uint8_t*p=im+ch*((size_t)y*W+x);if(cut)p[3]=255*al/(aa*aa)+.5f;float R[3]={lum+(s.x-lum)*k,lum+(s.y-lum)*k,lum+(s.z-lum)*k};for(int j=0;j<3;j++)p[j]=R[j]<0?0:R[j]>1?255:R[j]*255;}
+    f=fopen(out,"wb");if(!cut)fprintf(f,"P6\n%d %d\n255\n",W,Hh);fwrite(im,1,(size_t)W*Hh*ch,f);fclose(f);free(im);}
   return 0;}

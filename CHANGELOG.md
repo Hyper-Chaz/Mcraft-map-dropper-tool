@@ -1,5 +1,10 @@
 # Changes
 
+## 0.12.0
+
+- **New first-launch screens.** Five short pages show what MapDrop does, who Brickie is, and what to set up before joining, then ask which console you play on. You can skip them, and see them again from More.
+- **Join Console.** The button at the top right says Join Console until you've joined, and opens the console picker. MapDrop no longer assumes you have an Xbox.
+
 ## 0.11.0
 
 - **14 natural landscapes**, up to 2,048 by 2,048 blocks: ancient woodland, river valley, highlands, alpine valleys, giant redwoods, rainforest, wetland, sea cliffs, volcanic island, red canyon, sand dunes, karst peaks, fjord and pale forest. Rain and rivers shape the ground, streams run downhill to lakes or the sea, and trees grow where they would in nature.
