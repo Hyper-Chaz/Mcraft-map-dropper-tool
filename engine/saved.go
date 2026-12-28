@@ -40,6 +40,7 @@ type saved struct {
 	Marks  map[int]*Volume // blocks round each build that fitting it in has changed, which must be put back one day
 	Hash   map[int]uint64  // the patch each build was last fitted in with
 	Todo   *Volume         // which of those the build in progress has to set
+	Keep   *Volume         // what the build in progress has to leave as it is
 }
 
 func (v *saved) layer(id int) *layer {
@@ -52,7 +53,7 @@ func (v *saved) layer(id int) *layer {
 func (v *saved) copy() *saved {
 	c := &saved{Layers: map[int]*layer{}, Marks: map[int]*Volume{}, Hash: map[int]uint64{}}
 	if v != nil {
-		c.Todo = v.Todo
+		c.Todo, c.Keep = v.Todo, v.Keep
 		maps.Copy(c.Layers, v.Layers)
 		maps.Copy(c.Marks, v.Marks)
 		maps.Copy(c.Hash, v.Hash)
@@ -73,6 +74,7 @@ type packedSaved struct {
 	Marks  map[int]packedVolume
 	Hash   map[int]uint64
 	Todo   packedVolume
+	Keep   packedVolume
 }
 
 func pack(v *Volume) (p packedVolume) {
@@ -128,8 +130,16 @@ func (s *studio) saved(w *World) *saved {
 	if v, ok := s.savedAll[w.ID]; ok {
 		return v
 	}
-	var v *saved
-	if f, err := os.Open(s.savedFile(w.ID)); err == nil {
+	v := readSaved(s.savedFile(w.ID))
+	if s.savedAll == nil {
+		s.savedAll = map[string]*saved{}
+	}
+	s.savedAll[w.ID] = v
+	return v
+}
+
+func readSaved(file string) (v *saved) {
+	if f, err := os.Open(file); err == nil {
 		defer f.Close()
 		var p packedSaved
 		if z, err := gzip.NewReader(f); err == nil && gob.NewDecoder(z).Decode(&p) == nil {
@@ -143,12 +153,11 @@ func (s *studio) saved(w *World) *saved {
 			for id, m := range p.Marks {
 				v.Marks[id] = m.open()
 			}
+			if len(p.Keep.States) > 0 {
+				v.Keep = p.Keep.open()
+			}
 		}
 	}
-	if s.savedAll == nil {
-		s.savedAll = map[string]*saved{}
-	}
-	s.savedAll[w.ID] = v
 	return v
 }
 
@@ -160,12 +169,15 @@ func (s *studio) store(id string, v *saved) error {
 		s.savedAll = map[string]*saved{}
 	}
 	s.savedAll[id] = v
-	file := s.savedFile(id)
-	if v == nil || len(v.Layers)+len(v.Marks)+len(v.Hash) == 0 {
+	return writeSaved(s.savedFile(id), v)
+}
+
+func writeSaved(file string, v *saved) error {
+	if v == nil || len(v.Layers)+len(v.Marks)+len(v.Hash) == 0 && v.Keep == nil {
 		_ = os.Remove(file)
 		return nil
 	}
-	p := packedSaved{Layers: map[int]packedLayer{}, Marks: map[int]packedVolume{}, Hash: v.Hash, Todo: pack(v.Todo)}
+	p := packedSaved{Layers: map[int]packedLayer{}, Marks: map[int]packedVolume{}, Hash: v.Hash, Todo: pack(v.Todo), Keep: pack(v.Keep)}
 	for id, l := range v.Layers {
 		p.Layers[id] = packedLayer{l.Terrain, l.Dense, l.Box, l.Low, pack(l.V), l.Extras}
 	}
@@ -229,6 +241,11 @@ func (s *studio) stands(w *World) []stand {
 func (w *World) shifted(s *studio) (l []Box) {
 	for _, it := range w.Items {
 		if it.Terrain && it.Built != nil && !it.Built.same(s.snap(w, it)) {
+			l = append(l, it.Built.Box)
+		}
+	}
+	for _, it := range w.Left {
+		if it.Terrain {
 			l = append(l, it.Built.Box)
 		}
 	}
@@ -437,10 +454,12 @@ func (l *live) forget() {
 type readied struct {
 	sv     *saved
 	rings  []Box
-	hit    []string     // builds that would land on something the player made
-	chests int          // containers among it, whose contents can't be kept
+	hit    []string     // builds that will land on something the player made
+	full   []string     // and those where there are containers
+	chests int          // how many, as their contents can't be kept
 	blind  []*Item      // builds whose ground couldn't be read
 	read   map[int]bool // builds whose ground was looked at, and whether that worked
+	keep   *Volume      // what isn't MapDrop's, where the build would clear
 }
 
 // ready reads the ground under everything that's about to go up, saves what the plan doesn't know about, and works out
@@ -448,7 +467,7 @@ type readied struct {
 func (s *studio) ready(ctx context.Context, bot *Bot, w *World, cores []Box) (*readied, error) {
 	r := &readied{read: map[int]bool{}}
 	sv := s.saved(w).copy()
-	sv.Todo = nil
+	sv.Todo, sv.Keep = nil, nil
 	r.sv = sv
 	c := w.copyWorld() // the plan, with what's being saved now
 	c.sv = sv
@@ -521,6 +540,9 @@ func (s *studio) ready(ctx context.Context, bot *Bot, w *World, cores []Box) (*r
 			continue
 		}
 		have, extras := bot.live.volume(room)
+		if n := containers(have, it.box()); it.Built == nil && n > 0 {
+			r.chests, r.full = r.chests+n, append(r.full, it.Name)
+		}
 		y0 := s.level(c, it)
 		low := max(-64, min(w.base(room), y0-3))
 		if !w.Flat {
@@ -667,9 +689,6 @@ func (s *studio) ready(ctx context.Context, bot *Bot, w *World, cores []Box) (*r
 			default:
 				hit = hit || own && f.y >= y0-it.Base
 			}
-			if own && isContainer(bare(f.st)) {
-				r.chests++
-			}
 		}
 		if hit {
 			r.hit = append(r.hit, it.Name)
@@ -748,6 +767,22 @@ func (s *studio) ready(ctx context.Context, bot *Bot, w *World, cores []Box) (*r
 	return r, nil
 }
 
+func containers(v *Volume, b Box) (n int) {
+	is := make([]bool, len(v.States))
+	for i, st := range v.States {
+		is[i] = i > 0 && isContainer(bare(st))
+	}
+	if !slices.Contains(is, true) {
+		return
+	}
+	eachBlock(v, func(x, _, z int32, id uint16, _ bool) {
+		if is[id] && b.has(x, z) {
+			n++
+		}
+	})
+	return
+}
+
 func clone(v *Volume) *Volume {
 	c := newVolume()
 	c.States = slices.Clone(v.States)
@@ -809,7 +844,7 @@ func (s *studio) tidySaved(w *World) {
 		return
 	}
 	sv := old.copy()
-	sv.Todo = nil
+	sv.Todo, sv.Keep = nil, nil
 	order := s.stands(w)
 	for i, st := range order {
 		if st.l == nil {

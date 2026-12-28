@@ -4,13 +4,20 @@
 
 **Put castles, downloaded maps and your own designs into a Minecraft Bedrock world on your console, from an Android phone.**
 
-<p align="center"><a href="https://github.com/Hyper-Chaz/Mcraft-map-dropper-tool/raw/main/download/MapDrop.apk"><img src="docs/download.png" width="300" alt="Download MapDrop for Android"></a><br>Version 0.12.0, for Android 8 or newer</p>
+<p align="center"><a href="https://github.com/Hyper-Chaz/Mcraft-map-dropper-tool/raw/main/download/MapDrop.apk"><img src="docs/download.png" width="300" alt="Download MapDrop for Android"></a><br>Version 0.13.0, for Android 8 or newer</p>
 
 Open a world on the console, and MapDrop joins it over your home Wi-Fi as a guest called **Brickie**. Brickie then builds whatever you've put on the map, block by block. No Realm, no server and no second account.
 
 <p align="center"><img src="docs/screens.png" width="900" alt="The Live Map, its 3D view, planning with Live off, and the library"></p>
 
 ## What's new
+
+**0.13: Undo, and nothing cleared by surprise**
+
+- **Undo and Redo** for every build, move and removal, from a button on the Live Map.
+- **MapDrop looks before it clears.** If something else stands where an old build was, it asks, and can take out only its own blocks.
+- **Fill in what's missing.** If a map in your world has lost a piece, put the same map on top and MapDrop builds only the missing part.
+- **Player pins** keep up with people who are far from Brickie, if the console says where they are.
 
 **0.12: a proper welcome**
 
@@ -72,7 +79,7 @@ The new parts of 0.8 to 0.11 have only been tested on a simulated console, so ke
 4. On the console, pause and set **Brickie** to **Operator** in the player list. This is needed every time Brickie joins.
 5. Tap a tile, then **Build here**, and pick something. Tap **Build**.
 
-**Try it in a new world first.** MapDrop checks that the ground is clear and asks before building over anything, but keep a copy of any world you care about.
+**Try it in a new world first.** What you build replaces whatever is on the spot you picked. Undo brings that back, except for what was inside chests, but keep a copy of any world you care about.
 
 ## Limits
 
@@ -91,7 +98,7 @@ MapDrop has no accounts, adverts or tracking. AI keys stay on your phone and are
 You need Go 1.27, a JDK 17 or newer, and the Android SDK with platform 35, build-tools 35.0.0 and an NDK.
 
 ```sh
-ANDROID_HOME=/path/to/sdk ./build.sh 24 0.12.0   # version code, version name
+ANDROID_HOME=/path/to/sdk ./build.sh 25 0.13.0   # version code, version name
 ```
 
 Without a signing key of your own, the build makes a throwaway one. Android won't install that over the copy in `download/`, so uninstall first. That also removes your saved maps.

@@ -203,6 +203,7 @@ func joinOnce(ctx context.Context, f *Finder, h Host, src oauth2.TokenSource, w 
 	})
 	go b.live.ask(b.ctx)
 	go b.live.prove(b.ctx, b)
+	go b.live.follow(b.ctx, b)
 	go b.read()
 	go b.tick()
 	return b, nil

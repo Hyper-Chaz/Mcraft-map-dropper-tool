@@ -176,7 +176,7 @@ func TestWorld(t *testing.T) {
 	st.Items = append(st.Items[:3], st.Items[4:]...) // the pond goes
 	st.Gone = append(st.Gone, Box{-30, 20, -30 + 13, 20 + 11, -50})
 	s.put(t, Source{Kind: "preset", ID: "lighthouse"}, -40, 90, 0)
-	if err := s.build(false, false); err != nil {
+	if err := s.buildAs(answers{Clear: true}); err != nil {
 		t.Fatal(err)
 	}
 	if e := s.wait(t); e != "" || len(s.ask) > 0 {

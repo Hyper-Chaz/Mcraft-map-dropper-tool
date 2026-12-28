@@ -154,7 +154,7 @@ func makePlan(v *Volume, o Options, progress func(string)) (*Plan, error) {
 				ops = mesh(work, h, r, lo[1], ops)
 			}
 			if pass == passAttached {
-				ops = pairUp(v, ops)
+				ops = pairUp(v, oneBed(v, ops))
 			}
 			if len(ops) > 0 {
 				steps[pass] = append(steps[pass], Step{RX: r[0], RZ: r[1], Pass: pass, Ops: ops})
@@ -274,7 +274,8 @@ func paint(v *Volume, g []uint16, h int32, r [2]int32, y0 int32) []Op {
 	// open[b] is true while a box may still run over b.
 	open := make([]bool, len(v.States))
 	for b := range open {
-		open[b] = b != 0 && v.States[b].Pass != passSkip
+		// A door goes in as two halves, and seems not to take where something solid still fills the doorway.
+		open[b] = b != 0 && v.States[b].Pass != passSkip && !strings.Contains(v.States[b].Props, "upper_block_bit")
 	}
 	done := make([]bool, len(g))
 	var ops []Op
@@ -349,6 +350,54 @@ func pairUp(v *Volume, ops []Op) []Op {
 				used[j] = true
 				out = append(out, ops[j])
 			}
+		}
+	}
+	return out
+}
+
+// oneBed puts beds in one half at a time, the foot and then its pillow. The game won't fill an area with beds.
+func oneBed(v *Volume, ops []Op) []Op {
+	bed := func(o Op) bool { return v.States[o.State].Name == "minecraft:bed" }
+	if !slices.ContainsFunc(ops, bed) {
+		return ops
+	}
+	var out, heads []Op
+	at := map[[3]int32]int{}
+	for _, o := range ops {
+		if !bed(o) {
+			out = append(out, o)
+			continue
+		}
+		head := strings.Contains(v.States[o.State].Props, `"head_piece_bit"=true`)
+		for y := o.Y1; y <= o.Y2; y++ {
+			for z := o.Z1; z <= o.Z2; z++ {
+				for x := o.X1; x <= o.X2; x++ {
+					q := Op{X1: x, Z1: z, X2: x, Z2: z, Y1: y, Y2: y, State: o.State}
+					if head {
+						at[[3]int32{x, int32(y), z}] = len(heads)
+						heads = append(heads, q)
+					} else {
+						out = append(out, q)
+					}
+				}
+			}
+		}
+	}
+	used := make([]bool, len(heads))
+	ops, out = out, nil
+	for _, o := range ops {
+		out = append(out, o)
+		if bed(o) {
+			d := [4][2]int32{{0, 1}, {-1, 0}, {0, -1}, {1, 0}}[atoi(propsOf(v.States[o.State].Props)["direction"])&3]
+			if i, ok := at[[3]int32{o.X1 + d[0], int32(o.Y1), o.Z1 + d[1]}]; ok && !used[i] {
+				used[i] = true
+				out = append(out, heads[i])
+			}
+		}
+	}
+	for i, o := range heads {
+		if !used[i] {
+			out = append(out, o)
 		}
 	}
 	return out

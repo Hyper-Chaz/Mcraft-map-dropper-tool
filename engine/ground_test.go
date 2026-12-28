@@ -76,7 +76,7 @@ func TestSunk(t *testing.T) {
 	if e := s.wait(t); e != "" || s.sunk == nil || s.sunk.From != -61 || s.sunk.To != -1 || len(n) != len(h.blocks) {
 		t.Fatal("it should have asked and built nothing:", e, s.sunk)
 	}
-	_ = s.buildAs(false, false, true)
+	_ = s.buildAs(answers{Level: true})
 	if e := s.wait(t); e != "" || s.sunk != nil || len(s.ask) > 0 {
 		t.Fatal(e, s.sunk, s.ask)
 	}

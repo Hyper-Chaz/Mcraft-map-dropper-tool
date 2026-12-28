@@ -143,6 +143,7 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	case "/report":
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		a.studio.planReport(w)
 		a.mu.Lock()
 		b := a.bot
 		a.mu.Unlock()

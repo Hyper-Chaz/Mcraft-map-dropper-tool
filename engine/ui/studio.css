@@ -271,3 +271,6 @@ body.intro #intro{position:fixed;inset:0;z-index:60;display:grid;grid-template-r
 @media (max-height:640px){.in-words h1{font-size:28px}.in-words>*+*{margin-top:7px}.in-words p{font-size:15px;line-height:1.38}.in-name{font-size:34px;top:10px}.in-art img.full{max-height:calc(100% - 42px)}.in-foot{gap:10px;padding-top:10px}.in-ticks li{min-height:42px;padding:4px 12px}.in-ticks{gap:6px}.in-words .pick button{min-height:54px}}
 @media (orientation:landscape) and (max-height:520px){.in-clouds{display:none}.in-page{grid-template-rows:none;grid-template-columns:44% 1fr}.in-art::after{display:none}.in-words{align-self:center;padding-top:8px;background:none;text-shadow:0 1px 8px var(--deep)}.in-sky{background:linear-gradient(var(--deep),#1c4c66)}.in-words>*{margin-left:0}.in-foot{grid-template-columns:1fr auto auto;align-items:center}.in-foot .go{width:auto;padding:0 34px 3px}.in-foot .link{margin:0;width:auto}}
 @media (prefers-reduced-motion:reduce){.in-bricks i{transition:none}}
+.todo{display:flex;align-items:center;gap:12px;padding:12px 0;box-shadow:inset 0 -1px var(--edge)}
+.todo>span{flex:1;min-width:0;display:grid;gap:3px}
+.todo small{color:var(--reed);line-height:1.35}

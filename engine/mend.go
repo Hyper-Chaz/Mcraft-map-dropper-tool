@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -118,7 +119,15 @@ func (b *Bot) settle(ctx context.Context, r redo) (ok bool, why string, err erro
 	began := time.Now()
 	for try := 0; try < 10; {
 		var got []chan result
-		for _, c := range r.cmds {
+		cmds := r.cmds
+		if len(cmds) == 2 && try > 1 && try%2 == 0 { // empty the doorway first
+			for _, y := range []int32{r.y, r.y - 1} {
+				if _, err := b.Do(ctx, fmt.Sprintf("/setblock %d %d %d air", r.x, y, r.z), 5*time.Second); err != nil && !errors.Is(err, errNoReply) {
+					return false, "", err
+				}
+			}
+		}
+		for _, c := range cmds {
 			_, ch, err := b.send(c)
 			if err != nil {
 				return false, "", err
@@ -157,16 +166,86 @@ func (b *Bot) settle(ctx context.Context, r redo) (ok bool, why string, err erro
 		try++
 		time.Sleep(130 * time.Millisecond)
 	}
+	there := true // whatever it answered, is it there?
+	for _, c := range r.cmds {
+		m := placeRe.FindStringSubmatch(c)
+		if m == nil {
+			there = false
+			break
+		}
+		a, err := b.Do(ctx, fmt.Sprintf("/testforblock %s %s %s %s", m[2], m[3], m[4], m[5]), 5*time.Second)
+		if there = there && err == nil && judge(a) == vDone; !there {
+			break
+		}
+	}
+	if there {
+		return true, "", nil
+	}
 	if why == "" {
 		why = "it doesn't stay in place"
 	}
 	return false, why, nil
 }
 
+// hang puts in the doors that no command could, the way a player does: with the door in hand, by tapping the floor.
+func hang(ctx context.Context, bot *Bot, bad []string) (left []string, err error) {
+	var p *hands
+	fails := 0
+	for _, s := range bad {
+		cmd, _, _ := strings.Cut(s, "  (")
+		m, r := placeRe.FindStringSubmatch(cmd), redo{}
+		if r, _ = again(cmd); m == nil || len(r.cmds) != 2 || fails >= 4 || ctx.Err() != nil {
+			left = append(left, s)
+			continue
+		}
+		name, props, _ := strings.Cut(m[5], " ")
+		if !strings.HasSuffix(name, "_door") {
+			left = append(left, s)
+			continue
+		}
+		if p == nil {
+			p = useHands(bot)
+			defer p.Close()
+			for _, c := range []string{"/gamemode creative @s", "/clear @s"} {
+				if _, err := bot.Do(ctx, c, 5*time.Second); err != nil && !errors.Is(err, errNoReply) {
+					return bad, err
+				}
+			}
+			defer func() {
+				c, stop := context.WithTimeout(context.Background(), 3*time.Second)
+				defer stop()
+				_, _ = bot.Do(c, "/clear @s", 2*time.Second)
+				_, _ = bot.Do(c, "/tickingarea remove mapdrop", 2*time.Second)
+			}()
+		}
+		_, _ = bot.Do(ctx, "/tickingarea remove mapdrop", 5*time.Second)
+		_, _ = bot.Do(ctx, fmt.Sprintf("/tickingarea add %d 0 %d %d 0 %d mapdrop true", r.x-16, r.z-16, r.x+16, r.z+16), 5*time.Second)
+		for i := 0; i < 20 && ctx.Err() == nil; i++ { // until it's loaded
+			if a, err := bot.Do(ctx, fmt.Sprintf("/testforblock %d %d %d air", r.x, r.y+40, r.z), 5*time.Second); err != nil || judge(a) != vRetry {
+				break
+			}
+			time.Sleep(150 * time.Millisecond)
+		}
+		if p.door(ctx, bot, r.x, r.y-1, r.z, name, props) {
+			fails = -1 << 20
+		} else {
+			fails++
+			left = append(left, s)
+		}
+		if p.ctx.Err() != nil {
+			return bad, errDropped
+		}
+	}
+	return left, ctx.Err()
+}
+
 // secondLook mends what a finished run was refused, and returns the new count and list of refused steps.
 func secondLook(ctx context.Context, bot *Bot, n int, samples []string, p *Plan, off [3]int32) (int, []string, error) {
 	l := refused(n, samples, p, off)
 	_, bad, err := mend(ctx, bot, l)
+	if err == nil {
+		bad, err = hang(ctx, bot, bad)
+	}
 	if err != nil {
 		return n, samples, err
 	}

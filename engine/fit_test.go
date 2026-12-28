@@ -63,22 +63,7 @@ func (s *studio) do(t *testing.T, over bool, asks ...string) {
 }
 
 // away removes an item the way the app does.
-func (s *studio) away(id int) {
-	w := s.world()
-	for i, it := range w.Items {
-		if it.ID == id {
-			w.Gone = append(w.Gone, it.Built.Box)
-			w.dug(it)
-			if sv := s.saved(w); it.Terrain && sv != nil {
-				sv = sv.copy()
-				s.strip(sv, []Box{it.Built.Box})
-				_ = s.store(w.ID, sv)
-			}
-			w.Items = append(w.Items[:i:i], w.Items[i+1:]...)
-			return
-		}
-	}
-}
+func (s *studio) away(id int) { s.takeOff(s.world(), id) }
 
 // sound checks what a blended build looks like: walls clear of growth, and no sheer drops round it.
 func (h *fakeXbox) sound(t *testing.T, s *studio, it *Item, steep int32, before map[[3]int32]string) {
@@ -242,9 +227,7 @@ func TestFitForest(t *testing.T) {
 	hut := h.copyBlocks()
 	castle = s.put(t, Source{Kind: "preset", ID: "castle"}, -30, -30, 1)
 	castle.Fit = 1
-	s.do(t, false, "castle")
-	h.matches(t, "nothing touched before a yes", hut)
-	s.do(t, true)
+	s.do(t, false) // it goes where it was put, whatever is there
 	h.sound(t, s, castle, 40, hut)
 	castle.X -= 9
 	castle.Lift = 3
@@ -426,8 +409,7 @@ func TestFitSigns(t *testing.T) {
 	s := testStudio(t, h)
 	it := s.put(t, Source{Kind: "preset", ID: "cottage"}, 0, 0, 0)
 	it.Fit = 1
-	s.do(t, false, "cottage")
-	s.do(t, true)
+	s.do(t, false)
 	h.mu.Lock()
 	h.signs, h.pots = map[[3]int32]string{}, map[[3]int32]string{} // gone with their blocks
 	h.mu.Unlock()

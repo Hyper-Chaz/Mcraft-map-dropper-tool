@@ -1,9 +1,9 @@
 // Areas and places on the Live Map: drag a box, then save it, copy it, clear it, level it, fill it or swap its blocks.
-function Area({el,btn,svg,hd,J,sheet,shut,I,esc,state,world,poll,paint,detail,view,tools}){
+function Area({el,btn,svg,hd,J,sheet,shut,I,esc,state,world,poll,paint,detail,view,tools,fault}){
   Object.assign(I,{area:'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M10 4h4M10 20h4M4 10v4M20 10v4',copy:'M8 8h12v12H8zM16 8V4H4v12h4',broom:'M14 4l-4 9M6 13h9l2 7H4zM8 20v-3M12 20v-3',level:'M3 17h18M5 13l3-4 3 3 4-6 4 7',fill:'M4 11l8-7 7 8-8 7zM4 11h15M20 15c1.500 2 1.500 4 0 4s-1.500-2 0-4z',swap:'M4 8h14l-4-4M20 16H6l4 4',tree:'M12 21v-7M12 14c-5 0-7-3-5-6 0-3 3-5 5-5s5 2 5 5c2 3 0 6-5 6z',undo:'M4 9h10a5 5 0 0 1 0 10H8M4 9l4-4M4 9l4 4',flag:'M6 21V4h11l-3 4 3 4H6',keep:'M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6'});
   const $=id=>document.getElementById(id),raw=(u,b)=>fetch(u,{method:'POST',headers:hd,body:J(b)}).then(r=>r.json()).catch(()=>({error:'MapDrop stopped answering. Close the app and open it again.'}));
   let box=null,held=null,key='',seen=null,blocks=null;const MAX=256;
-  const W=()=>world(),live=()=>W()&&W().live&&W().live.squares.length,w=()=>box[2]-box[0]+1,d=()=>box[3]-box[1]+1,range=()=>`X ${box[0]} to ${box[2]}, Z ${box[1]} to ${box[3]}`,at=()=>({X1:box[0],Z1:box[1],X2:box[2],Z2:box[3]});
+  const W=()=>world(),live=()=>W()&&W().live&&W().live.squares.length,w=()=>box[2]-box[0]+1,d=()=>box[3]-box[1]+1,range=()=>`X ${box[0]} to ${box[2]}, Z ${box[1]} to ${box[3]}`,at=()=>box?{X1:box[0],Z1:box[1],X2:box[2],Z2:box[3]}:{};
   const ago=t=>{const s=Date.now()/1000-t;return s<90?'just now':s<5400?`${Math.round(s/60)} minutes ago`:s<129600?`${Math.round(s/3600)===1?'an hour':Math.round(s/3600)+' hours'} ago`:`${Math.round(s/86400)} days ago`};
 
   // ---- the box on the map
@@ -33,7 +33,7 @@ function Area({el,btn,svg,hd,J,sheet,shut,I,esc,state,world,poll,paint,detail,vi
   const drop=()=>{if(held){held=null;calm();key=''}};
 
   // ---- doing things
-  async function go(o,b){if(b)b.disabled=true;const r=await raw('/w/area',{...at(),...o});if(b)b.disabled=false;shut();if(r.error)said={bad:1,text:r.error.split('\n').join(' ')};else{said=null;if(W())W().did=null}key='';await poll();return!r.error}
+  async function go(o,b){if(b)b.disabled=true;const r=await raw('/w/area',{...at(),...o});if(b)b.disabled=false;shut();if(r.error&&!box)fault(r.error);else if(r.error)said={bad:1,text:r.error.split('\n').join(' ')};else{said=null;if(W())W().did=null}key='';await poll();return!r.error}
   let said=null;
   async function look(b){ // what's in the box, read afresh if Brickie hasn't seen it
     const k=J(box);if(seen&&seen.k===k&&Date.now()-seen.t<15000)return seen.v;b&&b.append(el('p','say','Looking at what\'s there.'));const v=await raw('/w/area',{Do:'look',...at()});if(v.error){shut();said={bad:1,text:v.error.split('\n').join(' ')};key='';bar();return null}seen={k,t:Date.now(),v};return v}
@@ -48,7 +48,7 @@ function Area({el,btn,svg,hd,J,sheet,shut,I,esc,state,world,poll,paint,detail,vi
     sheet('Save this area',el('p','say',`Keeps every block in this ${w()} by ${d()} area on your phone, from the bottom of the world to the sky. You can put it all back later. Mobs, and what's inside chests, aren't kept.`),n,b,btn('plain','See what\'s been saved',saved));
   }
   function saved(){
-    const sv=W().saves||[],un=W().undos||[],row=(x,f)=>btn('host',[el('b','',x.why?x.why[0].toUpperCase()+x.why.slice(1):x.name),el('small','',`${x.box.X2-x.box.X1+1} by ${x.box.Z2-x.box.Z1+1}, ${esc(x.n)} blocks, ${ago(x.at)}`)],f);
+    const sv=W().saves||[],un=[...W().redos||[],...W().undos||[]],row=(x,f)=>btn('host',[el('b','',x.why?x.why.startsWith('undoing ')?'Redo '+x.why.slice(8):x.why[0].toUpperCase()+x.why.slice(1):x.name),el('small','',`${x.box.X2-x.box.X1+1} by ${x.box.Z2-x.box.Z1+1}, ${esc(x.n)} blocks, ${ago(x.at)}`)],f);
     sheet('Saved areas',el('div','gap',sv.length?sv.map(x=>row(x,()=>one(x))):el('p','say','Nothing saved yet for this world. On the Live Map, tap the dotted square, drag the box over something, then tap Save.'),
       un.length?el('h2','grp','Recent changes'):null,un.length?el('p','say','MapDrop keeps the last 12, so you can take them back.'):null,un.map(x=>row(x,()=>back(x)))));
   }
@@ -59,7 +59,8 @@ function Area({el,btn,svg,hd,J,sheet,shut,I,esc,state,world,poll,paint,detail,vi
   const ready=()=>{const s=state();return s&&s.joined&&!W().on};
   function one(x){const g=btn('go','Put it back',()=>go({Do:'restore',ID:x.id},g));g.disabled=!ready();
     sheet(x.name,el('p','',`Every block in that ${x.box.X2-x.box.X1+1} by ${x.box.Z2-x.box.Z1+1} area goes back to how it was ${ago(x.at)}. Anything built there since is taken out. ${undoSay}`),wrong(x),cuts(x),g,ready()?null:el('p','say',W().on?'Brickie is busy just now.':'Join your world first.'),btn('plain','Show it on the Live Map',()=>{shut();box=[x.box.X1,x.box.Z1,x.box.X2,x.box.Z2].map(Number);key='';view(box)}),btn('plain bad','Delete this copy',()=>sheet('Delete '+x.name+'?',el('p','','The copy on your phone goes. Your world stays as it is.'),btn('go danger','Delete it',()=>go({Do:'drop',ID:x.id})),btn('plain','Keep it',shut))))}
-  function back(x){const g=btn('go','Undo it',()=>go({Do:'undo',ID:x.id},g));g.disabled=!ready();sheet('Undo '+x.why.replace(/^undoing /,'the undo of ')+'?',el('p','',`Puts back the ${esc(x.n)} blocks that changed ${ago(x.at)}.`),wrong(x),cuts(x),g,btn('plain','Leave it',shut))}
+  function back(x,rest){const g=btn('go','Undo it',()=>go({Do:'undo',ID:x.id},g)),redo=x.why.startsWith('undoing '),mate=((redo?W().redos:W().undos)||[])[0],late=x.plan&&mate&&mate.id!==x.id;if(redo)g.textContent='Do it again';g.disabled=!ready()||late;sheet(redo?'Redo '+x.why.slice(8)+'?':'Undo '+x.why+'?',el('p','',redo?`Does it again, as it was before you undid it ${ago(x.at)}.`:`Puts back the ${esc(x.n)} blocks that changed ${ago(x.at)}${x.plan?', and your builds list with them':''}. What was inside chests can't be brought back.`),wrong(x),x.plan?null:cuts(x),late?el('p','say','Something was changed after this. Undo that first.'):W().on?el('p','say','Brickie is busy just now.'):ready()?null:el('p','say','Join your world first.'),g,btn('plain','Leave it',shut),rest)}
+  const undo=()=>{const l=W().undos||[],r=(W().redos||[])[0];if(l.length)back(l[0],el('div','two',r?btn('plain','Redo instead',()=>back(r)):null,btn('plain','All changes',saved)));else if(r)back(r)};
   const copy=()=>sheetFor('Copy to the Library',(b,v)=>{let bare=v.made;const n=field('Name it, such as Blacksmith'),g=btn('go','Copy it',()=>go({Do:'copy',Name:n.value,Bare:bare},g));
     b.append(el('p','say','It goes in the Library, under My maps. From there you can turn it and place it anywhere, in any world. Signs, beds and potted plants come too. What\'s inside chests doesn\'t.'),n,tick('Leave out the land and trees',bare,x=>bare=x),el('p','say','Takes only what\'s been built. Turn this off to copy everything in the box.'),g)});
   const clear=()=>sheetFor('Clear this area',(b,v)=>{let y=v.ground;const g=btn('go danger','Clear it',()=>go({Do:'clear',Y:y},g));b.append(el('p','','Takes out everything above this height: buildings, trees and hills.'),step('Down to Y',y,n=>y=n),el('p','say',`The ground here is mostly at Y ${v.ground}. ${undoSay}`),...warn(v).filter(Boolean),g)});
@@ -86,7 +87,7 @@ function Area({el,btn,svg,hd,J,sheet,shut,I,esc,state,world,poll,paint,detail,vi
     const t=(ic,l,f,c,off)=>{const b=btn(c||'',[svg(I[ic]),el('span','',l)],()=>{said=null;f()});b.disabled=!!off;return b},r=said||x.did,out=r?el('p','reply '+(r.bad?'bad':'ok'),el('span','',r.text)):null;
     if(out&&r.entry)out.append(btn('','Place it',()=>{const l=x.library.find(l=>l.id===r.entry);if(l){stop();paint();detail({src:{kind:'lib',id:l.id},name:l.name})}}));
     const name=btn('arname',[Object.assign(el('b','',`${w()} by ${d()}`),{id:'ar-name'}),Object.assign(el('span','',range()),{id:'ar-say'})],exact,'Set the box exactly');
-    e.replaceChildren(el('div','tb-head',name,btn('chip','Done',()=>{stop();poll()})),...(out?[out]:[]),el('div','tools',t('keep','Save',save),t('copy','Copy',copy),t('level','Level',level),t('undo','Undo',()=>u&&(onIt(u).length||wrong(u)?back(u):go({Do:'undo',ID:u.id})),'',!u),t('fill','Fill',fill),t('swap','Swap',swap),t('tree','Trees',trees),t('broom','Clear',clear,'bad')));
+    e.replaceChildren(el('div','tb-head',name,btn('chip','Done',()=>{stop();poll()})),...(out?[out]:[]),el('div','tools',t('keep','Save',save),t('copy','Copy',copy),t('level','Level',level),t('undo','Undo',()=>u&&back(u),'',!u),t('fill','Fill',fill),t('swap','Swap',swap),t('tree','Trees',trees),t('broom','Clear',clear,'bad')));
   }
 
   // ---- places
@@ -94,5 +95,5 @@ function Area({el,btn,svg,hd,J,sheet,shut,I,esc,state,world,poll,paint,detail,vi
     const n=field('Name it, such as Home',p.name),save=async()=>{const r=await raw('/w/place',{ID:p.id||'',Name:n.value,X:p.x,Y:p.y,Z:p.z});if(r.error){err.textContent=r.error;err.hidden=false;return}shut();await poll();if(after)after()},err=el('p','reply bad');err.hidden=true;
     sheet(p.id?p.name:'Save this place',el('p','say',`X ${p.x}, Y ${p.y}, Z ${p.z}`),n,err,btn('go',p.id?'Rename it':'Save it',save),p.id?btn('plain bad','Remove this place',async()=>{await raw('/w/place',{Do:'drop',ID:p.id});shut();await poll();if(after)after()}):null);
   }
-  return{on,start,stop,draw,pins,placeNear,grab,pull,drop,bar,place,saved,live,key:()=>[box,held&&1,W()&&W().places]};
+  return{undo,on,start,stop,draw,pins,placeNear,grab,pull,drop,bar,place,saved,live,key:()=>[box,held&&1,W()&&W().places]};
 }

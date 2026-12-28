@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/go-gl/mathgl/mgl32"
+	"github.com/google/uuid"
 	"github.com/sandertv/gophertunnel/minecraft"
 	"github.com/sandertv/gophertunnel/minecraft/nbt"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
@@ -151,11 +152,6 @@ type liveCol struct {
 	have  uint32 // which sections have been answered since the column was asked for
 }
 
-type person struct {
-	Name string
-	Pos  mgl32.Vec3
-}
-
 // live is the land and the players the builder has been shown.
 type live struct {
 	id     string
@@ -171,7 +167,10 @@ type live struct {
 	asked  map[[2]int32]time.Time
 	tries  map[[2]int32]int
 	shown  map[[2]int32]uint32 // versions of each 128-block square given to the map
-	people map[uint64]*person
+	people map[uint64]*person  // in sight
+	far    map[string]*person  // out of sight, by name
+	ids    map[uuid.UUID]int64 // each player's number. The game gives only this when they leave
+	looked time.Time           // when the app last showed the map
 	names  map[int64]string
 	held   int
 	off    bool              // the player switched live data off
@@ -184,7 +183,7 @@ type live struct {
 func newLive(c *minecraft.Conn, where func() mgl32.Vec3) *live {
 	g := c.GameData()
 	l := &live{id: newID(), conn: c, book: theBook(), hashed: g.UseBlockNetworkIDHashes, where: where, dim: g.Dimension,
-		people: map[uint64]*person{}, names: map[int64]string{}, odd: map[uint32]int{}}
+		people: map[uint64]*person{}, far: map[string]*person{}, ids: map[uuid.UUID]int64{}, names: map[int64]string{}, odd: map[uint32]int{}}
 	l.clear()
 	l.startGame(g.GameRules, g.Difficulty)
 	return l
@@ -322,21 +321,26 @@ func (l *live) see(pk packet.Packet) {
 		l.mu.Unlock()
 	case *packet.AddPlayer:
 		l.mu.Lock()
-		l.people[k.EntityRuntimeID] = &person{k.Username, k.Position}
+		l.met(k.EntityRuntimeID, k.AbilityData.EntityUniqueID, k.Username, k.Position)
 		l.mu.Unlock()
 	case *packet.MovePlayer:
 		l.mu.Lock()
 		if p := l.people[k.EntityRuntimeID]; p != nil {
-			p.Pos = k.Position.Sub(mgl32.Vec3{0, 1.62, 0})
+			p.Pos, p.at = k.Position.Sub(mgl32.Vec3{0, 1.62, 0}), time.Now()
 		}
+		l.mu.Unlock()
+	case *packet.RemoveActor:
+		l.mu.Lock()
+		l.lost(k.EntityUniqueID)
 		l.mu.Unlock()
 	case *packet.PlayerList:
 		l.mu.Lock()
 		for _, e := range k.Entries {
 			if e.ActionType == protocol.PlayerListActionAdd {
-				l.names[e.EntityUniqueID] = e.Username
-			} else {
-				delete(l.names, e.EntityUniqueID)
+				l.names[e.EntityUniqueID], l.ids[e.UUID] = e.Username, e.EntityUniqueID
+			} else if u, ok := l.ids[e.UUID]; ok {
+				delete(l.ids, e.UUID)
+				l.left(u)
 			}
 		}
 		l.mu.Unlock()
@@ -345,6 +349,7 @@ func (l *live) see(pk packet.Packet) {
 		l.dim = k.Dimension
 		l.clear()
 		clear(l.people)
+		clear(l.far)
 		l.id = newID()
 		l.mu.Unlock()
 	}
@@ -721,18 +726,17 @@ func (l *live) state() map[string]any {
 		return squares[i][0] < squares[j][0] || squares[i][0] == squares[j][0] && squares[i][1] < squares[j][1]
 	})
 	players := []map[string]any{}
-	near := map[string]bool{}
-	for _, p := range l.people {
-		near[p.Name] = true
-		players = append(players, map[string]any{"name": p.Name, "x": p.Pos[0], "y": p.Pos[1], "z": p.Pos[2]})
-	}
-	own := l.conn.IdentityData().DisplayName
-	for _, n := range l.names {
-		if n != own && !near[n] {
-			players = append(players, map[string]any{"name": n})
+	l.looked = time.Now()
+	for _, p := range l.whereabouts() {
+		m := map[string]any{"name": p.Name}
+		if !p.at.IsZero() {
+			m["x"], m["y"], m["z"] = p.Pos[0], p.Pos[1], p.Pos[2]
+			if d := time.Since(p.at); d > staleAfter {
+				m["old"] = true
+			}
 		}
+		players = append(players, m)
 	}
-	sort.Slice(players, func(i, j int) bool { return players[i]["name"].(string) < players[j]["name"].(string) })
 	out := map[string]any{"id": l.id, "squares": squares, "got": got, "waiting": waiting, "players": players, "dim": l.dim, "proof": l.proof,
 		"me": [3]float32{me[0], me[1] - 1.62, me[2]}}
 	if got > 0 {

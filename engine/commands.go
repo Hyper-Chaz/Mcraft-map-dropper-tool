@@ -288,30 +288,16 @@ func (l *live) nearby() map[string]any {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	g := &l.game
+	l.looked = time.Now()
 	own := l.conn.IdentityData().DisplayName
 	players := []map[string]any{}
-	at := map[string]*person{}
-	for _, p := range l.people {
-		at[p.Name] = p
-	}
-	names := map[string]bool{}
-	for _, n := range l.names {
-		names[n] = true
-	}
-	for n := range at {
-		names[n] = true
-	}
-	for n := range names {
-		if n == own || n == "" {
-			continue
-		}
-		m := map[string]any{"name": n}
-		if p := at[n]; p != nil {
+	for _, p := range l.whereabouts() {
+		m := map[string]any{"name": p.Name}
+		if !p.at.IsZero() && time.Since(p.at) < staleAfter {
 			m["pos"] = floor3(p.Pos)
 		}
 		players = append(players, m)
 	}
-	sort.Slice(players, func(i, j int) bool { return players[i]["name"].(string) < players[j]["name"].(string) })
 	type one struct {
 		ID   string   `json:"id"`
 		Name string   `json:"name,omitempty"`

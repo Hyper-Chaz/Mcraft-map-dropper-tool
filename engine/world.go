@@ -73,6 +73,7 @@ type World struct {
 	Ground int32   `json:"ground"` // Y of the grass
 	Items  []*Item `json:"items"`
 	Gone   []Box   `json:"gone"`
+	Left   []*Item `json:"left,omitempty"` // taken off the map, but still in the world until the next build
 	Next   int     `json:"next"`
 	Queue  *Queue  `json:"queue,omitempty"`
 	Report *Report `json:"report,omitempty"` // what became of signs, chests and beds
@@ -90,7 +91,7 @@ type World struct {
 func (w *World) restart(fresh bool) {
 	w.Queue, w.Report = nil, nil
 	if fresh {
-		w.Gone, w.Host, w.Marked, w.Fixed, w.Dug = nil, "", false, false, nil
+		w.Gone, w.Left, w.Host, w.Marked, w.Fixed, w.Dug = nil, nil, "", false, false, nil
 	}
 	for _, it := range w.Items {
 		it.Tidy = false
@@ -152,6 +153,10 @@ type Queue struct {
 	Over  bool     `json:"over"`            // building over whatever is there was agreed
 	Hands bool     `json:"hands,omitempty"` // only details, for something already built
 	Ring  []bool   `json:"ring,omitempty"`  // which parts are the land round a build, where only some blocks change
+	Set   string   `json:"set,omitempty"`   // the copies that undo it
+	Why   string   `json:"why,omitempty"`
+	Kept  []bool   `json:"kept,omitempty"` // which parts have had a copy taken
+	Care  bool     `json:"care,omitempty"` // leave alone whatever saved.Keep marks
 }
 
 // Job is one kind of step in one part, or everything in it.
@@ -297,6 +302,9 @@ type studio struct {
 	shots    []*Shot
 	jobName  string // the work being done on an area, if that's what is running
 	did      *did
+	steps    bool  // undoing something, or doing it again
+	wary     *wary // what isn't MapDrop's, where the next build would clear
+	twin     *twin // most of what's to be built is standing there already
 }
 
 type config struct {
@@ -632,6 +640,23 @@ func (s *studio) composeTo(w *World, b Box, until int) (*Volume, int32, error) {
 	return v, top, nil
 }
 
+// lowest is how far down a build in a box empties the ground.
+func (w *World) lowest(s *studio, b Box) int32 {
+	if w.Flat {
+		return w.base(b) + 1
+	}
+	low := w.Ground + 1
+	for _, it := range w.Items {
+		if it.box().hits(b) { // in a natural world, nothing below a build's own ground is dug out
+			low = min(low, max(-64, s.level(w, it)+1))
+		}
+	}
+	if y, ok := s.digLow(w, b); ok { // unless the land there was saved
+		low = y
+	}
+	return low
+}
+
 // planBox turns a box into steps. The proven planner does the blocks; this adds emptying exactly the box and no more.
 func (s *studio) planBox(w *World, b Box, say func(string)) (*Plan, error) {
 	v, top, err := s.compose(w, b)
@@ -643,19 +668,7 @@ func (s *studio) planBox(w *World, b Box, say func(string)) (*Plan, error) {
 
 func (s *studio) planVolume(w *World, b Box, v *Volume, top int32, say func(string)) (*Plan, error) {
 	var err error
-	low := w.Ground + 1
-	if w.Flat {
-		low = w.base(b) + 1
-	} else {
-		for _, it := range w.Items {
-			if it.box().hits(b) { // in a natural world, nothing below a build's own ground is dug out
-				low = min(low, max(-64, s.level(w, it)+1))
-			}
-		}
-		if y, ok := s.digLow(w, b); ok { // unless the land there was saved
-			low = y
-		}
-	}
+	low := w.lowest(s, b)
 	solid := make([]bool, len(v.States))
 	for i, st := range v.States {
 		solid[i] = i > 0 && st.Pass != passSkip
@@ -743,10 +756,22 @@ func (w *World) spot(wd, d, cx, cz, gap int32, terrain bool) (int32, int32) {
 var errAsk = errors.New("something is already there")
 
 // build works through everything that changed. over means the player agreed to build over what's already there.
-func (s *studio) build(over, trust bool) error { return s.buildAs(over, trust, false) }
+func (s *studio) build(over, trust bool) error {
+	return s.buildAs(answers{Over: over, Trust: trust, Clear: over})
+}
 
-// buildAs is build with one more answer. level means the player agreed to move a map to the world's real ground.
-func (s *studio) buildAs(over, trust, level bool) error {
+// answers is what the player has said to the questions a build can ask.
+type answers struct {
+	Over  bool // build over what's already there
+	Trust bool // it's the same world as before
+	Level bool // move the map to the world's real ground
+	Clear bool // clear a place where something that isn't MapDrop's stands
+	Keep  bool // take out only MapDrop's own blocks there
+	Mend  bool // fill in only what's missing of something that's there already
+}
+
+// buildAs is build with every answer given so far.
+func (s *studio) buildAs(ans answers) error {
 	a := s.a
 	a.mu.Lock()
 	switch {
@@ -769,6 +794,9 @@ func (s *studio) buildAs(over, trust, level bool) error {
 	w := s.world()
 	s.busy.Store(true)
 	s.on, s.done, s.ask, s.fresh, s.sunk, s.prog = true, "", nil, false, nil, Progress{Phase: "Getting ready"}
+	if s.wary, s.did = nil, nil; !ans.Mend {
+		s.twin = nil
+	}
 	s.mu.Unlock()
 	go func() {
 		bot.live.hold(true)
@@ -779,7 +807,7 @@ func (s *studio) buildAs(over, trust, level bool) error {
 					err = fmt.Errorf("Something went wrong in MapDrop. Your progress is saved.\nPress Copy report and paste it into the chat. The fault was: %v.", r)
 				}
 			}()
-			return s.run(ctx, w, bot, host, over, trust, level)
+			return s.run(ctx, w, bot, host, ans)
 		}()
 		stop()
 		s.mu.Lock()
@@ -806,7 +834,8 @@ func (s *studio) phase(f string, a ...any) {
 	s.mu.Unlock()
 }
 
-func (s *studio) run(ctx context.Context, w *World, bot *Bot, host string, over, trust, level bool) error {
+func (s *studio) run(ctx context.Context, w *World, bot *Bot, host string, ans answers) error {
+	over := ans.Over || ans.Mend
 	if r, err := bot.Do(ctx, "/tp @s ~ ~ ~", 10*time.Second); err != nil {
 		if errors.Is(err, errNoReply) {
 			return errors.New("The world isn't answering commands. Check that cheats are on, then try again.")
@@ -815,7 +844,7 @@ func (s *studio) run(ctx context.Context, w *World, bot *Bot, host string, over,
 	} else if judge(r) == vStop {
 		return stopReason(r, bot.Name())
 	}
-	if ok, err := s.known(ctx, bot, w, trust); err != nil {
+	if ok, err := s.known(ctx, bot, w, ans.Trust); err != nil {
 		return err
 	} else if !ok {
 		s.mu.Lock()
@@ -830,7 +859,7 @@ func (s *studio) run(ctx context.Context, w *World, bot *Bot, host string, over,
 	}
 	if q == nil {
 		s.mu.Unlock()
-		if ok, err := s.settle(ctx, bot, w, level); err != nil {
+		if ok, err := s.settle(ctx, bot, w, ans.Level); err != nil {
 			return err
 		} else if !ok {
 			return errAsk
@@ -860,8 +889,33 @@ func (s *studio) run(ctx context.Context, w *World, bot *Bot, host string, over,
 		if err != nil {
 			return err
 		}
+		if !ans.Clear && !ans.Keep { // is anything there that isn't MapDrop's?
+			q, err := s.check(ctx, bot, w, rd)
+			if err != nil {
+				return err
+			}
+			if q != nil && !(ans.Level && q.N == 0) { // putting the whole map at another height was agreed
+				s.mu.Lock()
+				s.wary = q
+				s.mu.Unlock()
+				return errAsk
+			}
+		} else if ans.Keep {
+			if _, err := s.check(ctx, bot, w, rd); err != nil {
+				return err
+			}
+			rd.sv.Keep = rd.keep
+		}
+		if ans.Mend {
+			if err := s.mend(ctx, bot, w, rd); err != nil {
+				return err
+			}
+			boxes, _ = s.changes(w)
+		}
 		if !over {
-			hit := rd.hit
+			// Something that's been put on a spot is meant to go there, whatever stands there now. That's kept, and undo
+			// brings it back. The player is only asked where undo couldn't: what's in chests, and ground that can't be read.
+			hit := rd.full
 			if len(rd.blind) > 0 && w.Flat {
 				s.phase("Checking the ground is clear")
 			}
@@ -877,19 +931,28 @@ func (s *studio) run(ctx context.Context, w *World, bot *Bot, host string, over,
 					hit = append(hit, it.Name)
 				}
 			}
+			t := s.seek(bot, w, rd.hit)
+			if t != nil {
+				hit = rd.hit
+			}
 			if len(hit) > 0 {
 				s.mu.Lock()
-				s.ask, s.chests, s.kept = hit, rd.chests, len(rd.blind) == 0
+				s.ask, s.chests, s.kept, s.twin = hit, rd.chests, len(rd.blind) == 0, t
 				s.mu.Unlock()
 				return errAsk
 			}
 		}
 		_ = os.RemoveAll(s.planDir(w))
+		s.mu.Lock()
+		set, why := s.newSet(w, s.stood(w), s.saved(w)), saying(s.pending(w))
+		s.mu.Unlock()
 		if err := s.store(w.ID, rd.sv); err != nil {
 			return errors.New("Your phone couldn't store a copy of what's there now, so nothing has been built.\nFree up some space on it, then try again.")
 		}
 		s.mu.Lock()
 		q = makeQueue(boxes, over, rd.rings...)
+		q.Set, q.Why, q.Care = set, why, rd.sv.Keep != nil
+		q.Kept = make([]bool, len(q.Parts))
 		w.Queue, w.Host, w.Report = q, host, nil
 		for _, it := range w.Items { // from here on, assume every changed item may be half there
 			n := s.snap(w, it)
@@ -937,7 +1000,7 @@ func (s *studio) run(ctx context.Context, w *World, bot *Bot, host string, over,
 			}
 			p = nil
 			var err error
-			if p, err = s.part(w, q, j.Part); err != nil {
+			if p, err = s.partOf(ctx, bot, w, q, j.Part); err != nil {
 				return err
 			}
 			part = j.Part
@@ -1015,7 +1078,7 @@ func (s *studio) finish(w *World) {
 		for _, it := range w.Items {
 			it.Partial, it.Stale = false, nil
 		}
-		w.Gone, w.Dug = nil, nil
+		w.Gone, w.Left, w.Dug = nil, nil, nil
 		s.tidySaved(w)
 	}
 	w.Queue, s.done = nil, w.ID
@@ -1059,9 +1122,44 @@ type savedPlan struct {
 	Plan    *Plan
 	Details []handJob
 	Under   map[[3]int32]State // what each bed stands on
+
+	v, only  *Volume // how the part is to be, and which blocks of it change if not all. Not stored
+	low, top int32
 }
 
-func (s *studio) part(w *World, q *Queue, i int) (*savedPlan, error) {
+// partOf is part with the world at hand: before anything in a part changes, what's there is kept so it can be undone.
+func (s *studio) partOf(ctx context.Context, bot *Bot, w *World, q *Queue, i int) (*savedPlan, error) {
+	kept := i >= len(q.Kept) || q.Kept[i]
+	if !kept { // work it out afresh, to know what it changes
+		_ = os.Remove(filepath.Join(s.planDir(w), fmt.Sprintf("%d.plan", i)))
+	}
+	p, err := s.partIn(w, q, i, func(b Box, v *Volume, low, high int32) (*Plan, *Volume, error) {
+		return s.careful(ctx, bot, w, b, v, low, high, s.saved(w).Keep)
+	})
+	if err != nil {
+		return nil, err
+	}
+	if !kept {
+		if q.Set != "" {
+			if err := s.keepPiece(ctx, bot, w, q, i, p); err != nil {
+				return nil, err
+			}
+		}
+		s.mu.Lock()
+		q.Kept[i] = true
+		s.save()
+		s.mu.Unlock()
+		if len(q.Parts) > 1 {
+			s.phase("Working out section %d of %d", i+1, len(q.Parts))
+		}
+	}
+	p.v, p.only = nil, nil
+	return p, nil
+}
+
+func (s *studio) part(w *World, q *Queue, i int) (*savedPlan, error) { return s.partIn(w, q, i, nil) }
+
+func (s *studio) partIn(w *World, q *Queue, i int, care func(b Box, v *Volume, low, high int32) (*Plan, *Volume, error)) (*savedPlan, error) {
 	dir := s.planDir(w)
 	file := filepath.Join(dir, fmt.Sprintf("%d.plan", i))
 	if f, err := os.Open(file); err == nil {
@@ -1097,8 +1195,13 @@ func (s *studio) part(w *World, q *Queue, i int) (*savedPlan, error) {
 			}
 		}
 	}
-	if ring {
-		p.Plan = around
+	if p.v, p.low, p.top = v, w.lowest(s, q.Parts[i]), top; ring {
+		p.Plan, p.only = around, s.saved(w).Todo
+	} else if q.Care && care != nil {
+		if p.Plan, p.only, err = care(q.Parts[i], v, p.low, top); err != nil {
+			return nil, err
+		}
+		p.Details = slices.DeleteFunc(p.Details, func(d handJob) bool { return p.only.At(d.X, d.Y, d.Z) == 0 })
 	} else if p.Plan, err = s.planVolume(w, q.Parts[i], v, top, func(string) {}); err != nil { // the map can't be edited during a build, so this needs no lock
 		return nil, err
 	}

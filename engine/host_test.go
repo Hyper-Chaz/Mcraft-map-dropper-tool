@@ -56,6 +56,9 @@ type fakeXbox struct {
 	beds    int
 	player  [3]float32
 	went    []string
+	away    bool   // the other player is out of the guest's sight
+	asks    string // how this console can say where they are: "feet", "all" or nothing
+	asked   int
 	sent    []string // everything from the Commands screen
 	land    bool     // shows guests the land, as a real console does
 	lands   map[string]uint32
@@ -63,6 +66,7 @@ type fakeXbox struct {
 	deaf    int   // clicks ignored for naming the wrong block
 	popped  int
 	never   [3]int32 // a place where nothing can be put
+	nodoor  [3]int32 // a place where no command can put a door
 	looks   int      // which way the helper faces, as a bed's direction
 	shy     bool     // turns the second guest away
 	strict  bool     // half a door or tall plant is gone by the next tick, and a top half needs its bottom half, as reported from a real Xbox
@@ -183,7 +187,7 @@ func (h *fakeXbox) serve(c *minecraft.Conn) {
 		return
 	}
 	if h.land {
-		_ = c.WritePacket(&packet.PlayerList{Entries: []protocol.PlayerListEntry{{UUID: uuid.New(), EntityUniqueID: 7, Username: "Player One"}}})
+		_ = c.WritePacket(&packet.PlayerList{Entries: []protocol.PlayerListEntry{{UUID: oneID, EntityUniqueID: 7, Username: "Player One"}}})
 		_ = c.WritePacket(&packet.AddPlayer{UUID: uuid.New(), Username: "Player One", EntityRuntimeID: 7, Position: h.player, AbilityData: protocol.AbilityData{EntityUniqueID: 7}})
 		h.around(c, 0, 0, 6)
 		h.company(c)
@@ -212,6 +216,11 @@ func (h *fakeXbox) serve(c *minecraft.Conn) {
 			continue
 		}
 		h.mu.Lock()
+		if l := h.whereIs(r.CommandLine); l != nil {
+			h.mu.Unlock()
+			_ = c.WritePacket(&packet.CommandOutput{CommandOrigin: r.CommandOrigin, OutputType: packet.CommandOutputTypeAllOutput, SuccessCount: 1, OutputMessages: l})
+			continue
+		}
 		n, msg := h.command(r.CommandLine)
 		h.count++
 		drop := h.dropAt > 0 && h.count == h.dropAt
@@ -256,6 +265,12 @@ func (h *fakeXbox) byHand(c *minecraft.Conn, pk packet.Packet) {
 				h.blocks[foot] = fmt.Sprintf(`minecraft:bed["direction"=%d,"head_piece_bit"=false,"occupied_bit"=false]`, h.looks)
 				h.blocks[head] = fmt.Sprintf(`minecraft:bed["direction"=%d,"head_piece_bit"=true,"occupied_bit"=false]`, h.looks)
 				h.beds++
+			}
+		case strings.HasSuffix(h.holds, "_door") && u.BlockFace == 1:
+			low, up := [3]int32{at[0], at[1] + 1, at[2]}, [3]int32{at[0], at[1] + 2, at[2]}
+			if h.blocks[low] == "" && h.blocks[up] == "" {
+				f := `minecraft:` + h.holds + `["door_hinge_bit"=false,"minecraft:cardinal_direction"="` + [4]string{"west", "north", "east", "south"}[h.looks] + `","open_bit"=false,"upper_block_bit"=`
+				h.blocks[low], h.blocks[up] = f+"false]", f+"true]"
 			}
 		case strings.Contains(b, "flower_pot") && h.holds != "":
 			h.pots[at] = h.holds
@@ -468,6 +483,9 @@ func (h *fakeXbox) command(s string) (uint32, string) {
 		return 0, "commands.fill.tooManyBlocks"
 	}
 	if h.never != [3]int32{} && [3]int32(p[:3]) == h.never && m[1] == "setblock" {
+		return 0, "commands.setblock.failed"
+	}
+	if h.nodoor == [3]int32(p[:3]) && strings.HasSuffix(name, "_door") {
 		return 0, "commands.setblock.failed"
 	}
 	if h.strict {

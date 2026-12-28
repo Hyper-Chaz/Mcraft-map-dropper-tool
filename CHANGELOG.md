@@ -1,5 +1,17 @@
 # Changes
 
+## 0.13.0
+
+- **Fixed: a build could wipe something nobody asked it to.** If an old build had been moved or removed and that change was still waiting, the next build cleared its old spot, whatever stood there by then. MapDrop now looks first, and asks before it clears anything that isn't its own. It can take out just its own blocks and leave the rest.
+- **Undo and Redo.** Every build, move and removal can be undone from a button on the Live Map, exactly, even one you stopped partway. MapDrop keeps the last 12 changes. The only thing it can't bring back is what was inside chests.
+- **Leaving an edit changes nothing.** Move or turn a finished build and come out without tapping Change it, and it goes back to how it was. The Live Map's main button no longer builds changes that were waiting, and removing something happens there and then.
+- **Fill in what's missing.** Put a map back on top of one that has lost a piece, and MapDrop lines it up and builds only the missing part. Everything still standing stays, changes made by hand included. For flat worlds.
+- **Builds go where you put them.** MapDrop no longer asks before building over what's there, unless there are chests, or it can't read that part of the world.
+- **Fixed: players' pins stopped moving.** A console only says where players are while they're near Brickie. He now asks after anyone farther off. If the console won't say, the pin is marked as last seen. Players who leave come off the map.
+- **Fixed: doors and double beds that were refused.** Doorways are emptied before a door goes in, and Brickie hangs a door by hand if commands don't work. Beds go in one at a time.
+- **Fixed: Put it back** did nothing when opened from Saved areas in More.
+- Copy report now lists what's on the plan and what's waiting.
+
 ## 0.12.0
 
 - **New first-launch screens.** Five short pages show what MapDrop does, who Brickie is, and what to set up before joining, then ask which console you play on. You can skip them, and see them again from More.

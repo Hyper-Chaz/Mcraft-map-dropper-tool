@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/sandertv/gophertunnel/minecraft"
 	"github.com/sandertv/gophertunnel/minecraft/nbt"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
@@ -15,7 +16,7 @@ import (
 
 // company shows the guest a few mobs, a second player and the list of commands, as a world with an Operator does.
 func (h *fakeXbox) company(c *minecraft.Conn) {
-	_ = c.WritePacket(&packet.PlayerList{Entries: []protocol.PlayerListEntry{{EntityUniqueID: 8, Username: "Goofy 22"}}})
+	_ = c.WritePacket(&packet.PlayerList{Entries: []protocol.PlayerListEntry{{UUID: uuid.New(), EntityUniqueID: 8, Username: "Goofy 22"}}})
 	for i, a := range []struct {
 		t, n    string
 		x, y, z float32
@@ -70,6 +71,9 @@ func (h *fakeXbox) company(c *minecraft.Conn) {
 	cmd("say", none, []protocol.CommandParameter{p("message", basic(protocol.CommandArgTypeMessageRoot), false)})
 	for _, n := range []string{"kill", "clear", "weather", "gamerule", "difficulty", "xp", "summon", "locate", "list", "execute", "title", "tell", "spawnpoint", "enchant"} {
 		cmd(n, none, []protocol.CommandParameter{p("args", basic(protocol.CommandArgTypeRawText), true)})
+	}
+	if h.asks == "all" {
+		cmd("querytarget", none, []protocol.CommandParameter{p("target", who, false)})
 	}
 	_ = c.WritePacket(k)
 }

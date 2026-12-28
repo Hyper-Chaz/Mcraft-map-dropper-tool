@@ -33,6 +33,8 @@ type Shot struct {
 	At    int64  `json:"at"`
 	N     int    `json:"n"` // blocks in it
 	Why   string `json:"why,omitempty"`
+	Set   string `json:"set,omitempty"`  // the change it was kept for, where that took several
+	Plan  bool   `json:"plan,omitempty"` // that change was a build, so the plan goes back too
 }
 
 const (
@@ -94,13 +96,29 @@ func (s *studio) keepShot(x *Shot, v *Volume, ex []Extra) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.save() // a plan that has never been changed isn't stored yet, and the copy belongs to it
+	s.save()                     // a plan that has never been changed isn't stored yet, and the copy belongs to it
+	if x.Why != "" && !s.steps { // a new change, so what was undone can't be done again
+		for _, o := range slices.Clone(s.shots) {
+			if o.World == x.World && o.redo() {
+				if o.Set != "" {
+					s.dropSet(o.Set)
+				} else {
+					s.dropShot(o.ID)
+				}
+			}
+		}
+	}
 	s.shots = append([]*Shot{x}, s.shots...)
-	n := 0
+	sets := map[string]bool{}
 	for _, o := range slices.Clone(s.shots) {
 		if o.Why != "" && o.World == x.World {
-			if n++; n > undoMax {
-				s.dropShot(o.ID)
+			if sets[o.key()] = true; len(sets) > undoMax {
+				delete(sets, o.key())
+				if o.Set != "" {
+					s.dropSet(o.Set)
+				} else {
+					s.dropShot(o.ID)
+				}
 			}
 		}
 	}
@@ -132,9 +150,14 @@ type did struct {
 
 // job runs one piece of work on an area in the background, in the same way as a build.
 func (s *studio) job(name string, f func(ctx context.Context, bot *Bot, w *World) (did, error)) error {
+	return s.jobIn(name, false, f)
+}
+
+// jobIn is job. paused means it may be done with a build paused partway.
+func (s *studio) jobIn(name string, paused bool, f func(ctx context.Context, bot *Bot, w *World) (did, error)) error {
 	a := s.a
 	s.mu.Lock()
-	if s.world().Queue != nil {
+	if s.world().Queue != nil && !paused {
 		s.mu.Unlock()
 		return errors.New("A build is paused partway. Finish it first, on the Builds tab.")
 	}
@@ -249,12 +272,17 @@ func hangs(st State) bool {
 // change reads a box, asks what should be different, keeps what's there now, and writes the difference. make returns only
 // the blocks to set, with digName for those to empty. steady puts back anything hanging on a block that was swapped.
 func (s *studio) change(ctx context.Context, bot *Bot, w *World, why string, b Box, steady bool, make func(have *Volume, ex []Extra) (*Volume, []Extra, error)) (d did, n int, err error) {
+	return s.changeIn(ctx, bot, w, why, "", b, steady, make)
+}
+
+// changeIn is change as one part of a bigger one, if set isn't empty.
+func (s *studio) changeIn(ctx context.Context, bot *Bot, w *World, why, set string, b Box, steady bool, make func(have *Volume, ex []Extra) (*Volume, []Extra, error)) (d did, n int, err error) {
 	have, ex, err := s.readArea(ctx, bot, b)
 	if err != nil {
 		return d, 0, err
 	}
 	s.phase("Working out what to change")
-	set, sx, err := make(have, ex)
+	to, sx, err := make(have, ex)
 	if err != nil {
 		return d, 0, err
 	}
@@ -273,8 +301,8 @@ func (s *studio) change(ctx context.Context, bot *Bot, w *World, why string, b B
 		}
 	}
 	var low, high int32 = 320, -65
-	eachBlock(set, func(x, y, z int32, id uint16, wet bool) {
-		st, old := set.States[id], have.States[have.At(x, y, z)]
+	eachBlock(to, func(x, y, z int32, id uint16, wet bool) {
+		st, old := to.States[id], have.States[have.At(x, y, z)]
 		if y < -64 || y > 319 || old.Name == "minecraft:unknown" { // a block newer than this app, which couldn't be put back
 			return
 		}
@@ -297,7 +325,7 @@ func (s *studio) change(ctx context.Context, bot *Bot, w *World, why string, b B
 		d.Text = "Nothing there needed changing."
 		return d, 0, nil
 	}
-	if n > areaCells {
+	if n > areaCells && set == "" {
 		return d, 0, fmt.Errorf("That would change %d million blocks, which is too much for one go. Pick a smaller area, or fewer layers.", n/1000000)
 	}
 	// What hangs on, or rests on, something that's about to change.
@@ -331,14 +359,14 @@ func (s *studio) change(ctx context.Context, bot *Bot, w *World, why string, b B
 		host = s.a.host.World
 	}
 	s.a.mu.Unlock()
-	x := &Shot{Name: why, World: w.ID, Host: host, Box: bounds(undo), N: n, Why: why}
+	x := &Shot{Name: why, World: w.ID, Host: host, Box: bounds(undo), N: n, Why: why, Set: set, Plan: set != ""}
 	if err := s.keepShot(x, undo, kept); err != nil {
 		return d, 0, err
 	}
 	d.Undo = x.ID
 	var jobs []handJob
 	if steady {
-		sx = append(sx, slices.DeleteFunc(slices.Clone(ex), func(e Extra) bool { return set.At(e.X, e.Y, e.Z) != 0 })...)
+		sx = append(sx, slices.DeleteFunc(slices.Clone(ex), func(e Extra) bool { return to.At(e.X, e.Y, e.Z) != 0 })...)
 	}
 	for _, e := range fits(sx, func(x, y, z int32) State { return todo.States[todo.At(x, y, z)] }) {
 		jobs = append(jobs, handJob{e, todo.States[todo.At(e.X, e.Y, e.Z)]})
@@ -962,6 +990,9 @@ func (s *studio) area(q areaAsk) error {
 		if x == nil {
 			return errors.New("That copy isn't there any more.")
 		}
+		if x.Set != "" {
+			return s.undoBuild(x)
+		}
 		old, ox, err := s.openShot(x.ID)
 		if err != nil {
 			return err
@@ -974,6 +1005,10 @@ func (s *studio) area(q areaAsk) error {
 			}
 		}
 		return s.job("Putting it back", func(ctx context.Context, bot *Bot, w *World) (did, error) {
+			if x.Why != "" {
+				s.stepping(true)
+				defer s.stepping(false)
+			}
 			d, n, err := s.change(ctx, bot, w, why, read, false, restoring(old, ox, x.Box, x.Why != ""))
 			if err != nil {
 				return d, err
@@ -1164,6 +1199,10 @@ func (s *studio) shotList() (saves, undos []*Shot) {
 		}
 		if x.Why == "" {
 			saves = append(saves, x)
+		} else if n := len(undos); n > 0 && x.Set != "" && undos[n-1].Set == x.Set { // one change, in several parts
+			o := *undos[n-1]
+			o.N, o.Box = o.N+x.N, o.Box.join(x.Box)
+			undos[n-1] = &o
 		} else {
 			undos = append(undos, x)
 		}

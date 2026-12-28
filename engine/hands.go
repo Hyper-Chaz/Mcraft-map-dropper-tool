@@ -418,6 +418,51 @@ func (p *hands) bed(ctx context.Context, by commander, j handJob, under State) b
 	return false
 }
 
+// door hangs a door by tapping the floor under it. y is its bottom half. Facing sets which way it hangs, as for a player.
+func (p *hands) door(ctx context.Context, by *Bot, x, y, z int32, name, props string) bool {
+	d := map[string][2]int32{"east": {0, -1}, "south": {1, 0}, "west": {0, 1}, "north": {-1, 0}}[strings.Trim(propsOf(props)["minecraft:cardinal_direction"], `"`)]
+	if d == [2]int32{} {
+		return false
+	}
+	at := Box{x, z, x, z, 0}
+	if by.live.gather(ctx, by, at, func(int, int) {}) != nil {
+		return false
+	}
+	v, _ := by.live.volume(at)
+	under := v.States[v.At(x, y-1, z)]
+	if v.At(x, y-1, z) == 0 || !p.hold(ctx, by, name, 0) {
+		return false
+	}
+	if p.stand(ctx, by, float64(x)+.5-float64(d[0]), float64(y), float64(z)+.5-float64(d[1]), float64(x)+.5+float64(d[0])*9, float64(y)+1.6, float64(z)+.5+float64(d[1])*9) != nil {
+		return false
+	}
+	do := func(f string, a ...any) result {
+		r, _ := by.Do(ctx, fmt.Sprintf(f, a...), 5*time.Second)
+		return r
+	}
+	do("/setblock %d %d %d air", x, y+1, z)
+	do("/setblock %d %d %d air", x, y, z)
+	floor := protocol.BlockPos{x, y - 1, z}
+	id := p.guess(under)
+	if !holds(under) {
+		swap := "stone"
+		if strings.HasSuffix(under.Name, ":stone") {
+			swap = "dirt"
+		}
+		id = p.number(ctx, by, floor, under, swap)
+	}
+	time.Sleep(110 * time.Millisecond)
+	if p.click(floor, 1, id) != nil {
+		return false
+	}
+	time.Sleep(200 * time.Millisecond)
+	if judge(do(`/testforblock %d %d %d %s`, x, y, z, name)) == vDone && judge(do(`/testforblock %d %d %d %s`, x, y+1, z, name)) == vDone {
+		return true
+	}
+	p.note("door at %d %d %d: tapped the %s under it as %d, and no door came", x, y, z, under.Name, id)
+	return false
+}
+
 // pot plants something in an empty pot.
 func (p *hands) pot(ctx context.Context, by commander, j handJob) bool {
 	if !p.hold(ctx, by, j.Plant, 0) || p.stand(ctx, by, float64(j.X)+.5, float64(j.Y), float64(j.Z)+1.6, float64(j.X)+.5, float64(j.Y)+.3, float64(j.Z)+.5) != nil {

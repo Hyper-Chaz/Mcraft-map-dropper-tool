@@ -189,15 +189,11 @@ func (s *studio) state() map[string]any {
 	for _, x := range s.W {
 		worlds = append(worlds, map[string]any{"id": x.ID, "name": x.Name, "items": len(x.Items)})
 	}
-	dirty := 0
-	for _, i := range items {
-		if i.Status != "built" {
-			dirty++
-		}
-	}
+	todo := s.pending(w)
+	dirty := len(todo)
 	out := map[string]any{
-		"world":  map[string]any{"id": w.ID, "name": w.Name, "host": w.Host, "flat": w.Flat, "ground": w.Ground, "deep": w.Kind != "", "items": items, "gone": len(w.Gone), "dirty": dirty + len(w.Gone), "paused": w.Queue != nil && !s.on},
-		"worlds": worlds, "library": s.lib, "on": s.on, "progress": s.prog, "finished": s.done == w.ID, "ask": s.ask, "chests": s.chests, "kept": s.kept, "fresh": s.fresh, "sunk": s.sunk, "last": s.last,
+		"world":  map[string]any{"id": w.ID, "name": w.Name, "host": w.Host, "flat": w.Flat, "ground": w.Ground, "deep": w.Kind != "", "items": items, "gone": len(w.Gone), "dirty": dirty, "todo": todo, "paused": w.Queue != nil && !s.on},
+		"worlds": worlds, "library": s.lib, "on": s.on, "progress": s.prog, "finished": s.done == w.ID, "ask": s.ask, "chests": s.chests, "kept": s.kept, "fresh": s.fresh, "sunk": s.sunk, "wary": s.wary, "twin": s.twin, "last": s.last,
 		"details": !s.conf.NoDetails, "report": w.Report.words(), "owed": w.Report.left(), "console": s.conf.console(), "gentle": s.gentle(),
 	}
 	if q := w.Queue; q != nil {
@@ -229,8 +225,16 @@ func (s *studio) state() map[string]any {
 	}
 	out["ai"] = ai
 	out["liveOn"] = !s.conf.NoLive
-	saves, undos := s.shotList()
-	out["job"], out["did"], out["saves"], out["undos"], out["places"] = s.jobName, s.did, saves, undos, append([]Place{}, w.Places...)
+	saves, both := s.shotList()
+	undos, redos := []*Shot{}, []*Shot{}
+	for _, x := range both {
+		if x.redo() {
+			redos = append(redos, x)
+		} else {
+			undos = append(undos, x)
+		}
+	}
+	out["job"], out["did"], out["saves"], out["undos"], out["redos"], out["places"] = s.jobName, s.did, saves, undos, redos, append([]Place{}, w.Places...)
 	if l := s.a.land(); l != nil && !s.conf.NoLive {
 		out["live"] = l.state()
 	}
@@ -496,6 +500,7 @@ func (s *studio) post(w http.ResponseWriter, r *http.Request) error {
 		err := f(m)
 		if err == nil {
 			m.Queue, s.done, s.ask, s.fresh, s.sunk = nil, "", nil, false, nil
+			s.wary, s.twin = nil, nil
 			s.save()
 		}
 		return err
@@ -594,22 +599,23 @@ func (s *studio) post(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		return edit(func(m *World) error {
-			for i, it := range m.Items {
-				if it.ID == q.ID {
-					if it.Built != nil {
-						m.Gone = append(m.Gone, it.Built.Box)
-						m.dug(it)
-						if sv := s.saved(m); it.Terrain && sv != nil { // what stood on it goes with it
-							sv = sv.copy()
-							s.strip(sv, []Box{it.Built.Box})
-							_ = s.store(m.ID, sv)
-						}
-					}
-					m.Gone = append(m.Gone, it.Stale...)
-					m.Items = append(m.Items[:i], m.Items[i+1:]...)
-					return nil
-				}
+			s.takeOff(m, q.ID)
+			return nil
+		})
+	case "/w/keep": // leave something as it stands in the world, instead of the change that's waiting
+		var q struct {
+			ID, N  int
+			Forget bool // take it off the map as well
+		}
+		if err := decode(&q); err != nil {
+			return err
+		}
+		return edit(func(m *World) error {
+			if q.Forget {
+				s.forgetIt(m, q.ID)
+				return nil
 			}
+			s.keepIt(m, q.ID, q.N)
 			return nil
 		})
 	case "/w/built": // the player says it's already in the world, or wants it built again
@@ -633,7 +639,7 @@ func (s *studio) post(w http.ResponseWriter, r *http.Request) error {
 				}
 			}
 			if q.ID == 0 && !q.Built {
-				m.Gone = nil
+				m.Gone, m.Left = nil, nil
 			}
 			return nil
 		})
@@ -682,6 +688,7 @@ func (s *studio) post(w http.ResponseWriter, r *http.Request) error {
 			return errors.New("Brickie is busy. Pause it first.")
 		}
 		s.done, s.ask, s.fresh, s.sunk = "", nil, false, nil
+		s.wary, s.twin = nil, nil
 		switch q.Do {
 		case "new":
 			n := &World{ID: newID(), Name: strings.TrimSpace(q.Name), Flat: true, Ground: flatGround, Next: 1}
@@ -732,7 +739,10 @@ func (s *studio) post(w http.ResponseWriter, r *http.Request) error {
 		s.save()
 		return nil
 	case "/w/build":
-		var q struct{ Over, Trust, Level, Leave bool }
+		var q struct {
+			answers
+			Leave bool
+		}
 		_ = decode(&q)
 		if q.Leave { // keep building at the height it has now
 			s.mu.Lock()
@@ -740,10 +750,11 @@ func (s *studio) post(w http.ResponseWriter, r *http.Request) error {
 			s.save()
 			s.mu.Unlock()
 		}
-		return s.buildAs(q.Over, q.Trust, q.Level)
+		return s.buildAs(q.answers)
 	case "/w/calm": // put away the finished message or the question
 		s.mu.Lock()
 		s.done, s.ask, s.fresh, s.sunk, s.ai.Err = "", nil, false, nil, ""
+		s.wary, s.twin = nil, nil
 		s.mu.Unlock()
 		return nil
 	case "/w/import":
