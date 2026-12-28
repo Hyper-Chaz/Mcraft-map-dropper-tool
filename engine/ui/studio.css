@@ -42,7 +42,7 @@ body.w{padding:0;max-width:none;overflow:hidden}
 .tile small{color:var(--reed);font-size:13px;line-height:1.3}
 #tilebar{background:var(--deep);padding:12px 14px 12px;display:grid;gap:10px}
 #tb-main{display:grid;gap:11px}
-#tb-ask{display:grid;gap:11px;max-height:54vh;overflow-y:auto}
+#tb-ask{display:grid;grid-auto-rows:max-content;gap:11px;max-height:54vh;overflow-y:auto}
 .tb-head{display:flex;gap:10px;align-items:center;min-height:48px}
 .tb-head>div{flex:1;min-width:0}
 #tb-name{display:block;font:700 21px/1.15 var(--head);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -274,3 +274,50 @@ body.intro #intro{position:fixed;inset:0;z-index:60;display:grid;grid-template-r
 .todo{display:flex;align-items:center;gap:12px;padding:12px 0;box-shadow:inset 0 -1px var(--edge)}
 .todo>span{flex:1;min-width:0;display:grid;gap:3px}
 .todo small{color:var(--reed);line-height:1.35}
+
+/* the map's own tools, named so nobody has to guess */
+.mside{position:absolute;right:12px;top:72px;bottom:10px;display:flex;flex-direction:column;justify-content:space-between;gap:10px;pointer-events:none}
+.mside .mtools{position:static;pointer-events:auto}
+.mtools.named button{width:58px;min-height:54px;gap:2px;align-content:center;font-size:11.5px;font-weight:600;padding:0}
+.mtools.zoom{justify-self:end;align-self:flex-end}
+.mtools.named:not(:has(button:not([hidden]))){visibility:hidden}
+#map{container-type:size}
+@container (max-height:430px){.mtools.zoom button:not(#fit){display:none}}
+@container (max-height:320px){.mtools.zoom{display:none}}
+@container (max-height:250px){.mtools.named button span{display:none}.mtools.named button{min-height:44px;width:48px}}
+#t-world:has(>.faults:not(:empty)) .mside{display:none}
+#t-world:has(#tb-ask:not([hidden])) .mside{display:none}
+.pair{grid-template-columns:minmax(0,auto) minmax(0,1fr)}
+.pair .plain{font-size:14.5px;line-height:1.2}
+/* the main button of a sheet stays in reach however long the sheet is */
+#sheet .foot{position:sticky;bottom:calc(-20px - env(safe-area-inset-bottom));z-index:3;background:var(--deep);padding:12px 0 calc(16px + env(safe-area-inset-bottom));margin-bottom:calc(-20px - env(safe-area-inset-bottom));box-shadow:0 -1px var(--edge)}
+.find{padding:0 16px 10px}
+.find input{width:100%;min-height:48px;border:0;border-radius:0;padding:0 16px 0 46px;font-size:16px;color:var(--mist);clip-path:var(--cut);appearance:none;-webkit-appearance:none;background:var(--bank) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a3bbbc' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.500'/%3E%3Cpath d='M15.500 15.500 20 20'/%3E%3C/svg%3E") 14px 50%/22px no-repeat}
+.find input::placeholder{color:#8aa5a6}
+.pickb{background:var(--bank);color:var(--reed)}
+.pickb[aria-pressed=true]{background:var(--mist);color:var(--deep)}
+#more>.grp{margin-top:26px}#more>.grp:first-child{margin-top:4px}
+#sheet ol+.host,#sheet ol+.go,#sheet .say+.host{margin-top:16px}
+/* the ground view */
+.gv{position:relative;height:216px;clip-path:var(--cut);background:#5c4531;overflow:hidden}
+.gv canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y;cursor:grab}
+.gv .gb{position:absolute;left:0;right:0;height:52px;touch-action:none;cursor:ns-resize}
+.gv .gl{position:absolute;right:10px;top:8px;background:var(--hay);color:var(--ink);font-size:13px;font-weight:700;padding:8px 12px;clip-path:var(--cut);pointer-events:none}
+.gv .gd{position:absolute;left:10px;background:rgba(20,38,44,.86);font-size:12.5px;font-weight:600;padding:3px 9px;pointer-events:none}
+.gt{display:flex;flex-wrap:wrap;gap:8px}.gt .chip{clip-path:var(--cut)}
+.slide{display:flex;gap:12px;align-items:center;font-size:14px;color:var(--reed)}
+.seg.even{display:grid;grid-auto-flow:column;grid-auto-columns:1fr}.seg.even button{padding:4px 6px;font-size:14px;line-height:1.2}
+.slide span{flex:none}
+#sheet ol+.host{margin-top:20px}
+#sheet>div>.top h2{white-space:normal}
+@media (max-height:660px){#tb-ask{gap:8px;max-height:58vh}#tb-ask .opt{padding:10px 14px}#tb-ask h2{font-size:18px}}
+/* A phone on its side: the map on the left, its buttons on the right. */
+@media (orientation:landscape) and (max-height:520px){
+#t-world{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,40%);grid-template-rows:minmax(0,1fr)}
+#t-world #map{grid-area:1/1;height:auto;min-height:0}
+#t-world #tilebar{grid-area:1/2;min-height:0;overflow-y:auto;align-content:start}
+#t-world .bar,#t-world>.faults{right:calc(max(300px,40%))}
+#tb-ask{max-height:none;overflow:visible}
+.mside{top:66px;right:10px}#tb-go .pair{grid-template-columns:1fr}#tb-go .pair .go{order:-1}#t-world{max-width:none}
+#t-world .bar .cons span{max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+}

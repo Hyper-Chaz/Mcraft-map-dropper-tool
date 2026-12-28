@@ -36,6 +36,7 @@ type hands struct {
 	ids     map[protocol.BlockPos]uint32         // the number the console last gave for the block in a place
 	known   map[State]uint32                     // the console's own number for a block, once it's been seen
 	why     string                               // how the last thing that failed went wrong
+	plants  int                                  // signs that only took their text once Brickie put them up himself
 }
 
 // The console ignores a click that names the wrong block, and it names blocks by number. The numbers shift with every game
@@ -254,25 +255,19 @@ func (p *hands) hold(ctx context.Context, by commander, item string, data int16)
 	return p.until(ctx, 2*time.Second, func() bool { return p.held.Stack.Count > 0 })
 }
 
-// sign writes on one sign. It reports whether the console kept the text.
+// sign writes on one sign. It reports whether the console kept the text. First Brickie taps the sign that's there, as a
+// player does to edit it. If that doesn't work he takes it down and puts it up again himself, as the game opens a sign for
+// whoever placed it.
 func (p *hands) sign(ctx context.Context, by commander, j handJob) bool {
-	l := lookOf(j.Block)
-	nx, nz := 0.0, 1.0 // which way its front looks
-	if l.Face >= 0 {
-		d := [4][2]float64{{0, -1}, {1, 0}, {0, 1}, {-1, 0}}[l.Face]
-		nx, nz = d[0], d[1]
-	} else if g := propsOf(j.Block.Props)["ground_sign_direction"]; g != "" {
-		a := float64(atoi(g)) * math.Pi / 8
-		nx, nz = -math.Sin(a), math.Cos(a)
-	}
+	nx, nz := signFront(j.Block)
 	cx, cy, cz := float64(j.X)+.5, float64(j.Y)+.5, float64(j.Z)+.5
 	at := protocol.BlockPos{j.X, j.Y, j.Z}
 	feet := float64(j.Y) - .6
-	if l.Face < 0 { // on the ground, not in it
+	if lookOf(j.Block).Face < 0 { // on the ground, not in it
 		feet = float64(j.Y)
 	}
 	done, id := true, uint32(0)
-	for n, side := range []struct {
+	for _, side := range []struct {
 		front bool
 		text  string
 	}{{true, j.Text}, {false, j.Back}} {
@@ -288,77 +283,242 @@ func (p *hands) sign(ctx context.Context, by commander, j handJob) bool {
 			p.note("sign at %v: %v", at, err)
 			return false
 		}
-		if n == 0 || id == 0 {
-			id = p.number(ctx, by, at, j.Block, "air")
-		}
-		p.mu.Lock()
-		delete(p.opened, at)
-		p.mu.Unlock()
 		face := map[[2]float64]int32{{0, -1}: 2, {0, 1}: 3, {-1, 0}: 4, {1, 0}: 5}[[2]float64{math.Round(nx), math.Round(nz)}]
 		if face == 0 {
 			face = 3
 		}
-		if p.click(at, face, id) != nil {
-			return false
-		}
-		front := side.front
-		if !p.until(ctx, 2500*time.Millisecond, func() (ok bool) { front, ok = p.opened[at]; return }) {
-			p.why = whyIgnored
-			p.note("sign at %v: tapped it as %d, and it didn't open", at, id)
-			return false
-		}
-		time.Sleep(250 * time.Millisecond) // the sign's own record follows
-		words := func(s string) map[string]any {
-			return map[string]any{"Text": s, "TextOwner": "", "SignTextColor": int32(-16777216), "IgnoreLighting": uint8(0), "HideGlowOutline": uint8(0), "PersistFormatting": uint8(1), "FilteredText": ""}
-		}
-		kind := "Sign"
-		if strings.Contains(j.Block.Name, "hanging") {
-			kind = "HangingSign"
-		}
-		key := map[bool]string{true: "FrontText", false: "BackText"}[side.front]
-		// Send back the console's own record of the sign with one side's text changed, as the game does. Without one, make it up.
-		p.mu.Lock()
-		rec := p.records[at]
-		_, own := rec[key].(map[string]any)
-		out := map[string]any{"id": kind, "x": j.X, "y": j.Y, "z": j.Z, "IsWaxed": uint8(0), "LockedForEditingBy": p.conn.GameData().EntityUniqueID, "FrontText": words(clip(j.Text)), "BackText": words("")}
-		if own {
-			out = map[string]any{}
-			for k, v := range rec {
-				out[k] = v
+		tap := func() bool { // opens the sign that's there
+			if id == 0 {
+				id = p.number(ctx, by, at, j.Block, "air")
 			}
-			s := map[string]any{}
-			for k, v := range rec[key].(map[string]any) {
-				s[k] = v
+			p.forgetSign(at)
+			if p.click(at, face, id) != nil {
+				return false
 			}
-			out[key] = s
+			if !p.wasOpened(ctx, at) {
+				p.why = whyIgnored
+				p.note("sign at %v: tapped it as %d, and it didn't open", at, id)
+				return false
+			}
+			return true
 		}
-		had, _ := out[key].(map[string]any)["Text"].(string)
-		already := own && strings.TrimSpace(had) == strings.TrimSpace(clip(side.text)) // an earlier try did it, unannounced
-		out[key].(map[string]any)["Text"] = clip(side.text)
-		delete(p.records, at)
-		err := p.conn.WritePacket(&packet.BlockActorData{Position: at, NBTData: out})
-		p.mu.Unlock()
-		if err != nil {
-			return false
+		ok := false
+		if !side.front || p.plants < 2 { // once putting signs up is what works here, it goes first
+			ok = tap() && p.write(ctx, by, j, side.front, side.text)
 		}
-		if front != side.front {
-			p.note("sign at %v: the console opened its other side", at)
+		if !ok && side.front && ctx.Err() == nil && p.ctx.Err() == nil {
+			if p.plant(ctx, by, j) && p.write(ctx, by, j, true, side.text) {
+				ok = true
+				p.plants++
+			}
 		}
-		kept := already || p.until(ctx, 2500*time.Millisecond, func() bool {
-			s, _ := p.records[at][key].(map[string]any)
-			t, _ := s["Text"].(string)
-			return strings.TrimSpace(t) == strings.TrimSpace(clip(side.text))
-		})
-		if !kept {
-			p.mu.Lock()
-			rec := p.records[at]
-			p.mu.Unlock()
-			p.why = whyLost
-			p.note("sign at %v: opened and written (from the console's record: %v), then the console sent back %v", at, own, rec)
-		}
-		done = kept && done
+		done = ok && done
 	}
 	return done
+}
+
+// signFront is the way a sign's front looks.
+func signFront(st State) (nx, nz float64) {
+	if l := lookOf(st); l.Face >= 0 {
+		d := [4][2]float64{{0, -1}, {1, 0}, {0, 1}, {-1, 0}}[l.Face]
+		return d[0], d[1]
+	} else if g := propsOf(st.Props)["ground_sign_direction"]; g != "" {
+		a := float64(atoi(g)) * math.Pi / 8
+		return -math.Sin(a), math.Cos(a)
+	}
+	return 0, 1
+}
+
+func (p *hands) forgetSign(at protocol.BlockPos) {
+	p.mu.Lock()
+	delete(p.opened, at)
+	p.mu.Unlock()
+}
+
+func (p *hands) wasOpened(ctx context.Context, at protocol.BlockPos) bool {
+	return p.until(ctx, 2500*time.Millisecond, func() (ok bool) { _, ok = p.opened[at]; return })
+}
+
+// write puts text on one side of a sign the console has opened, and checks that it stayed.
+func (p *hands) write(ctx context.Context, by commander, j handJob, front bool, text string) bool {
+	at := protocol.BlockPos{j.X, j.Y, j.Z}
+	time.Sleep(250 * time.Millisecond) // the sign's own record follows
+	words := func(s string) map[string]any {
+		return map[string]any{"Text": s, "TextOwner": "", "SignTextColor": int32(-16777216), "IgnoreLighting": uint8(0), "HideGlowOutline": uint8(0), "PersistFormatting": uint8(1), "FilteredText": ""}
+	}
+	kind := "Sign"
+	if strings.Contains(j.Block.Name, "hanging") {
+		kind = "HangingSign"
+	}
+	key := map[bool]string{true: "FrontText", false: "BackText"}[front]
+	// Send back the console's own record of the sign with one side's text changed, as the game does. Without one, make it up.
+	p.mu.Lock()
+	rec, shown := p.records[at], p.opened[at]
+	_, own := rec[key].(map[string]any)
+	out := map[string]any{"id": kind, "x": j.X, "y": j.Y, "z": j.Z, "IsWaxed": uint8(0), "LockedForEditingBy": p.conn.GameData().EntityUniqueID, "FrontText": words(clip(j.Text)), "BackText": words("")}
+	if own {
+		out = map[string]any{}
+		for k, v := range rec {
+			out[k] = v
+		}
+		s := map[string]any{}
+		for k, v := range rec[key].(map[string]any) {
+			s[k] = v
+		}
+		out[key] = s
+	}
+	had, _ := out[key].(map[string]any)["Text"].(string)
+	already := own && strings.TrimSpace(had) == strings.TrimSpace(clip(text)) // an earlier try did it, unannounced
+	out[key].(map[string]any)["Text"] = clip(text)
+	delete(p.records, at)
+	err := p.conn.WritePacket(&packet.BlockActorData{Position: at, NBTData: out})
+	p.mu.Unlock()
+	if err != nil {
+		return false
+	}
+	if front != shown {
+		p.note("sign at %v: the console opened its other side", at)
+	}
+	if already || p.until(ctx, 1200*time.Millisecond, func() bool {
+		s, _ := p.records[at][key].(map[string]any)
+		t, _ := s["Text"].(string)
+		return strings.TrimSpace(t) == strings.TrimSpace(clip(text))
+	}) {
+		return true
+	}
+	// Not every console tells whoever wrote it, so look at the sign itself.
+	got, known := p.reads(ctx, at, front)
+	if known && strings.TrimSpace(got) == strings.TrimSpace(clip(text)) {
+		return true
+	}
+	p.mu.Lock()
+	rec = p.records[at]
+	p.mu.Unlock()
+	p.why = whyLost
+	p.note("sign at %v: opened and written (from the console's record: %v), then the console sent back %v, and the sign itself says %q (seen: %v)", at, own, rec, got, known)
+	return false
+}
+
+// reads looks up what a sign in the world says.
+func (p *hands) reads(ctx context.Context, at protocol.BlockPos, front bool) (string, bool) {
+	if p.bot == nil || p.bot.live == nil {
+		return "", false
+	}
+	b := Box{at[0], at[2], at[0], at[2], 0}
+	if p.bot.live.gather(ctx, p.bot, b, func(int, int) {}) != nil {
+		return "", false
+	}
+	_, l := p.bot.live.volume(b)
+	for _, e := range l {
+		if e.Kind == "sign" && e.X == at[0] && e.Y == at[1] && e.Z == at[2] {
+			if front {
+				return e.Text, true
+			}
+			return e.Back, true
+		}
+	}
+	return "", true
+}
+
+// signItem is the item that puts up a sign block. Hanging signs have several ways to hang, so they're left out.
+func signItem(st State) string {
+	n := strings.TrimPrefix(st.Name, "minecraft:")
+	if strings.Contains(n, "hanging") {
+		return ""
+	}
+	for _, end := range []string{"standing_sign", "wall_sign"} {
+		if w, ok := strings.CutSuffix(n, end); ok {
+			switch w {
+			case "":
+				return "oak_sign"
+			case "darkoak_":
+				return "dark_oak_sign"
+			}
+			return w + "sign"
+		}
+	}
+	return ""
+}
+
+// plant takes a sign down and puts the same one up by hand, so that the console opens it for writing. If it doesn't come
+// out the same, the first one goes back.
+func (p *hands) plant(ctx context.Context, by commander, j handJob) bool {
+	item := signItem(j.Block)
+	if item == "" || p.bot == nil || p.bot.live == nil {
+		return false
+	}
+	nx, nz := signFront(j.Block)
+	at := protocol.BlockPos{j.X, j.Y, j.Z}
+	base, face := protocol.BlockPos{j.X, j.Y - 1, j.Z}, int32(1)
+	if lookOf(j.Block).Face >= 0 {
+		base = protocol.BlockPos{j.X - int32(nx), j.Y, j.Z - int32(nz)}
+		face = map[[2]int32]int32{{0, -1}: 2, {0, 1}: 3, {-1, 0}: 4, {1, 0}: 5}[[2]int32{int32(nx), int32(nz)}]
+	}
+	b := Box{base[0], base[2], base[0], base[2], 0}
+	if p.bot.live.gather(ctx, p.bot, b, func(int, int) {}) != nil {
+		return false
+	}
+	v, _ := p.bot.live.volume(b)
+	under := v.States[v.At(base[0], base[1], base[2])]
+	if v.At(base[0], base[1], base[2]) == 0 || !p.hold(ctx, by, item, 0) {
+		return false
+	}
+	defer p.empty(ctx, by)
+	back := func() {
+		for try := 0; try < 8; try++ {
+			if r, err := by.Do(ctx, setblock(at, j.Block), 5*time.Second); err != nil || judge(r) == vDone {
+				return
+			}
+			time.Sleep(150 * time.Millisecond)
+		}
+	}
+	for try := 0; try < 2; try++ {
+		id := p.guess(under)
+		if try > 0 { // ask the console what it calls the block behind the sign
+			if holds(under) {
+				break
+			}
+			swap := "stone"
+			if strings.HasSuffix(under.Name, ":stone") {
+				swap = "dirt"
+			}
+			if n := p.number(ctx, by, base, under, swap); n == id {
+				break
+			} else {
+				id = n
+			}
+		}
+		if _, err := by.Do(ctx, setblock(at, State{Name: "air"}), 5*time.Second); err != nil {
+			back()
+			return false
+		}
+		time.Sleep(110 * time.Millisecond)
+		p.mu.Lock()
+		delete(p.opened, at)
+		delete(p.records, at)
+		p.mu.Unlock()
+		if p.click(base, face, id) == nil && p.wasOpened(ctx, at) {
+			r, err := by.Do(ctx, strings.Replace(setblock(at, j.Block), "/setblock", "/testforblock", 1), 5*time.Second)
+			if err == nil && judge(r) == vDone {
+				return true
+			}
+			p.note("sign at %v: put up by hand, but it came out differently: %s", at, r.message)
+			back()
+			return false
+		}
+		p.note("sign at %v: tapped the %s behind or under it as %d with a %s, and no sign opened", at, under.Name, id, item)
+	}
+	back()
+	return false
+}
+
+// empty puts away whatever the builder is holding.
+func (p *hands) empty(ctx context.Context, by commander) {
+	_, _ = by.Do(ctx, "/clear @s", 5*time.Second)
+	p.until(ctx, time.Second, func() bool { return p.held.Stack.Count == 0 })
+	p.mu.Lock()
+	p.held = protocol.ItemInstance{}
+	p.mu.Unlock()
 }
 
 func clip(s string) string {

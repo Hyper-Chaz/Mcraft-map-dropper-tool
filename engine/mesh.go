@@ -427,8 +427,8 @@ func (m *Model) tile(x1, z1, x2, z2 int32, lod int, grass bool, cut int32) ([]by
 		id := uint16(len(lk))
 		lk = append(lk, lookOf(State{Name: "minecraft:grass_block"}))
 		if m.Ground >= g.y0 && m.Ground < g.y0+g.h-2 {
-			for i, e := g.at(-pad, m.Ground, -pad), g.at(-pad, m.Ground, -pad)+g.w*g.d; i < e; i++ {
-				if g.id[i] == 0 {
+			for i, n := g.at(-pad, m.Ground, -pad), int32(0); n < int32(g.w*g.d); i, n = i+1, n+1 {
+				if g.id[i] == 0 && !(m.digs && m.overSome(w, x1-pad+n%int32(g.w), z1-pad+n/int32(g.w))) {
 					g.id[i] = id
 				}
 			}
@@ -887,6 +887,16 @@ func (g *cells) light(lk []look, W, D int32) (lw, ld, lh int32, out []byte) {
 	return
 }
 
+// overSome says whether a column has any of the model's blocks below its ground, so what's empty there is dug out.
+func (m *Model) overSome(w Win, x, z int32) bool {
+	for y := m.Ground - 1; y >= 0; y-- {
+		if w.At(x, y, z) != 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // lawn draws the world's own grass as flat ground, for simplified tiles.
 func (m *Model) lawn(q *mesher, w Win, x1, z1, x2, z2 int32) {
 	k := skinOf(lookOf(State{Name: "minecraft:grass_block"}), true)
@@ -897,12 +907,12 @@ func (m *Model) lawn(q *mesher, w Win, x1, z1, x2, z2 int32) {
 	for z := z1; z <= z2; z++ {
 		var row []run
 		for x := x1; x <= x2; {
-			if w.At(x, m.Ground, z) != 0 {
+			if w.At(x, m.Ground, z) != 0 || m.digs && m.overSome(w, x, z) {
 				x++
 				continue
 			}
 			n := int32(1)
-			for x+n <= x2 && w.At(x+n, m.Ground, z) == 0 {
+			for x+n <= x2 && w.At(x+n, m.Ground, z) == 0 && !(m.digs && m.overSome(w, x+n, z)) {
 				n++
 			}
 			row = append(row, run{x - x1, n, z - z1, 1})

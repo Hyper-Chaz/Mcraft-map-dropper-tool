@@ -36,7 +36,7 @@ type Entry struct {
 }
 
 func openStudio(a *app) *studio {
-	s := &studio{a: a, dir: filepath.Join(a.dir, "studio")}
+	s := &studio{a: a, dir: filepath.Join(a.dir, "studio"), deeps: map[string]*depths{}}
 	_ = os.MkdirAll(filepath.Join(s.dir, "lib"), 0o755)
 	read := func(n string, v any) {
 		if b, err := os.ReadFile(filepath.Join(s.dir, n)); err == nil {
@@ -54,13 +54,17 @@ func openStudio(a *app) *studio {
 	if s.conf.Console == "" {
 		s.conf.Console = "xbox"
 	}
+	s.noteKinds()
 	s.loadShots()
 	go s.loadDraft()
 	return s
 }
 
 func (s *studio) saveConf() { _ = writeJSON(filepath.Join(s.dir, "config.json"), s.conf) }
-func (s *studio) saveLib()  { _ = writeJSON(filepath.Join(s.dir, "library.json"), s.lib) }
+func (s *studio) saveLib() {
+	_ = writeJSON(filepath.Join(s.dir, "library.json"), s.lib)
+	s.noteKinds()
+}
 
 func (s *studio) loadEntry(src Source) (*Model, error) {
 	if strings.ContainsAny(src.ID, `/\.`) {
@@ -132,6 +136,14 @@ func (s *studio) importMap(name string, area Area, replace string) error {
 			return err
 		}
 	}
+	s.a.say("Working out where its ground is")
+	if d, err := s.depthsFor(e.ID); err == nil {
+		if g, _ := d.ground(); g != e.Ground {
+			if err := s.setGround(e.ID, g); err != nil {
+				return err
+			}
+		}
+	}
 	s.mu.Lock()
 	s.last, s.lastName = e.ID, name
 	s.mu.Unlock()
@@ -158,6 +170,7 @@ func (s *studio) drop(id string) {
 			_ = os.Remove(filepath.Join(s.dir, "lib", id+".vol"))
 			_ = os.RemoveAll(filepath.Join(s.dir, "lib", id))
 			_ = os.Remove(filepath.Join(s.dir, "lib", id+".json"))
+			_ = os.Remove(s.deepFile(id))
 			s.cache.forget(id)
 			s.drawn.forget(id)
 			break
@@ -176,12 +189,21 @@ func (s *studio) state() map[string]any {
 		Y      int32  `json:"y"`
 		Cut    int32  `json:"cut"` // layers that fall below the bottom of the world
 		Can    bool   `json:"can"` // it could be blended into the land
+		Fix    bool   `json:"fix"` // its open spaces below ground were filled in, or left out
 	}
 	items := []item{}
 	for _, it := range w.layered() {
 		i := item{Item: it, Status: s.status(w, it), Y: s.level(w, it), Can: it.canFit()}
-		if w.Flat && !it.Terrain {
+		if it.Src.digs() {
+			i.Cut = max(0, it.Src.Down-(i.Y-w.floor()))
+		} else if w.Flat && !it.Terrain {
 			i.Cut = max(0, w.deepest(it)-1-(i.Y-it.Base)) // in a Classic Flat world the bottom layer is bedrock either way
+		}
+		if it.Src.Kind == "lib" && it.Src.Down == 0 && it.Built != nil { // from before MapDrop dug anything out
+			if d := s.knownDepths(it.Src.ID); d != nil {
+				_, deep := d.need(it.Base)
+				i.Fix = d.blocked(it.Base, max(2, min(deep, i.Y-w.floor()))) > 0
+			}
 		}
 		items = append(items, i)
 	}
@@ -192,8 +214,8 @@ func (s *studio) state() map[string]any {
 	todo := s.pending(w)
 	dirty := len(todo)
 	out := map[string]any{
-		"world":  map[string]any{"id": w.ID, "name": w.Name, "host": w.Host, "flat": w.Flat, "ground": w.Ground, "deep": w.Kind != "", "items": items, "gone": len(w.Gone), "dirty": dirty, "todo": todo, "paused": w.Queue != nil && !s.on},
-		"worlds": worlds, "library": s.lib, "on": s.on, "progress": s.prog, "finished": s.done == w.ID, "ask": s.ask, "chests": s.chests, "kept": s.kept, "fresh": s.fresh, "sunk": s.sunk, "wary": s.wary, "twin": s.twin, "last": s.last,
+		"world":  map[string]any{"id": w.ID, "name": w.Name, "host": w.Host, "flat": w.Flat, "ground": w.Ground, "deep": w.Kind != "", "room": w.Ground - w.floor(), "items": items, "gone": len(w.Gone), "dirty": dirty, "todo": todo, "paused": w.Queue != nil && !s.on},
+		"worlds": worlds, "library": s.lib, "on": s.on, "progress": s.prog, "finished": s.done == w.ID, "ask": s.ask, "chests": s.chests, "kept": s.kept, "fresh": s.fresh, "sunk": s.sunk, "wary": s.wary, "twin": s.twin, "short": s.short, "last": s.last,
 		"details": !s.conf.NoDetails, "report": w.Report.words(), "owed": w.Report.left(), "console": s.conf.console(), "gentle": s.gentle(),
 	}
 	if q := w.Queue; q != nil {
@@ -262,7 +284,7 @@ func (s *studio) get(w http.ResponseWriter, r *http.Request) bool {
 		_ = json.NewEncoder(w).Encode(s.state())
 	case "/w/catalog":
 		_ = json.NewEncoder(w).Encode(map[string]any{"presets": presets, "biomes": biomeList(), "version": version})
-	case "/w/scene", "/w/tile", "/w/top.png", "/w/close.png", "/w/pick", "/w/at", "/w/layer.png", "/w/materials", "/w/estimate":
+	case "/w/scene", "/w/tile", "/w/top.png", "/w/close.png", "/w/pick", "/w/at", "/w/layer.png", "/w/materials", "/w/estimate", "/w/deep", "/w/slice.png":
 		s.look(w, r)
 	case "/w/ai/prompt":
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -367,6 +389,57 @@ func (s *studio) look(w http.ResponseWriter, r *http.Request) {
 	reply := func(v any) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(v)
+	}
+	if r.URL.Path == "/w/deep" { // what a library map has below ground
+		src, err := readSource(r)
+		if err != nil || src.Kind != "lib" {
+			bad(errors.New("That isn't in the library."))
+			return
+		}
+		d, err := s.depthsFor(src.ID)
+		if err != nil {
+			bad(err)
+			return
+		}
+		g, sure := d.ground()
+		line := src.Line - 1
+		if line < 0 {
+			s.mu.Lock()
+			if e := s.entry(src.ID); e != nil {
+				line = e.Ground
+			}
+			s.mu.Unlock()
+		}
+		line = max(0, min(d.H-1, line))
+		needs := make([]int32, d.H) // how deep it was built, for each layer that could be the ground
+		for y := range needs {
+			_, needs[y] = d.need(int32(y))
+		}
+		built, _ := d.need(line)
+		low := max(0, line-max(1, needs[line]))
+		reply(map[string]any{"h": d.H, "line": line, "best": g, "sure": sure, "needs": needs, "built": built, "row": d.Row[low], "col": d.Col[low]})
+		return
+	}
+	if r.URL.Path == "/w/slice.png" {
+		src, err := readSource(r)
+		if err != nil {
+			bad(err)
+			return
+		}
+		rot, _ := strconv.Atoi(q.Get("rot"))
+		m, err := s.model(Source{Kind: src.Kind, ID: src.ID, Size: src.Size, Style: src.Style, V: src.V, W: src.W, D: src.D, Hills: src.Hills, Seed: src.Seed, Bare: src.Bare}, rot)
+		if err != nil {
+			bad(err)
+			return
+		}
+		b, err := m.slice(q.Get("along"), num("at"))
+		if err != nil {
+			bad(err)
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(b)
+		return
 	}
 	if r.URL.Path == "/w/estimate" {
 		src, err := readSource(r)
@@ -497,9 +570,10 @@ func (s *studio) post(w http.ResponseWriter, r *http.Request) error {
 			return errors.New("Brickie is busy. Pause it before you change the map.")
 		}
 		m := s.world()
+		s.letGo(m) // a build that's paused was planned from the map as it is now
 		err := f(m)
 		if err == nil {
-			m.Queue, s.done, s.ask, s.fresh, s.sunk = nil, "", nil, false, nil
+			s.done, s.ask, s.fresh, s.sunk = "", nil, false, nil
 			s.wary, s.twin = nil, nil
 			s.save()
 		}
@@ -523,6 +597,9 @@ func (s *studio) post(w http.ResponseWriter, r *http.Request) error {
 			Rot    int
 		}
 		if err := decode(&q); err != nil {
+			return err
+		}
+		if err := s.settleSource(&q.Src); err != nil {
 			return err
 		}
 		return edit(func(m *World) error {
@@ -555,6 +632,15 @@ func (s *studio) post(w http.ResponseWriter, r *http.Request) error {
 		}
 		if err := decode(&q); err != nil {
 			return err
+		}
+		if q.X == nil && q.Z == nil && q.Lift == nil && q.Rot == nil && q.Src == nil && q.Fit == nil && q.Name != nil { // only its name
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			if it, n := s.world().item(q.ID), strings.TrimSpace(*q.Name); it != nil && n != "" {
+				it.Name = n
+				s.save()
+			}
+			return nil
 		}
 		return edit(func(m *World) error {
 			it := m.item(q.ID)
@@ -660,6 +746,8 @@ func (s *studio) post(w http.ResponseWriter, r *http.Request) error {
 			s.prog = Progress{}
 		}
 		return nil
+	case "/w/stop": // end a paused build where it is
+		return s.stopHere()
 	case "/w/restart": // build everything again from the first step
 		var q struct{ Fresh bool } // in a new, empty world, rather than over what's there
 		if err := decode(&q); err != nil {
@@ -836,33 +924,19 @@ func (s *studio) post(w http.ResponseWriter, r *http.Request) error {
 			if s.on {
 				return errors.New("Brickie is busy. Pause it first.")
 			}
-			m.Ground = max(0, min(m.H-1, *q.Ground))
-			if t, err := openTiles(filepath.Join(s.dir, "lib", q.ID)); err == nil {
-				t.Ground = m.Ground
-				if err := t.save(); err != nil {
-					return err
-				}
-			} else if err := m.save(filepath.Join(s.dir, "lib", q.ID+".vol")); err != nil {
+			if err := s.regroundLocked(e, m, *q.Ground); err != nil {
 				return err
 			}
-			e.Ground = m.Ground
-			s.cache.forget(q.ID)
-			s.drawn.forget(q.ID)
 			s.saveLib()
-			for _, w := range s.W {
-				for _, it := range w.Items {
-					if it.Src.Kind == "lib" && it.Src.ID == q.ID {
-						if it.Built != nil && it.Base != m.Ground { // what's in the world no longer matches
-							it.Stale, it.Partial = append(it.Stale, it.Built.Box), true
-						}
-						_ = s.measure(it)
-						w.Queue = nil
-					}
-				}
-			}
 			s.save()
 		}
 		return nil
+	case "/w/dig": // clear the tunnels and cellars of a map that was built before MapDrop dug them out
+		var q struct{ ID int }
+		if err := decode(&q); err != nil {
+			return err
+		}
+		return s.fixUnder(q.ID)
 	case "/w/adopt":
 		return s.adopt()
 	case "/w/conf":
@@ -1115,7 +1189,7 @@ func (s *studio) adopt() error {
 		it.Lift = lo[1] + off[1] + m.Ground - w.Ground
 		w.Items = append(w.Items, it)
 		it.Built = s.snap(w, it)
-		w.Queue = nil
+		s.letGo(w)
 		s.added = it.ID
 		s.save()
 		return nil
@@ -1125,6 +1199,7 @@ func (s *studio) adopt() error {
 // export writes a .mcworld of a design, a library entry or the whole map, and returns the file's name in our folder.
 func (s *studio) export(what string, src Source) (string, string, error) {
 	var m *Model
+	deep := int32(0) // how far down a library map was built
 	var err error
 	switch what {
 	case "draft":
@@ -1143,6 +1218,11 @@ func (s *studio) export(what string, src Source) (string, string, error) {
 		c.ID = ""   // only the plan, without what was saved of the player's world
 		if c.Flat { // the file is a Classic Flat world, whatever the console's is
 			c.Ground, c.Kind, c.Dug = flatGround, "", nil
+			for _, it := range c.Items { // there's hardly anything under it, so what goes deep is raised to fit
+				if it.Src.digs() && !it.Src.Trim {
+					it.Src.Raise = true
+				}
+			}
 		}
 		_, b, err := s.composite(c)
 		if err != nil {
@@ -1152,6 +1232,13 @@ func (s *studio) export(what string, src Source) (string, string, error) {
 		return s.writeWorld(s, c, b, [3]int32{(b.X1 + b.X2) / 2, c.Ground + 1, b.Z2 + 4})
 	default:
 		if m, err = s.model(src, 0); err == nil {
+			if src.Kind == "lib" {
+				deep = 2
+				if d, err := s.depthsFor(src.ID); err == nil {
+					built, _ := d.need(m.Ground)
+					deep = max(2, built)
+				}
+			}
 			s.mu.Lock()
 			if e := s.entry(src.ID); e != nil {
 				c := *m
@@ -1167,11 +1254,20 @@ func (s *studio) export(what string, src Source) (string, string, error) {
 	w := &World{Name: m.Name, Flat: true, Ground: flatGround}
 	one := &studio{a: s.a}
 	k := Source{Kind: "one"}
+	if deep > 0 {
+		k = Source{Kind: "lib", ID: "one"}
+		s.mu2.Lock()
+		one.kinds = map[string]bool{"one": s.kinds[src.ID]}
+		s.mu2.Unlock()
+	}
 	b, _ := json.Marshal(k)
 	_, _ = one.cache.get(string(b)+"#0", func() (*Model, error) { return m, nil })
+	if deep > 0 {
+		k.Line, k.Down, k.Raise = m.Ground+1, deep, true
+	}
 	w.Items = []*Item{{ID: 1, Name: m.Name, Src: k, W: m.W, H: m.H, D: m.D, Base: m.Ground, Terrain: m.Terrain}}
 	bx := w.Items[0].box()
-	bx.Top = min(319, flatGround-m.Ground+m.H-1)
+	bx.Top = min(319, one.level(w, w.Items[0])-m.Ground+m.H-1)
 	return s.writeWorld(one, w, bx, [3]int32{m.W / 2, flatGround + 1, m.D + 4})
 }
 
@@ -1302,4 +1398,50 @@ func (a *app) voice(t string) string {
 		n = "console"
 	}
 	return strings.ReplaceAll(t, "Xbox", n)
+}
+
+// setGround changes which layer of a library map is its ground.
+func (s *studio) setGround(id string, g int32) error {
+	m, err := s.loadEntry(Source{ID: id})
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	e := s.entry(id)
+	if e == nil {
+		return errors.New("That isn't in the library any more.")
+	}
+	if err := s.regroundLocked(e, m, g); err != nil {
+		return err
+	}
+	s.saveLib()
+	return nil
+}
+
+// regroundLocked is setGround with everything to hand. s.mu is held.
+func (s *studio) regroundLocked(e *Entry, m *Model, g int32) error {
+	m.Ground = max(0, min(m.H-1, g))
+	if t, err := openTiles(filepath.Join(s.dir, "lib", e.ID)); err == nil {
+		t.Ground = m.Ground
+		if err := t.save(); err != nil {
+			return err
+		}
+	} else if err := m.save(filepath.Join(s.dir, "lib", e.ID+".vol")); err != nil {
+		return err
+	}
+	for _, w := range s.W { // builds that went by the old ground keep it
+		for _, it := range w.Items {
+			if it.Src.Kind == "lib" && it.Src.ID == e.ID && it.Src.Line == 0 {
+				it.Src.Line = e.Ground + 1
+				if it.Built != nil && it.Built.Src.ID == e.ID {
+					it.Built.Src.Line = e.Ground + 1
+				}
+			}
+		}
+	}
+	e.Ground = m.Ground
+	s.cache.forget(e.ID)
+	s.drawn.forget(e.ID)
+	return nil
 }

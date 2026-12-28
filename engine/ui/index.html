@@ -57,7 +57,7 @@ footer>div{max-width:520px;margin:0 auto}
   <div class="faults"></div>
   <div id="map"><canvas id="mapc" role="img" aria-label="Your world from above, north at the top"></canvas><div id="blank" hidden></div>
     <button id="livesw" role="switch" aria-checked="true"><span>Live</span><i></i></button>
-    <div class="mtools"><button id="who" aria-label="Find the next player" hidden></button><button id="undob" aria-label="Undo the last change" hidden></button><button id="areab" aria-label="Pick an area" hidden></button><button id="fit" aria-label="Show everything"></button><button id="zin" aria-label="Zoom in"></button><button id="zout" aria-label="Zoom out"></button></div></div>
+    <div class="mside"><div class="mtools named"><button id="who" aria-label="Find the next player" hidden></button><button id="areab" aria-label="Pick an area to work on" hidden></button><button id="undob" aria-label="Undo the last change" hidden></button></div><div class="mtools zoom"><button id="fit" aria-label="Show everything"></button><button id="zin" aria-label="Zoom in"></button><button id="zout" aria-label="Zoom out"></button></div></div></div>
   <div id="tilebar"><div id="tb-ask" hidden></div><div id="tb-area" hidden></div>
     <div id="tb-main"><div class="tb-head"><div aria-live="polite"><b id="tb-name"></b><span id="tb-say"></span></div><button class="chip" id="tb-x" hidden></button></div><div class="meter" id="tb-meter" hidden><i></i></div><div class="tools" id="tb-acts"></div><div id="tb-go"></div></div></div>
 </div>
@@ -67,7 +67,8 @@ footer>div{max-width:520px;margin:0 auto}
 </div>
 <div class="scr" id="t-library" hidden>
   <div class="bar"><h1>Library</h1><button class="chip" id="openf">Open a file</button></div><div class="faults"></div>
-  <div class="seg" id="libseg"><button data-k="ready" aria-pressed="true">Ready-made</button><button data-k="biomes">Biomes</button><button data-k="mine">My maps</button><button data-k="get">Download</button></div>
+  <div class="find"><input type="search" id="libq" placeholder="Search builds, land and your maps" aria-label="Search the library" autocomplete="off"></div>
+  <div class="seg" id="libseg"><button data-k="ready" aria-pressed="true">Ready-made</button><button data-k="biomes">Land</button><button data-k="mine">My maps</button><button data-k="get">Download</button></div>
   <div class="scroll"><p class="warnbox" id="aimnote" hidden></p><p class="warnbox" id="libbusy" hidden></p><div id="libs"></div></div>
 </div>
 <div class="scr" id="t-cmd" hidden>
@@ -88,7 +89,7 @@ footer>div{max-width:520px;margin:0 auto}
       <div id="d-info" class="gap" style="margin-top:14px"></div>
       <div id="d-done" class="gap" hidden>
         <button class="go" id="d-build">Build it in my world</button>
-        <div class="two"><button class="plain" id="d-add">Add to my builds</button><button class="plain" id="d-file">Save as a file</button></div>
+        <div class="two"><button class="plain" id="d-add">Place it on the map</button><button class="plain" id="d-file">Save as a world file</button></div>
         <label class="f">Change something<textarea id="ref" style="min-height:76px" placeholder="Make the roof steeper and add a balcony over the door"></textarea></label>
         <button class="plain" id="d-ref">Make this change</button>
         <div class="two"><button class="link" id="d-full">Look closer</button><button class="link" id="d-new2">Start a new design</button></div>
@@ -165,6 +166,7 @@ footer>div{max-width:520px;margin:0 auto}
 <script src="inspect.js"></script>
 <script src="commands.js"></script>
 <script src="area.js"></script>
+<script src="ground.js"></script>
 <script src="intro.js"></script>
 <script>
 window.C='console';

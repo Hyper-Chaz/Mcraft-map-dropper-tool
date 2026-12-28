@@ -1,5 +1,19 @@
 # Changes
 
+## 0.14.0
+
+- **Maps that go underground are built properly.** Tunnels, cuttings, cellars and mines are dug out as they are in the map. Before this, open space below ground was left full of earth, so a rail in a cutting ended up under grass.
+- **Ground level, worked out for you.** MapDrop finds where a map's own ground is and how far down things are built. Open a map in the Library to see it cut through from the side, and drag the line if it's not where you want it.
+- **It says if a world is too shallow.** A Classic Flat world has room for only two layers below the ground. MapDrop now tells you before it builds, and can raise the map on a hill, leave out the deep part, or help you make a deeper world.
+- **Dig it out.** Maps already in your world that had tunnels or cellars filled in show a button in Builds that clears them, without building the map again.
+- **Much less waiting before a build.** Brickie reads the ground under a build once instead of twice, and skips what the Live Map already knows. Very big maps, over about 1,100 blocks across, are no longer tested square by square first. He copies each section just before he builds it instead.
+- **Signs, chests, beds and plants are done as each section is finished**, not once everything is built, so stopping early no longer leaves them all out.
+- **A second way to write signs.** If a console won't open a sign that's already up, Brickie takes it down, puts it up again himself and writes it then. He also reads each sign afterwards to see that the text stayed.
+- **Fixed: Leave it did nothing** for a build that was stopped partway. It comes off the list now, and your world stays as it is.
+- **Fixed: finished builds were marked as partly built.** Changing the map while a build was paused marked everything in it as unfinished. What Brickie finished now counts as built, and what he hadn't reached goes back to waiting. There's a **Stop here** button for ending a paused build.
+- **Fixed: undoing a build you'd stopped partway** could leave some of its blocks behind.
+- **Tidier screens.** The map's tools have names, the Library has a search, a sheet's main button stays in reach, the list of waiting changes says what each one is, and the Live Map works on a phone held sideways.
+
 ## 0.13.0
 
 - **Fixed: a build could wipe something nobody asked it to.** If an old build had been moved or removed and that change was still waiting, the next build cleared its old spot, whatever stood there by then. MapDrop now looks first, and asks before it clears anything that isn't its own. It can take out just its own blocks and leave the rest.

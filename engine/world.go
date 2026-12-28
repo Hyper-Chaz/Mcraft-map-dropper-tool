@@ -144,19 +144,21 @@ func (s *studio) known(ctx context.Context, bot *Bot, w *World, trust bool) (boo
 
 // Queue is a build in progress. It's saved, so it can carry on after the app closes.
 type Queue struct {
-	V     string   `json:"v"`     // the app version that planned it
-	Parts []Box    `json:"parts"` // pieces of ground, small enough to plan one at a time
-	Jobs  []Job    `json:"jobs"`
-	At    int      `json:"at"`              // which job is being done
-	Done  int      `json:"done"`            // steps done in that job
-	Sizes [][3]int `json:"sizes"`           // steps of each kind in each part, once it's been planned
-	Over  bool     `json:"over"`            // building over whatever is there was agreed
-	Hands bool     `json:"hands,omitempty"` // only details, for something already built
-	Ring  []bool   `json:"ring,omitempty"`  // which parts are the land round a build, where only some blocks change
-	Set   string   `json:"set,omitempty"`   // the copies that undo it
-	Why   string   `json:"why,omitempty"`
-	Kept  []bool   `json:"kept,omitempty"` // which parts have had a copy taken
-	Care  bool     `json:"care,omitempty"` // leave alone whatever saved.Keep marks
+	V      string   `json:"v"`     // the app version that planned it
+	Parts  []Box    `json:"parts"` // pieces of ground, small enough to plan one at a time
+	Jobs   []Job    `json:"jobs"`
+	At     int      `json:"at"`              // which job is being done
+	Done   int      `json:"done"`            // steps done in that job
+	Sizes  [][3]int `json:"sizes"`           // steps of each kind in each part, once it's been planned
+	Over   bool     `json:"over"`            // building over whatever is there was agreed
+	Hands  bool     `json:"hands,omitempty"` // only details, for something already built
+	Ring   []bool   `json:"ring,omitempty"`  // which parts are the land round a build, where only some blocks change
+	Set    string   `json:"set,omitempty"`   // the copies that undo it
+	Why    string   `json:"why,omitempty"`
+	Kept   []bool   `json:"kept,omitempty"`   // which parts have had a copy taken
+	Care   bool     `json:"care,omitempty"`   // leave alone whatever saved.Keep marks
+	Tended []bool   `json:"tended,omitempty"` // which parts have had their signs, chests, beds and pots done
+	Late   bool     `json:"late,omitempty"`   // leave those until every block is in
 }
 
 // Job is one kind of step in one part, or everything in it.
@@ -282,8 +284,15 @@ type studio struct {
 	busy     atomic.Bool
 	done     string
 	ask      []string // names of builds that would land on something
-	sunk     *Sunk    // the map was built at the wrong height for this world
-	fresh    bool     // the world that was joined isn't the one this map was built in
+	short    *Short   // a map goes deeper than this world has room for
+	deepMu   sync.Mutex
+	deeps    map[string]*depths // what library maps have at each height
+	deepBusy bool
+	mu2      sync.Mutex // for the next two, which are read while a build is laid out
+	kinds    map[string]bool
+	blanks   map[blankKey]map[[3]int32]bool
+	sunk     *Sunk // the map was built at the wrong height for this world
+	fresh    bool  // the world that was joined isn't the one this map was built in
 	drawn    drawn
 	conf     config
 	ai       aiJob
@@ -364,6 +373,18 @@ func (s *studio) save() {
 
 func (s *studio) model(src Source, rot int) (*Model, error) {
 	rot = (rot%4 + 4) % 4
+	if plain := (Source{Kind: src.Kind, ID: src.ID}); src.Kind == "lib" && src != plain { // the same blocks, set differently in the ground
+		m, err := s.model(plain, rot)
+		if err != nil {
+			return m, err
+		}
+		n := *m
+		n.digs = src.digs()
+		if src.Line > 0 {
+			n.Ground = max(0, min(m.H-1, src.Line-1))
+		}
+		return &n, nil
+	}
 	k, _ := json.Marshal(src)
 	m, err := s.cache.get(string(k)+"#0", func() (*Model, error) {
 		if src.Kind == "lib" {
@@ -431,6 +452,9 @@ func (s *studio) level(w *World, it *Item) int32 {
 	y += it.Lift
 	if it.Src.Full && y-it.Base < -63 {
 		y = -63 + it.Base
+	}
+	if it.Src.digs() && it.Src.Raise {
+		y = max(y, w.floor()+it.Src.Down)
 	}
 	return y
 }
@@ -569,6 +593,12 @@ func (s *studio) composeTo(w *World, b Box, until int) (*Volume, int32, error) {
 			return nil, 0, fmt.Errorf("%s couldn't be made: %w", it.Name, err)
 		}
 		y0 := s.level(w, it)
+		digs := it.Src.digs()
+		var still map[[3]int32]bool
+		if digs { // only as deep as it was built
+			lowest = max(lowest, y0-it.Src.Down)
+			still = s.blankIn(m, it.Src.ID)
+		}
 		pc, err := m.win(b.X1-it.X, b.Z1-it.Z, b.X2-it.X, b.Z2-it.Z)
 		if err != nil {
 			return nil, 0, err
@@ -608,15 +638,21 @@ func (s *studio) composeTo(w *World, b Box, until int) (*Volume, int32, error) {
 						}
 					}
 				}
+				floored := false // whether the map has anything lower down in this column
 				for my := int32(0); my < m.H; my++ {
 					y := y0 + my - m.Ground
 					if y < lowest || y > 319 {
+						floored = floored || digs && y < lowest && pc.At(mx, my, mz) != 0
 						continue
 					}
 					id := pc.At(mx, my, mz)
 					if id == 0 {
+						if digs && floored && my <= m.Ground && (still == nil || !still[[3]int32{mx, my, mz}]) { // a tunnel, a cutting or a cellar
+							v.Set(x, y, z, dig)
+						}
 						continue
 					}
+					floored = true
 					v.Set(x, y, z, ids[id])
 					if anyWet {
 						if pc.wet(mx, my, mz) {
@@ -794,13 +830,12 @@ func (s *studio) buildAs(ans answers) error {
 	w := s.world()
 	s.busy.Store(true)
 	s.on, s.done, s.ask, s.fresh, s.sunk, s.prog = true, "", nil, false, nil, Progress{Phase: "Getting ready"}
-	if s.wary, s.did = nil, nil; !ans.Mend {
+	if s.wary, s.did, s.short = nil, nil, nil; !ans.Mend {
 		s.twin = nil
 	}
 	s.mu.Unlock()
 	go func() {
 		bot.live.hold(true)
-		defer bot.live.hold(false)
 		err := func() (err error) {
 			defer func() {
 				if r := recover(); r != nil {
@@ -809,6 +844,11 @@ func (s *studio) buildAs(ans answers) error {
 			}()
 			return s.run(ctx, w, bot, host, ans)
 		}()
+		if errors.Is(err, errAsk) { // it has only looked so far
+			bot.live.pause()
+		} else {
+			bot.live.hold(false)
+		}
 		stop()
 		s.mu.Lock()
 		s.on = false
@@ -855,7 +895,8 @@ func (s *studio) run(ctx context.Context, w *World, bot *Bot, host string, ans a
 	s.mu.Lock()
 	q := w.Queue
 	if q != nil && q.V != version && !q.details() { // planned by another version, whose steps may differ
-		q, w.Queue = nil, nil
+		s.letGo(w)
+		q = nil
 	}
 	if q == nil {
 		s.mu.Unlock()
@@ -865,6 +906,10 @@ func (s *studio) run(ctx context.Context, w *World, bot *Bot, host string, ans a
 			return errAsk
 		}
 		s.mu.Lock()
+		if s.short = s.shallow(w); s.short != nil { // it goes deeper than there's room for
+			s.mu.Unlock()
+			return errAsk
+		}
 		boxes, fresh := s.changes(w)
 		if len(boxes) == 0 {
 			s.mu.Unlock()
@@ -884,7 +929,7 @@ func (s *studio) run(ctx context.Context, w *World, bot *Bot, host string, ans a
 			}
 		}
 		s.mu.Unlock()
-		s.phase("Saving what's there now")
+		s.phase("Reading the ground, so it can be put back")
 		rd, err := s.ready(ctx, bot, w, boxes)
 		if err != nil {
 			return err
@@ -936,6 +981,7 @@ func (s *studio) run(ctx context.Context, w *World, bot *Bot, host string, ans a
 				hit = rd.hit
 			}
 			if len(hit) > 0 {
+				bot.live.again(rd.boxed)
 				s.mu.Lock()
 				s.ask, s.chests, s.kept, s.twin = hit, rd.chests, len(rd.blind) == 0, t
 				s.mu.Unlock()
@@ -1065,6 +1111,11 @@ func (s *studio) run(ctx context.Context, w *World, bot *Bot, host string, ans a
 		}
 		s.mu.Unlock()
 		next()
+		if q.last(j.Part) < q.At {
+			if err := s.tend(ctx, bot, w, q, j.Part); err != nil {
+				return err
+			}
+		}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -1084,6 +1135,16 @@ func (s *studio) finish(w *World) {
 	w.Queue, s.done = nil, w.ID
 	s.save()
 	_ = os.RemoveAll(s.planDir(w))
+}
+
+// last is the final job that changes blocks in a part.
+func (q *Queue) last(part int) int {
+	for i := len(q.Jobs) - 1; i >= 0; i-- {
+		if j := q.Jobs[i]; j.Part == part && j.Pass != passDetails && !(part < len(q.Sizes) && j.Pass < passSkip && q.Sizes[part] != [3]int{} && q.Sizes[part][j.Pass] == 0) {
+			return i
+		}
+	}
+	return len(q.Jobs)
 }
 
 // details says whether only signs, chests and the like are left to do.
@@ -1106,11 +1167,11 @@ func (s *studio) detailsOnly(id int) error {
 		}
 	}
 	if len(boxes) == 0 {
-		return errors.New("Build it first. Its details are added at the end.")
+		return errors.New("Build it first. Its signs, chests and beds are done after that.")
 	}
 	_ = os.RemoveAll(s.planDir(w))
 	w.Queue = makeQueue(boxes, true)
-	w.Queue.At, w.Queue.Hands = len(w.Queue.Jobs)-1, true
+	w.Queue.At, w.Queue.Hands, w.Report = len(w.Queue.Jobs)-1, true, nil
 	s.save()
 	return nil
 }
@@ -1195,7 +1256,9 @@ func (s *studio) partIn(w *World, q *Queue, i int, care func(b Box, v *Volume, l
 			}
 		}
 	}
-	if p.v, p.low, p.top = v, w.lowest(s, q.Parts[i]), top; ring {
+	if p.v, p.low, p.top = v, w.lowest(s, q.Parts[i]), top; q.Hands { // no blocks to put in
+		p.Plan = &Plan{}
+	} else if ring {
 		p.Plan, p.only = around, s.saved(w).Todo
 	} else if q.Care && care != nil {
 		if p.Plan, p.only, err = care(q.Parts[i], v, p.low, top); err != nil {
@@ -1229,52 +1292,129 @@ func (s *studio) partIn(w *World, q *Queue, i int, care func(b Box, v *Volume, l
 	return p, nil
 }
 
-// runDetails finishes signs, chests, beds and pots in everything that was just built.
+// runDetails finishes signs, chests, beds and pots in everything that was just built, apart from what tend has done.
 func (s *studio) runDetails(ctx context.Context, bot *Bot, w *World, q *Queue) error {
 	if s.conf.NoDetails && !q.Hands { // switched off since the build was planned
 		return nil
 	}
-	var jobs []handJob
-	under := map[[3]int32]State{}
+	var parts []int
 	for i := range q.Parts {
-		p, err := s.part(w, q, i)
-		if err != nil {
-			return err
-		}
-		jobs = append(jobs, p.Details...)
-		for k, v := range p.Under {
-			under[k] = v
+		if i >= len(q.Tended) || !q.Tended[i] {
+			parts = append(parts, i)
 		}
 	}
-	tidy := func(done bool) {
+	var err error
+	for n, i := range parts {
+		if len(parts) > 3 {
+			s.phase("Looking for signs, chests, beds and plants, section %d of %d", n+1, len(parts))
+		}
+		var r *Report
+		r, err = s.doDetails(ctx, bot, w, q, i)
 		s.mu.Lock()
-		defer s.mu.Unlock()
-		for _, it := range w.Items {
-			for _, b := range q.Parts {
-				if it.box().hits(b) {
-					it.Tidy = done
-				}
+		if ctx.Err() == nil && r != nil {
+			w.Report = w.Report.plus(r)
+		}
+		if err == nil {
+			q.tended(i)
+			s.save()
+		}
+		s.mu.Unlock()
+		if err != nil {
+			break
+		}
+	}
+	if err != nil && ctx.Err() == nil && bot.Err() != nil {
+		// Every block is in, so a dropped connection here only costs the details. The build still counts as finished.
+		s.mu.Lock()
+		if w.Report == nil {
+			w.Report = &Report{}
+		}
+		w.Report.Why = "the console dropped Brickie partway through"
+		s.mu.Unlock()
+		err = nil
+	} else if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	done := bot.Err() == nil && !w.Report.left()
+	for _, it := range w.Items {
+		for _, b := range q.Parts {
+			if it.box().hits(b) {
+				it.Tidy = done
 			}
 		}
 	}
-	if len(jobs) == 0 {
-		tidy(true)
+	return err
+}
+
+// tend does the signs, chests, beds and pots of one part as soon as its last block is in, so that they don't wait for the
+// end of a long build.
+func (s *studio) tend(ctx context.Context, bot *Bot, w *World, q *Queue, i int) error {
+	if s.conf.NoDetails || q.Late || i < len(q.Tended) && q.Tended[i] || len(q.Parts) == 1 {
 		return nil
+	}
+	done, err := s.doDetails(ctx, bot, w, q, i)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err != nil {
+		if ctx.Err() == nil && bot.Err() != nil { // whatever it was, it mustn't stop the blocks going in next time
+			q.Late = true
+		}
+		s.save()
+		return err
+	}
+	if done != nil {
+		w.Report = w.Report.plus(done)
+	}
+	q.tended(i)
+	s.save()
+	return nil
+}
+
+func (q *Queue) tended(i int) {
+	for len(q.Tended) < len(q.Parts) {
+		q.Tended = append(q.Tended, false)
+	}
+	q.Tended[i] = true
+}
+
+func (s *studio) doDetails(ctx context.Context, bot *Bot, w *World, q *Queue, i int) (*Report, error) {
+	p, err := s.part(w, q, i)
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	sofar := Report{}
+	if w.Report != nil {
+		sofar = *w.Report
+	}
+	s.mu.Unlock()
+	jobs, under, passed := []handJob{}, p.Under, &Report{}
+	for _, j := range p.Details { // what clearly doesn't work on this console isn't tried over and over
+		switch {
+		case j.Kind == "sign" && sofar.Signs >= 4 && sofar.SignsDone == 0:
+			passed.Signs++
+		case j.Kind == "bed" && sofar.Beds >= 4 && sofar.BedsDone == 0:
+			passed.Beds++
+		case j.Kind == "pot" && sofar.Pots >= 4 && sofar.PotsDone == 0:
+			passed.Pots++
+		default:
+			jobs = append(jobs, j)
+		}
+	}
+	if len(p.Details) == 0 {
+		return nil, nil
+	}
+	if len(jobs) == 0 {
+		return passed, nil
 	}
 	names := map[string]bool{}
 	for _, i := range bot.conn.GameData().Items {
 		names[i.Name] = true
 	}
-	r, err := finishing(ctx, bot, names, jobs, func(x, y, z int32) State { return under[[3]int32{x, y, z}] }, func() *hands { return useHands(bot) }, s.phase)
-	if err != nil && ctx.Err() == nil && bot.Err() != nil {
-		// Every block is in, so a dropped connection here only costs the details. The build still counts as finished.
-		r.Why, err = "the console dropped Brickie partway through", nil
-	}
-	tidy(err == nil && !r.left())
-	s.mu.Lock()
-	w.Report = r
-	s.mu.Unlock()
-	return err
+	r, err := finishing(ctx, bot, names, jobs, func(x, y, z int32) State { return under[[3]int32{x, y, z}] }, func() *hands { return useHands(bot) }, s.phase, q.Hands)
+	return passed.plus(r), err
 }
 
 // pace is the wait between steps for consoles that need it. Xbox runs exactly as before.

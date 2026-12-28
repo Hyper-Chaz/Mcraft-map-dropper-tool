@@ -28,6 +28,7 @@ type Model struct {
 	Swaps   map[string]string
 	Extras  []Extra // signs, chests, beds and pots
 
+	digs bool     // the empty space in it below ground is dug out of the world
 	from [3]int32 // where its corner was while it was being designed
 
 	// for models too big to hold whole, where V is nil
@@ -48,6 +49,12 @@ type Source struct {
 	Seed  int64   `json:"seed,omitempty"`
 	Bare  bool    `json:"bare,omitempty"` // a biome without grass and flowers, which builds quicker
 	Full  bool    `json:"full,omitempty"` // keep blocks below the bottom of the world by raising the whole thing
+
+	// For library maps, since 0.14. See deep.go.
+	Line  int32 `json:"line,omitempty"`  // its ground layer and one more, or 0 for the library's
+	Down  int32 `json:"down,omitempty"`  // how many layers below its ground to build, with its open spaces dug out
+	Raise bool  `json:"raise,omitempty"` // go up as far as it takes for those to fit
+	Trim  bool  `json:"trim,omitempty"`  // it's fine to leave out what doesn't
 }
 
 // finish normalises a toolkit build into a Model.

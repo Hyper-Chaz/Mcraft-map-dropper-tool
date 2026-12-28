@@ -331,82 +331,153 @@ func (b *stateBook) idx(st State) int32 {
 
 var errNoLand = errors.New("the land can't be read here")
 
-// gather reads the land in a box afresh, moving the builder there first. It works during a build and with live data off.
+// errBig is errNoLand for land that could be read, but not all at once.
+var errBig = fmt.Errorf("%w, as it's too big", errNoLand)
+
+// gatherMax is the most land one box can hold, in chunks: a little over 1024 by 1024 blocks.
+var gatherMax = 5000
+
+// gather reads the land in a box afresh, whatever is known about it already.
 func (l *live) gather(ctx context.Context, bot *Bot, b Box, say func(done, of int)) error {
+	return l.look(ctx, bot, b, true, say)
+}
+
+// glance makes sure the land in a box is known. What the job in hand has read already, and what the console has kept the
+// builder up to date about, isn't read again.
+func (l *live) glance(ctx context.Context, bot *Bot, b Box, say func(done, of int)) error {
+	return l.look(ctx, bot, b, false, say)
+}
+
+// look reads land, moving the builder over what's out of his sight. It works during a build and with live data off.
+func (l *live) look(ctx context.Context, bot *Bot, b Box, afresh bool, say func(done, of int)) error {
 	if l == nil {
 		return errNoLand
 	}
 	cx1, cz1, cx2, cz2 := b.X1>>4, b.Z1>>4, b.X2>>4, b.Z2>>4
 	of := int(cx2-cx1+1) * int(cz2-cz1+1)
+	need := map[[2]int32]bool{}
 	l.mu.Lock()
-	no := len(l.want) == 0 || l.dim != 0
-	l.mu.Unlock()
-	if no || of > 1600 {
+	if len(l.want) == 0 || l.dim != 0 {
+		l.mu.Unlock()
 		return errNoLand
 	}
+	if of > gatherMax {
+		l.mu.Unlock()
+		return errBig
+	}
+	for cx := cx1; cx <= cx2; cx++ {
+		for cz := cz1; cz <= cz2; cz++ {
+			c := [2]int32{cx, cz}
+			if col := l.cols[c]; !afresh && col != nil && (l.run[c] && col.got || l.whole(c) && l.sees(c)) {
+				if l.held > 0 {
+					l.run[c] = true
+				}
+				continue
+			}
+			need[c] = true
+			if col := l.cols[c]; col != nil {
+				col.have = 0
+			} else {
+				l.cols[c] = &liveCol{}
+			}
+			delete(l.asked, c)
+			delete(l.tries, c)
+			delete(l.run, c)
+		}
+	}
+	l.sought += len(need)
+	if len(need) == 0 {
+		l.mu.Unlock()
+		return nil
+	}
+	step := int32(10) // how much to read from one spot, which has to fit in the circle he can see
+	if l.view.r > 0 {
+		step = max(8, min(18, l.view.r*7/5-1))
+	}
+	l.focus = need
+	l.mu.Unlock()
 	defer func() {
 		l.mu.Lock()
 		l.focus = nil
 		l.mu.Unlock()
 	}()
-	const step = 10
-	done := 0
-	for x := cx1; x <= cx2; x += step {
-		for z := cz1; z <= cz2; z += step {
-			x2, z2 := min(cx2, x+step-1), min(cz2, z+step-1)
-			say(done, of)
-			if _, err := bot.Do(ctx, fmt.Sprintf("/tp @s %d 200 %d", (x+x2+1)*8, (z+z2+1)*8), 5*time.Second); err != nil && !errors.Is(err, errNoReply) {
+	push, went := false, false // whether to go there even if it's in sight, and whether he did
+	for {
+		// The nearest square with something still to read.
+		me := chunkOf(l.where())
+		var to [2]int32
+		best, all := int32(math.MaxInt32), true
+		l.mu.Lock()
+		for c := range need {
+			k := [2]int32{(c[0] - cx1) / step, (c[1] - cz1) / step}
+			d := sq(cx1+k[0]*step+step/2-me[0]) + sq(cz1+k[1]*step+step/2-me[1])
+			if d < best || d == best && (k[0] < to[0] || k[0] == to[0] && k[1] < to[1]) {
+				best, to = d, k
+			}
+		}
+		left := len(need)
+		if left == 0 {
+			l.mu.Unlock()
+			return nil
+		}
+		at := [4]int32{math.MaxInt32, math.MaxInt32, math.MinInt32, math.MinInt32}
+		for c := range need {
+			if (c[0]-cx1)/step == to[0] && (c[1]-cz1)/step == to[1] {
+				at = [4]int32{min(at[0], c[0]), min(at[1], c[1]), max(at[2], c[0]), max(at[3], c[1])}
+				all = all && l.sees(c)
+			}
+		}
+		l.first = at
+		l.mu.Unlock()
+		say(of-left, of)
+		if went = push || !all; went { // what's in sight can be read from here
+			if _, err := bot.Do(ctx, fmt.Sprintf("/tp @s %d 200 %d", (at[0]+at[2]+1)*8, (at[1]+at[3]+1)*8), 5*time.Second); err != nil && !errors.Is(err, errNoReply) {
 				return err
 			}
-			focus := map[[2]int32]bool{}
+		}
+		push = false
+		for since := time.Now(); ; {
+			n, here := 0, false
 			l.mu.Lock()
-			for cx := x; cx <= x2; cx++ {
-				for cz := z; cz <= z2; cz++ {
-					c := [2]int32{cx, cz}
-					focus[c] = true
-					ver := uint32(1)
-					if o := l.cols[c]; o != nil {
-						ver = o.ver + 1
+			for c := range need {
+				if l.whole(c) {
+					if delete(need, c); l.held > 0 {
+						l.run[c] = true
 					}
-					l.cols[c] = &liveCol{ver: ver}
-					delete(l.asked, c)
-					delete(l.tries, c)
+					n++
+				} else if c[0] >= at[0] && c[1] >= at[1] && c[0] <= at[2] && c[1] <= at[3] {
+					here = true
 				}
 			}
-			l.focus = focus
+			left = len(need)
 			l.mu.Unlock()
-			last, at := -1, time.Now()
-			for {
-				n := 0
-				l.mu.Lock()
-				for c := range focus {
-					if l.whole(c) {
-						n++
-					}
-				}
-				l.mu.Unlock()
-				if n == len(focus) {
-					break
-				}
-				if n != last {
-					last, at = n, time.Now()
-				}
-				if time.Since(at) > 8*time.Second {
+			if !here {
+				break
+			}
+			if n > 0 {
+				since = time.Now()
+				say(of-left, of)
+			}
+			if wait := time.Since(since); wait > 8*time.Second || step > 4 && wait > 5*time.Second || !went && wait > 2*time.Second {
+				if went && step <= 4 {
 					return errNoLand
 				}
-				select {
-				case <-ctx.Done():
-					return ctx.Err()
-				case <-time.After(40 * time.Millisecond):
+				if went { // it may be farther than this console shows, so go closer
+					step = max(4, step/2)
 				}
-				if bot.Err() != nil {
-					return bot.Err()
-				}
+				push = true
+				break
 			}
-			done += len(focus)
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(20 * time.Millisecond):
+			}
+			if bot.Err() != nil {
+				return bot.Err()
+			}
 		}
 	}
-	return nil
 }
 
 // volume copies the land in a box out, in world coordinates, along with its signs, beds and pots.
@@ -438,6 +509,18 @@ func (l *live) volume(b Box) (*Volume, []Extra) {
 	return o, ex
 }
 
+// some says whether any of a box is known.
+func (l *live) some(b Box) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for c, col := range l.cols {
+		if col.got && c[0] >= b.X1>>4 && c[0] <= b.X2>>4 && c[1] >= b.Z1>>4 && c[1] <= b.Z2>>4 {
+			return true
+		}
+	}
+	return false
+}
+
 // forget lets go of what gather read, for when the player has live data off.
 func (l *live) forget() {
 	if l == nil {
@@ -445,7 +528,7 @@ func (l *live) forget() {
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if l.off {
+	if l.off && l.held == 0 { // a job lets go of it all when it's done
 		l.cols, l.shown = map[[2]int32]*liveCol{}, map[[2]int32]uint32{}
 	}
 }
@@ -454,18 +537,19 @@ func (l *live) forget() {
 type readied struct {
 	sv     *saved
 	rings  []Box
-	hit    []string     // builds that will land on something the player made
-	full   []string     // and those where there are containers
-	chests int          // how many, as their contents can't be kept
-	blind  []*Item      // builds whose ground couldn't be read
-	read   map[int]bool // builds whose ground was looked at, and whether that worked
-	keep   *Volume      // what isn't MapDrop's, where the build would clear
+	hit    []string          // builds that will land on something the player made
+	full   []string          // and those where there are containers
+	chests int               // how many, as their contents can't be kept
+	blind  []*Item           // builds whose ground couldn't be read
+	read   map[int]bool      // builds whose ground was looked at, and whether that worked
+	keep   *Volume           // what isn't MapDrop's, where the build would clear
+	boxed  map[[2]int32]bool // columns of chunks with chests in, which may be emptied before the next try
 }
 
 // ready reads the ground under everything that's about to go up, saves what the plan doesn't know about, and works out
 // which blocks round the builds have to change. Nothing in the world is touched and nothing is stored yet.
 func (s *studio) ready(ctx context.Context, bot *Bot, w *World, cores []Box) (*readied, error) {
-	r := &readied{read: map[int]bool{}}
+	r := &readied{read: map[int]bool{}, boxed: map[[2]int32]bool{}}
 	sv := s.saved(w).copy()
 	sv.Todo, sv.Keep = nil, nil
 	r.sv = sv
@@ -525,28 +609,44 @@ func (s *studio) ready(ctx context.Context, bot *Bot, w *World, cores []Box) (*r
 			continue
 		}
 		room := it.room()
-		err := bot.live.gather(ctx, bot, room, func(done, of int) {
+		err := bot.live.glance(ctx, bot, room, func(done, of int) {
 			if of > 100 {
-				s.phase("Saving what's there now, %d%%", done*100/of)
+				s.phase("Reading the ground, so it can be put back, %d%%", done*100/of)
 			} else {
-				s.phase("Saving what's there now")
+				s.phase("Reading the ground, so it can be put back")
 			}
 		})
 		if err != nil {
 			if !errors.Is(err, errNoLand) {
 				return nil, err
 			}
-			r.blind, r.read[it.ID] = append(r.blind, it), false
+			if r.read[it.ID] = false; !errors.Is(err, errBig) { // big land is read and copied a section at a time, as it's built
+				r.blind = append(r.blind, it)
+			} else if it.Built == nil { // though chests near by can be seen, and what's in them can't be copied
+				n := 0
+				for _, p := range yards(it.box()) {
+					if bot.live.some(p) {
+						have, _ := bot.live.volume(p)
+						n += containers(have, p, r.boxed)
+					}
+				}
+				if n > 0 {
+					r.chests, r.full = r.chests+n, append(r.full, it.Name)
+				}
+			}
 			continue
 		}
-		have, extras := bot.live.volume(room)
-		if n := containers(have, it.box()); it.Built == nil && n > 0 {
-			r.chests, r.full = r.chests+n, append(r.full, it.Name)
-		}
+		s.phase("Working out what changes")
+		parts := yards(room) // a piece at a time, as big land takes a lot of memory
 		y0 := s.level(c, it)
 		low := max(-64, min(w.base(room), y0-3))
 		if !w.Flat {
-			low = max(-64, min(lowland(have, room), y0-it.Base)-3)
+			low = y0 - it.Base
+			for _, p := range parts {
+				have, _ := bot.live.volume(p)
+				low = min(low, lowland(have, p))
+			}
+			low = max(-64, low-3)
 		} else if w.Ground-3 < low {
 			low = max(-64, w.Ground-3)
 		}
@@ -558,110 +658,117 @@ func (s *studio) ready(ctx context.Context, bot *Bot, w *World, cores []Box) (*r
 			}
 			e.Dug = &d
 		}
-		want, _, err := s.composeTo(&e, room, 0)
-		if err != nil {
-			return nil, err
-		}
 		l := &layer{Terrain: it.Terrain, Box: room, Low: low, Dense: !w.Flat, V: newVolume(), serial: serials.Add(1)}
 		if o := sv.Layers[it.ID]; o != nil { // it's moving, and what was under its old place is still needed
 			l.V, l.Extras, l.Box = clone(o.V), slices.Clone(o.Extras), room.join(o.Box)
 			l.Low = min(low, o.Low)
 		}
 		dig := l.V.intern(State{Name: digName, Pass: passSkip})
-		a, b := make([]int32, len(want.States)), make([]int32, len(have.States))
-		for i, st := range want.States {
-			a[i] = book.idx(st)
-		}
-		for i, st := range have.States {
-			b[i] = book.idx(st)
-		}
-		ids := make([]uint16, len(have.States))
-		skip := make([]int8, 256)
-		same := func(h, k uint16) bool {
-			if a[h] == b[k] && a[h] != -2 {
-				return true
+		n, chests := 0, 0
+		for _, part := range parts {
+			have, extras := bot.live.volume(part)
+			chests += containers(have, it.box(), r.boxed)
+			want, _, err := s.composeTo(&e, part, 0)
+			if err != nil {
+				return nil, err
 			}
-			hn, kn := want.States[h], have.States[k]
-			if kn.Name == "minecraft:unknown" { // a block newer than this app, which couldn't be put back anyway
-				return true
+			a, b := make([]int32, len(want.States)), make([]int32, len(have.States))
+			for i, st := range want.States {
+				a[i] = book.idx(st)
 			}
-			if kn.Pass == passSkip || kn.Pass == passLiquid && !strings.Contains(kn.Props, `"liquid_depth"=0`) && strings.Contains(kn.Name, "water") { // running water comes back from its source
-				return h == 0 || hn.Pass == passLiquid
+			for i, st := range have.States {
+				b[i] = book.idx(st)
 			}
-			return (a[h] == -2 || b[k] == -2) && hn.Name == kn.Name
-		}
-		n := 0
-		for cx := room.X1 >> 4; cx <= room.X2>>4; cx++ {
-			for cz := room.Z1 >> 4; cz <= room.Z2>>4; cz++ {
-				for i := range skip { // which columns of this chunk to leave out
-					x, z := cx<<4|int32(i&15), cz<<4|int32(i>>4)
-					skip[i] = 0
-					if !room.has(x, z) || took[[2]int32{x, z}] {
-						skip[i] = 1
-					} else if mess[[2]int32{x, z}] || in(messy, x, z) {
-						skip[i] = 1
-						if l.Dense && !slices.ContainsFunc(s.stands(&e), func(o stand) bool { return o.l != nil && o.l.Dense && o.l.Box.has(x, z) }) {
-							l.Dense = false
-						}
-					}
+			ids := make([]uint16, len(have.States))
+			skip := make([]int8, 256)
+			same := func(h, k uint16) bool {
+				if a[h] == b[k] && a[h] != -2 {
+					return true
 				}
-				for sy := low >> 4; sy < liveHigh+liveLow; sy++ {
-					k := [3]int32{cx, sy, cz}
-					p, q := want.Sections[k], have.Sections[k]
-					if p == nil && q == nil {
-						continue
-					}
-					if p == nil {
-						p = &Section{}
-					}
-					if q == nil {
-						q = &Section{}
-					}
-					for i := range p.B {
-						if skip[i&255] != 0 || sy<<4|int32(i>>8) < low {
-							continue
-						}
-						_, w1 := p.Water[uint16(i)]
-						_, w2 := q.Water[uint16(i)]
-						if same(p.B[i], q.B[i]) && (w1 == w2 || q.B[i] == 0) {
-							continue
-						}
-						t := l.V.section(cx, sy, cz)
-						id := q.B[i]
-						n++
-						if st := have.States[id]; id == 0 || st.Pass == passSkip {
-							t.B[i] = dig
-							delete(t.Water, uint16(i))
-							continue
-						}
-						if ids[id] == 0 {
-							ids[id] = l.V.intern(have.States[id])
-						}
-						if want.States[p.B[i]].Name != have.States[id].Name {
-							finds = append(finds, find{cx<<4 | int32(i&15), sy<<4 | int32(i>>8), cz<<4 | int32(i>>4&15), have.States[id]})
-						}
-						t.B[i] = ids[id]
-						if w2 {
-							if t.Water == nil {
-								t.Water = map[uint16]struct{}{}
+				hn, kn := want.States[h], have.States[k]
+				if kn.Name == "minecraft:unknown" { // a block newer than this app, which couldn't be put back anyway
+					return true
+				}
+				if kn.Pass == passSkip || kn.Pass == passLiquid && !strings.Contains(kn.Props, `"liquid_depth"=0`) && strings.Contains(kn.Name, "water") { // running water comes back from its source
+					return h == 0 || hn.Pass == passLiquid
+				}
+				return (a[h] == -2 || b[k] == -2) && hn.Name == kn.Name
+			}
+			for cx := part.X1 >> 4; cx <= part.X2>>4; cx++ {
+				for cz := part.Z1 >> 4; cz <= part.Z2>>4; cz++ {
+					for i := range skip { // which columns of this chunk to leave out
+						x, z := cx<<4|int32(i&15), cz<<4|int32(i>>4)
+						skip[i] = 0
+						if !room.has(x, z) || took[[2]int32{x, z}] {
+							skip[i] = 1
+						} else if mess[[2]int32{x, z}] || in(messy, x, z) {
+							skip[i] = 1
+							if l.Dense && !slices.ContainsFunc(s.stands(&e), func(o stand) bool { return o.l != nil && o.l.Dense && o.l.Box.has(x, z) }) {
+								l.Dense = false
 							}
-							t.Water[uint16(i)] = struct{}{}
-						} else {
-							delete(t.Water, uint16(i))
+						}
+					}
+					for sy := low >> 4; sy < liveHigh+liveLow; sy++ {
+						k := [3]int32{cx, sy, cz}
+						p, q := want.Sections[k], have.Sections[k]
+						if p == nil && q == nil {
+							continue
+						}
+						if p == nil {
+							p = &Section{}
+						}
+						if q == nil {
+							q = &Section{}
+						}
+						for i := range p.B {
+							if skip[i&255] != 0 || sy<<4|int32(i>>8) < low {
+								continue
+							}
+							_, w1 := p.Water[uint16(i)]
+							_, w2 := q.Water[uint16(i)]
+							if same(p.B[i], q.B[i]) && (w1 == w2 || q.B[i] == 0) {
+								continue
+							}
+							t := l.V.section(cx, sy, cz)
+							id := q.B[i]
+							n++
+							if st := have.States[id]; id == 0 || st.Pass == passSkip {
+								t.B[i] = dig
+								delete(t.Water, uint16(i))
+								continue
+							}
+							if ids[id] == 0 {
+								ids[id] = l.V.intern(have.States[id])
+							}
+							if want.States[p.B[i]].Name != have.States[id].Name {
+								finds = append(finds, find{cx<<4 | int32(i&15), sy<<4 | int32(i>>8), cz<<4 | int32(i>>4&15), have.States[id]})
+							}
+							t.B[i] = ids[id]
+							if w2 {
+								if t.Water == nil {
+									t.Water = map[uint16]struct{}{}
+								}
+								t.Water[uint16(i)] = struct{}{}
+							} else {
+								delete(t.Water, uint16(i))
+							}
+						}
+					}
+					for i, v := range skip {
+						if x, z := cx<<4|int32(i&15), cz<<4|int32(i>>4); v == 0 {
+							took[[2]int32{x, z}] = true
 						}
 					}
 				}
-				for i, v := range skip {
-					if x, z := cx<<4|int32(i&15), cz<<4|int32(i>>4); v == 0 {
-						took[[2]int32{x, z}] = true
-					}
+			}
+			for _, x := range extras {
+				if id := l.V.At(x.X, x.Y, x.Z); id != 0 && l.V.States[id].Name != digName && x.Kind != "other" && x.Kind != "items" {
+					l.Extras = append(l.Extras, x)
 				}
 			}
 		}
-		for _, x := range extras {
-			if id := l.V.At(x.X, x.Y, x.Z); id != 0 && l.V.States[id].Name != digName && x.Kind != "other" && x.Kind != "items" {
-				l.Extras = append(l.Extras, x)
-			}
+		if it.Built == nil && chests > 0 {
+			r.chests, r.full = r.chests+chests, append(r.full, it.Name)
 		}
 		if n > 0 || l.Dense || sv.Layers[it.ID] != nil {
 			sv.Layers[it.ID] = l
@@ -767,7 +874,19 @@ func (s *studio) ready(ctx context.Context, bot *Bot, w *World, cores []Box) (*r
 	return r, nil
 }
 
-func containers(v *Volume, b Box) (n int) {
+// yards cuts a box along chunk edges into pieces of at most 384 blocks a side.
+func yards(b Box) (out []Box) {
+	const side = 384
+	for x := b.X1; x <= b.X2; x = x&^15 + side {
+		for z := b.Z1; z <= b.Z2; z = z&^15 + side {
+			out = append(out, Box{x, z, min(b.X2, x&^15+side-1), min(b.Z2, z&^15+side-1), b.Top})
+		}
+	}
+	return
+}
+
+// containers counts chests and the like in a box, and notes which columns of chunks they're in.
+func containers(v *Volume, b Box, in map[[2]int32]bool) (n int) {
 	is := make([]bool, len(v.States))
 	for i, st := range v.States {
 		is[i] = i > 0 && isContainer(bare(st))
@@ -778,6 +897,7 @@ func containers(v *Volume, b Box) (n int) {
 	eachBlock(v, func(x, _, z int32, id uint16, _ bool) {
 		if is[id] && b.has(x, z) {
 			n++
+			in[[2]int32{x >> 4, z >> 4}] = true
 		}
 	})
 	return

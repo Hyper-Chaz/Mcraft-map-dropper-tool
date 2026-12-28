@@ -108,6 +108,7 @@ func (s *studio) keepIt(w *World, id, n int) {
 				sort.SliceStable(w.Items, func(i, j int) bool { return w.Items[i].ID < w.Items[j].ID })
 			} else if o := w.item(id); o != nil {
 				*o = *it
+				o.Partial, o.Stale = false, nil // half built is as it's to be, then
 			}
 		}
 	}
@@ -178,6 +179,12 @@ func (s *studio) check(ctx context.Context, bot *Bot, w *World, rd *readied) (*w
 	bare := is.copyWorld() // and without what was only half built
 	bare.Items = slices.DeleteFunc(bare.Items, func(it *Item) bool { return it.Partial })
 	half := len(bare.Items) < len(is.Items)
+	var midway []Box // where a build was stopped, blocks of its own can be somewhere they don't end up
+	for _, it := range is.Items {
+		if it.Partial {
+			midway = append(append(midway, it.Built.Box), it.Stale...)
+		}
+	}
 	to := w.copyWorld() // and as it's to become
 	to.sv = rd.sv
 	r := &wary{}
@@ -192,13 +199,17 @@ func (s *studio) check(ctx context.Context, bot *Bot, w *World, rd *readied) (*w
 				continue
 			}
 			s.phase("Checking what's there")
-			if err := bot.live.gather(ctx, bot, b, func(int, int) {}); errors.Is(err, errNoLand) {
+			if err := bot.live.glance(ctx, bot, b, func(int, int) {}); errors.Is(err, errNoLand) {
 				r.Blind = true
 				continue
 			} else if err != nil {
 				return nil, err
 			}
 			have, _ := bot.live.volume(b)
+			if w.Flat { // a plan says nothing about the ground under it, but that's the world's own
+				d := min(w.base(b), is.base(b)) + 1
+				is.Dug, bare.Dug = &d, &d
+			}
 			var plans []*Volume
 			var names [][]string
 			for _, x := range []*World{is, bare, to} {
@@ -224,6 +235,9 @@ func (s *studio) check(ctx context.Context, bot *Bot, w *World, rd *readied) (*w
 					return
 				}
 				st, soil := have.States[id], false
+				if half && slices.Contains(names[0], st.Name) && slices.ContainsFunc(midway, func(d Box) bool { return d.has(x, z) }) {
+					return
+				}
 				for i, v := range plans {
 					o := v.At(x, y, z)
 					if names[i][o] == st.Name {
@@ -290,7 +304,7 @@ func (s *studio) newSet(w *World, items []*Item, land *saved) string {
 // keepPiece stores every block that one part of a build is about to change.
 func (s *studio) keepPiece(ctx context.Context, bot *Bot, w *World, q *Queue, i int, p *savedPlan) error {
 	b := q.Parts[i]
-	err := bot.live.gather(ctx, bot, b, func(int, int) { s.phase("Keeping a copy, so you can undo this") })
+	err := bot.live.glance(ctx, bot, b, func(int, int) { s.phase("Keeping a copy, so you can undo this") })
 	if errors.Is(err, errNoLand) {
 		return nil // it was agreed to go on without
 	} else if err != nil {
@@ -298,7 +312,7 @@ func (s *studio) keepPiece(ctx context.Context, bot *Bot, w *World, q *Queue, i 
 	}
 	have, ex := bot.live.volume(b)
 	bot.live.forget()
-	undo, n := before(have, p.v, b, p.low, max(p.top, p.Plan.Hi[1]), p.only)
+	undo, n := before(have, p.v, b, p.low, max(p.top, p.Plan.Hi[1]), p.only, passing(p.Plan, have))
 	if n == 0 {
 		return nil
 	}
@@ -317,9 +331,58 @@ func (s *studio) keepPiece(ctx context.Context, bot *Bot, w *World, q *Queue, i 
 	return s.keepShot(&Shot{Name: q.Why, World: w.ID, Host: host, Box: bounds(undo), N: n, Why: q.Why, Set: q.Set, Plan: true}, undo, kept)
 }
 
+// passing marks every block that a plan's steps make different at some point, even if a later step puts it back. A floor
+// is laid in one go, for instance, before the gaps in it are filled.
+func passing(p *Plan, have *Volume) *Volume {
+	m := newVolume()
+	mk := m.intern(State{Name: markName, Pass: passSkip})
+	alike := map[uint16][]bool{} // for each block in the plan, which of the blocks there are the same
+	for _, st := range p.Steps {
+		for _, o := range st.Ops {
+			air := o.State == 0 || p.States[o.State].Name == "minecraft:air"
+			same := alike[o.State]
+			if same == nil {
+				same = make([]bool, len(have.States))
+				alike[o.State] = same
+				for i, h := range have.States {
+					none := i == 0 || h.Pass == passSkip || h.Name == "minecraft:air"
+					same[i] = air && none || !air && !none && h.Name == p.States[o.State].Name && h.Props == p.States[o.State].Props
+				}
+			}
+			for cx := o.X1 >> 4; cx <= o.X2>>4; cx++ {
+				for cz := o.Z1 >> 4; cz <= o.Z2>>4; cz++ {
+					for cy := int32(o.Y1) >> 4; cy <= int32(o.Y2)>>4; cy++ {
+						k := [3]int32{cx, cy, cz}
+						h, t := have.Sections[k], m.Sections[k]
+						if h == nil && air {
+							continue
+						}
+						for y := max(int32(o.Y1), cy<<4); y <= min(int32(o.Y2), cy<<4+15); y++ {
+							for z := max(o.Z1, cz<<4); z <= min(o.Z2, cz<<4+15); z++ {
+								for x := max(o.X1, cx<<4); x <= min(o.X2, cx<<4+15); x++ {
+									i := (y&15)<<8 | (z&15)<<4 | x&15
+									if h != nil && same[h.B[i]] || h == nil && air {
+										continue
+									}
+									if t == nil {
+										t = m.section(cx, cy, cz)
+									}
+									t.B[i] = mk
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+	return m
+}
+
 // before copies out the blocks that will be different once v is there. Everything between low and high that v leaves
-// empty is emptied, unless only lists the blocks that change.
-func before(have, v *Volume, b Box, low, high int32, only *Volume) (*Volume, int) {
+// empty is emptied, unless only lists the blocks that change. Blocks in over are different for a while on the way there,
+// which matters if the build is stopped partway.
+func before(have, v *Volume, b Box, low, high int32, only, over *Volume) (*Volume, int) {
 	undo := newVolume()
 	dig := digIn(undo)
 	n := 0
@@ -348,6 +411,11 @@ func before(have, v *Volume, b Box, low, high int32, only *Volume) (*Volume, int
 	for k := range v.Sections {
 		keys[k] = true
 	}
+	if over != nil {
+		for k := range over.Sections {
+			keys[k] = true
+		}
+	}
 	var changed [][3]int32
 	for k := range keys {
 		p, q := have.Sections[k], v.Sections[k]
@@ -357,8 +425,19 @@ func before(have, v *Volume, b Box, low, high int32, only *Volume) (*Volume, int
 		if q == nil {
 			q = &Section{}
 		}
+		var o *Section
+		if over != nil {
+			o = over.Sections[k]
+		}
 		for i := range p.B {
 			x, y, z := k[0]<<4|int32(i&15), k[1]<<4|int32(i>>8), k[2]<<4|int32(i>>4&15)
+			if o != nil && o.B[i] != 0 && b.has(x, z) {
+				if was(x, y, z) {
+					n++
+					changed = append(changed, [3]int32{x, y, z})
+				}
+				continue
+			}
 			if !b.has(x, z) || y < -64 || y > 319 || only != nil && only.At(x, y, z) == 0 {
 				continue
 			}
@@ -404,7 +483,7 @@ func (s *studio) careful(ctx context.Context, bot *Bot, w *World, b Box, v *Volu
 	}
 	have, _ := bot.live.volume(b)
 	bot.live.forget()
-	undo, _ := before(have, v, b, low, high, nil)
+	undo, _ := before(have, v, b, low, high, nil, nil)
 	only, todo := newVolume(), newVolume()
 	mk, dig := only.intern(State{Name: markName, Pass: passSkip}), digIn(todo)
 	lo, hi := int32(320), int32(-65)

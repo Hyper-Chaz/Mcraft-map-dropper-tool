@@ -4,13 +4,22 @@
 
 **Put castles, downloaded maps and your own designs into a Minecraft Bedrock world on your console, from an Android phone.**
 
-<p align="center"><a href="https://github.com/Hyper-Chaz/Mcraft-map-dropper-tool/raw/main/download/MapDrop.apk"><img src="docs/download.png" width="300" alt="Download MapDrop for Android"></a><br>Version 0.13.0, for Android 8 or newer</p>
+<p align="center"><a href="https://github.com/Hyper-Chaz/Mcraft-map-dropper-tool/raw/main/download/MapDrop.apk"><img src="docs/download.png" width="300" alt="Download MapDrop for Android"></a><br>Version 0.14.0, for Android 8 or newer</p>
 
 Open a world on the console, and MapDrop joins it over your home Wi-Fi as a guest called **Brickie**. Brickie then builds whatever you've put on the map, block by block. No Realm, no server and no second account.
 
 <p align="center"><img src="docs/screens.png" width="900" alt="The Live Map, its 3D view, planning with Live off, and the library"></p>
 
 ## What's new
+
+**0.14: maps that go underground**
+
+<p align="center"><img src="docs/ground.jpg" width="900" alt="A map cut through from the side with a line to drag to its ground level, a warning that it goes deeper than the world, and the library search"></p>
+
+- **Tunnels, cuttings and cellars are dug out** as they are in the map, and **Dig it out** clears them in maps you've already built.
+- **Ground level is worked out for you.** See the map from the side and drag the line if you want it somewhere else.
+- **Too shallow?** MapDrop says so before it builds, and can raise the map on a hill so everything fits.
+- **Much less waiting before a build**, above all for very big maps.
 
 **0.13: Undo, and nothing cleared by surprise**
 
@@ -48,12 +57,13 @@ Open a world on the console, and MapDrop joins it over your home Wi-Fi as a gues
 - **Builds blend into the land.** The ground slopes up or down to meet them, and trees and plants are kept off their walls.
 - **Brickie puts back what was there.** He saves your blocks before he builds, and restores them if you move or remove the build. That covers things you made by hand, and the words on signs.
 
-The new parts of 0.8 to 0.11 have only been tested on a simulated console, so keep a copy of your world. [Everything that's changed](CHANGELOG.md).
+The newest parts have only been tested on a simulated console, so keep a copy of your world. [Everything that's changed](CHANGELOG.md).
 
 ## What it does
 
 - **Imports maps:** `.mcworld`, Java world `.zip`, `.mcstructure`, `.schem`, `.litematic` and `.schematic`. Java blocks are translated to Bedrock.
 - **Many builds in one world:** place them side by side, move them, turn them or take them out. Only what changed is rebuilt.
+- **Builds what's underground:** tunnels, cuttings and cellars are dug out. You can see any map from the side and choose where its ground goes.
 - **Blends builds into the land:** the ground slopes to meet them, and trees are kept off their walls. You can turn this off for each build.
 - **Puts back what was there:** Brickie saves the blocks already in your world before he builds, and restores them if you move or remove the build.
 - **Changes part of your world:** save, copy, level, fill, swap blocks or clear trees inside a box you drag on the map, with undo.
@@ -87,7 +97,7 @@ The new parts of 0.8 to 0.11 have only been tested on a simulated console, so ke
 - Mobs, add-on blocks, command block contents, banner patterns and item enchantments aren't copied.
 - When Brickie saves what was there, or an area you've picked, he can't save what's inside chests, or animals. If he can't read the land, MapDrop falls back on the ground a flat world starts with.
 - A very big map takes a while. At 200 steps a second, 1,024 by 1,024 blocks takes one to three hours, and 2,048 by 2,048 takes three to nine. You can stop and carry on whenever you like.
-- Flat worlds work best. MapDrop measures the ground first, and stops if it isn't level. To build on hills, turn off "It's a flat world" in the world's settings and set the height of the ground.
+- Flat worlds work best. MapDrop measures the ground first, and stops if it isn't level. To build on hills, open More, then Your worlds, then the world's settings, choose Normal, with hills, and set the height of the ground.
 
 ## Privacy
 
@@ -98,7 +108,7 @@ MapDrop has no accounts, adverts or tracking. AI keys stay on your phone and are
 You need Go 1.27, a JDK 17 or newer, and the Android SDK with platform 35, build-tools 35.0.0 and an NDK.
 
 ```sh
-ANDROID_HOME=/path/to/sdk ./build.sh 25 0.13.0   # version code, version name
+ANDROID_HOME=/path/to/sdk ./build.sh 26 0.14.0   # version code, version name
 ```
 
 Without a signing key of your own, the build makes a throwaway one. Android won't install that over the copy in `download/`, so uninstall first. That also removes your saved maps.

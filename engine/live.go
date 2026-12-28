@@ -149,7 +149,7 @@ type liveCol struct {
 	ver   uint32
 	at    time.Time
 	got   bool
-	have  uint32 // which sections have been answered since the column was asked for
+	have  uint32 // which sections have been answered since the column was asked for, or was last in doubt
 }
 
 // live is the land and the players the builder has been shown.
@@ -175,9 +175,32 @@ type live struct {
 	held   int
 	off    bool              // the player switched live data off
 	focus  map[[2]int32]bool // land that's being read whatever held and off say
+	first  [4]int32          // the part of it to read first, in chunks
+	run    map[[2]int32]bool // land read for the job in hand, kept as it was before anything changed
+	runAt  time.Time         // when a job last stopped to ask something
+	view   liveView          // how far the console shows the builder
+	sought int               // how many columns jobs have had to read
 	odd    map[uint32]int    // numbers that aren't in the list
 	proof  string
 	game   game
+}
+
+// liveView is the circle of land the console keeps the builder told about, in chunks.
+type liveView struct{ x, z, r int32 }
+
+// sees says whether the console tells the builder about changes to a column.
+func (l *live) sees(c [2]int32) bool {
+	return l.view.r > 0 && sq(c[0]-l.view.x)+sq(c[1]-l.view.z) <= sq(l.view.r)
+}
+
+// doubt marks a column as needing to be read again before it's relied on.
+func (l *live) doubt(c [2]int32) {
+	if col := l.cols[c]; col != nil && !l.focus[c] {
+		col.have = 0
+	}
+	if l.held == 0 { // someone changed it while a job was waiting for an answer
+		delete(l.run, c)
+	}
 }
 
 func newLive(c *minecraft.Conn, where func() mgl32.Vec3) *live {
@@ -193,7 +216,8 @@ func (l *live) clear() {
 	l.cols, l.want, l.asked, l.tries, l.shown = map[[2]int32]*liveCol{}, map[[2]int32]int8{}, map[[2]int32]time.Time{}, map[[2]int32]int{}, map[[2]int32]uint32{}
 }
 
-// hold keeps the reader quiet while something is being built. Afterwards everything in range is read again.
+// hold keeps the reader quiet while something is being built. Afterwards everything in range is read again. What a job
+// has read stays as it was before the job changed anything.
 func (l *live) hold(on bool) {
 	if l == nil {
 		return
@@ -201,12 +225,52 @@ func (l *live) hold(on bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if on {
-		l.held++
+		if l.held++; l.held == 1 && (l.run == nil || time.Since(l.runAt) > 3*time.Minute) {
+			l.run = map[[2]int32]bool{}
+		}
 		return
 	}
 	if l.held--; l.held == 0 {
-		clear(l.asked)
-		clear(l.tries)
+		l.run = nil
+		for c := range l.cols {
+			l.doubt(c)
+		}
+		l.rested()
+	}
+}
+
+// again has columns read afresh by the next job, because the player's been asked to change them.
+func (l *live) again(cols map[[2]int32]bool) {
+	if l == nil {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for c := range cols {
+		if delete(l.run, c); l.cols[c] != nil {
+			l.cols[c].have = 0
+		}
+	}
+}
+
+// pause is hold(false) for a job that only looked, and stopped to ask something. What it read is still good.
+func (l *live) pause() {
+	if l == nil {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.held--; l.held == 0 {
+		l.runAt = time.Now()
+		l.rested()
+	}
+}
+
+func (l *live) rested() {
+	clear(l.asked)
+	clear(l.tries)
+	if l.off {
+		l.cols, l.shown, l.run = map[[2]int32]*liveCol{}, map[[2]int32]uint32{}, nil
 	}
 }
 
@@ -251,9 +315,11 @@ func (l *live) see(pk packet.Packet) {
 			l.want[c] = int8(n)
 			delete(l.asked, c) // sent again means changed
 			delete(l.tries, c)
+			l.doubt(c)
 			return
 		}
 		if (l.held > 0 || l.off) && !l.focus[c] {
+			l.doubt(c)
 			return
 		}
 		b, col := slices.Clone(k.RawPayload), &liveCol{got: true, ver: 1, at: time.Now()}
@@ -277,6 +343,10 @@ func (l *live) see(pk packet.Packet) {
 		for _, e := range k.SubChunkEntries {
 			c, y := [2]int32{k.Position[0] + int32(e.Offset[0]), k.Position[2] + int32(e.Offset[2])}, k.Position[1]+int32(e.Offset[1])-liveLow
 			if y < 0 || y >= liveHigh {
+				continue
+			}
+			if l.held > 0 && !l.focus[c] { // a job relies on what was there before
+				l.doubt(c)
 				continue
 			}
 			if e.Result == protocol.SubChunkResultIndexOutOfBounds && l.focus[c] && l.cols[c] != nil {
@@ -305,14 +375,39 @@ func (l *live) see(pk packet.Packet) {
 					delete(col.patch, i)
 				}
 			}
-			l.tries[c] = 9 // answered
+			l.tries[c] = 9                         // answered
+			if n := int32(l.want[c]); l.whole(c) { // nothing stands above this any more
+				clear(col.raw[n:])
+				for i := range col.patch {
+					if i>>12 >= n {
+						delete(col.patch, i)
+					}
+				}
+			}
 		}
 	case *packet.UpdateBlock:
+		l.mu.Lock()
 		if k.Layer == 0 {
-			l.mu.Lock()
 			l.change(k.Position, k.NewBlockRuntimeID)
-			l.mu.Unlock()
+		} else { // water in a block, which isn't followed
+			l.doubt([2]int32{k.Position[0] >> 4, k.Position[2] >> 4})
 		}
+		l.mu.Unlock()
+	case *packet.BlockActorData:
+		l.mu.Lock()
+		l.doubt([2]int32{k.Position[0] >> 4, k.Position[2] >> 4})
+		l.mu.Unlock()
+	case *packet.NetworkChunkPublisherUpdate:
+		l.mu.Lock()
+		if v := (liveView{k.Position[0] >> 4, k.Position[2] >> 4, int32(k.Radius >> 4)}); v != l.view {
+			l.view = v
+			for c := range l.cols {
+				if !l.sees(c) && !l.focus[c] {
+					l.cols[c].have = 0
+				}
+			}
+		}
+		l.mu.Unlock()
 	case *packet.UpdateSubChunkBlocks:
 		l.mu.Lock()
 		for _, c := range k.Blocks {
@@ -356,11 +451,16 @@ func (l *live) see(pk packet.Packet) {
 }
 
 func (l *live) change(p protocol.BlockPos, id uint32) {
-	if l.held > 0 && !l.focus[[2]int32{p[0] >> 4, p[2] >> 4}] {
+	c, y := [2]int32{p[0] >> 4, p[2] >> 4}, p[1]-liveLow*16
+	if n, known := l.want[c]; known && y>>4 >= int32(n) && y < liveHigh*16 { // it's taller than it was
+		l.want[c] = int8(y>>4 + 1)
+	}
+	if l.held > 0 && !l.focus[c] {
+		l.doubt(c)
 		return
 	}
-	col := l.cols[[2]int32{p[0] >> 4, p[2] >> 4}]
-	if y := p[1] - liveLow*16; col != nil && y >= 0 && y < liveHigh*16 {
+	col := l.cols[c]
+	if col != nil && y >= 0 && y < liveHigh*16 {
 		if col.patch == nil {
 			col.patch = map[int32]uint32{}
 		}
@@ -401,7 +501,7 @@ func (l *live) ask(ctx context.Context) {
 		flying := 0
 		now := time.Now()
 		for c := range l.want {
-			if l.focus != nil && !l.focus[c] {
+			if l.focus != nil && (!l.focus[c] || l.view.r > 0 && !l.sees(c) && !(c[0] >= l.first[0] && c[1] >= l.first[1] && c[0] <= l.first[2] && c[1] <= l.first[3])) {
 				continue
 			}
 			n, at := l.tries[c], l.asked[c]
@@ -419,7 +519,11 @@ func (l *live) ask(ctx context.Context) {
 		}
 		sort.Slice(todo, func(i, j int) bool { return todo[i].d < todo[j].d })
 		var out []packet.Packet
-		for _, j := range todo[:min(len(todo), max(0, 12-flying))] {
+		most := 12
+		if l.focus != nil { // someone's waiting for it
+			most = 32
+		}
+		for _, j := range todo[:min(len(todo), max(0, most-flying))] {
 			l.asked[j.c] = now
 			l.tries[j.c]++
 			q := &packet.SubChunkRequest{Dimension: l.dim, Position: protocol.SubChunkPos{j.c[0], 0, j.c[1]}}
@@ -428,13 +532,13 @@ func (l *live) ask(ctx context.Context) {
 			}
 			out = append(out, q)
 		}
-		if len(l.cols) > liveMax { // let go of what's farthest away
+		if most := liveMax + 2*len(l.run); len(l.cols) > most { // let go of what's farthest away
 			keys := make([]job, 0, len(l.cols))
 			for c := range l.cols {
 				keys = append(keys, job{c, sq(c[0]-me[0]) + sq(c[1]-me[1])})
 			}
 			sort.Slice(keys, func(i, j int) bool { return keys[i].d > keys[j].d })
-			for _, k := range keys[:len(keys)-liveMax*9/10] {
+			for _, k := range keys[:len(keys)-most*9/10] {
 				delete(l.cols, k.c)
 			}
 		}

@@ -1099,7 +1099,7 @@ func (s *studio) lookAtArea(ctx context.Context, q areaAsk) (map[string]any, err
 	a.mu.Unlock()
 	defer a.say("")
 	if !bot.live.knows(b) {
-		if err := bot.live.gather(ctx, bot, b, func(int, int) {}); err != nil {
+		if err := bot.live.glance(ctx, bot, b, func(int, int) {}); err != nil {
 			if errors.Is(err, errNoLand) {
 				err = errors.New("MapDrop couldn't read that part of your world.\nBring Brickie there, wait a few seconds, then try again.")
 			}
@@ -1158,7 +1158,7 @@ func (l *live) knows(b Box) bool {
 	}
 	for cx := b.X1 >> 4; cx <= b.X2>>4; cx++ {
 		for cz := b.Z1 >> 4; cz <= b.Z2>>4; cz++ {
-			if c := l.cols[[2]int32{cx, cz}]; c == nil || !c.got {
+			if c := [2]int32{cx, cz}; l.cols[c] == nil || !l.whole(c) || !l.sees(c) {
 				return false
 			}
 		}

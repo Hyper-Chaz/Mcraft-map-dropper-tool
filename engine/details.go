@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -82,7 +83,7 @@ func (s *studio) details(w *World, b Box, v *Volume) (out []handJob) {
 }
 
 // finishing does every detail it can. Only a lost connection or a pause stops it early; anything else is counted and passed over.
-func finishing(ctx context.Context, by commander, names map[string]bool, jobs []handJob, under func(x, y, z int32) State, use func() *hands, say func(string, ...any)) (*Report, error) {
+func finishing(ctx context.Context, by commander, names map[string]bool, jobs []handJob, under func(x, y, z int32) State, use func() *hands, say func(string, ...any), unsure ...bool) (*Report, error) {
 	r := &Report{}
 	var byHand []handJob
 	missing := map[string]bool{}
@@ -216,8 +217,21 @@ func finishing(ctx context.Context, by commander, names map[string]bool, jobs []
 		if j.Kind == "pot" && len(names) > 0 && !names["minecraft:"+j.Plant] {
 			continue
 		}
+		if len(unsure) > 0 && unsure[0] { // it may not all be there, if the build was stopped partway
+			if a, err := by.Do(ctx, fmt.Sprintf("/testforblock %d %d %d %s", j.X, j.Y, j.Z, bareName(j.Block)), 5*time.Second); err == nil && judge(a) == vFailed {
+				switch j.Kind {
+				case "sign":
+					r.Signs--
+				case "bed":
+					r.Beds--
+				case "pot":
+					r.Pots--
+				}
+				continue
+			}
+		}
 		ok := false
-		for try := 0; try < 2 && !ok && ctx.Err() == nil && p.ctx.Err() == nil; try++ { // the ground round a new spot may still be loading
+		for try := 0; (try < 1 || try < 2 && fails[j.Kind] <= 0) && !ok && ctx.Err() == nil && p.ctx.Err() == nil; try++ { // the ground round a new spot may still be loading
 			switch j.Kind {
 			case "sign":
 				ok = p.sign(ctx, by, j)
@@ -253,6 +267,30 @@ func finishing(ctx context.Context, by commander, names map[string]bool, jobs []
 		}
 	}
 	return r, nil
+}
+
+// plus adds up what became of two lots of details.
+func (r *Report) plus(o *Report) *Report {
+	if r == nil {
+		return o
+	} else if o == nil {
+		return r
+	}
+	n := *r
+	n.Signs, n.SignsDone = n.Signs+o.Signs, n.SignsDone+o.SignsDone
+	n.Chests, n.ChestsDone = n.Chests+o.Chests, n.ChestsDone+o.ChestsDone
+	n.Beds, n.BedsDone = n.Beds+o.Beds, n.BedsDone+o.BedsDone
+	n.Pots, n.PotsDone = n.Pots+o.Pots, n.PotsDone+o.PotsDone
+	n.Other += o.Other
+	for _, i := range o.Items {
+		if !slices.Contains(n.Items, i) {
+			n.Items = append(n.Items, i)
+		}
+	}
+	if n.Why == "" {
+		n.Why = o.Why
+	}
+	return &n
 }
 
 func (r *Report) words() string {

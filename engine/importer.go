@@ -42,7 +42,7 @@ func readMap(file, name, work, dir string, area Area, say func(string)) (m *Mode
 		if m, err = importModel(v); err == nil {
 			m.Extras = m.place(l, lo)
 		}
-		return m, nil, v.Format, nil, err
+		return m, nil, "Schematic", nil, err
 	}
 	if string(head) != "PK" { // a .mcstructure, or something that needs explaining
 		v, err := LoadMap(file, structureName(file, name), work, area, say)

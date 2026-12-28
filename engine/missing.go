@@ -211,12 +211,12 @@ func (s *studio) mend(ctx context.Context, bot *Bot, w *World, rd *readied) erro
 			return err
 		}
 		wide := b.grow(1)
-		if err := bot.live.gather(ctx, bot, wide, func(int, int) { s.phase("Finding what's missing") }); err != nil {
+		if err := bot.live.glance(ctx, bot, wide, func(int, int) { s.phase("Finding what's missing") }); err != nil {
 			return err
 		}
 		have, _ := bot.live.volume(wide)
 		bare := w.bareColumns(have, wide)
-		undo, _ := before(have, v, b, w.lowest(s, b), top, nil)
+		undo, _ := before(have, v, b, w.lowest(s, b), top, nil, nil)
 		eachBlock(undo, func(x, y, z int32, _ uint16, _ bool) {
 			if bare[[2]int32{x, z}] {
 				return

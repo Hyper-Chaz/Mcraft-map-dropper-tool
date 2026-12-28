@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"net"
 	"os"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -65,13 +67,22 @@ type fakeXbox struct {
 	tall    int32 // sections the land goes up, if more than 9
 	deaf    int   // clicks ignored for naming the wrong block
 	popped  int
+	stuck   bool     // signs that are already up can't be opened
+	hush    bool     // whoever writes a sign isn't told
+	turn    int      // which way the helper faces, in sixteenths from south
 	never   [3]int32 // a place where nothing can be put
 	nodoor  [3]int32 // a place where no command can put a door
 	looks   int      // which way the helper faces, as a bed's direction
 	shy     bool     // turns the second guest away
 	strict  bool     // half a door or tall plant is gone by the next tick, and a top half needs its bottom half, as reported from a real Xbox
 	alone   map[[3]int32]bool
-	at      int64 // the tick alone was last looked at
+	at      int64               // the tick alone was last looked at
+	seat    [2]int32            // the chunk the builder is in
+	told    map[[3]int32][]byte // the sections he's been given
+	reads   int                 // how many columns he has asked for
+	lag     time.Duration       // how long land takes to come
+	slow    int                 // chunks sent each 50 ms, 0 for all at once
+	near    int32               // how many chunks he can see, if not 6
 }
 
 func vanilla(t testing.TB) map[string]map[string]map[string]bool {
@@ -201,15 +212,31 @@ func (h *fakeXbox) serve(c *minecraft.Conn) {
 		if q, ok := pk.(*packet.SubChunkRequest); ok && h.land {
 			h.mu.Lock()
 			o := &packet.SubChunk{Dimension: q.Dimension, Position: q.Position}
+			h.reads++
+			far := !h.inView([2]int32{q.Position[0], q.Position[2]})
 			for _, f := range q.Offsets {
+				if far {
+					o.SubChunkEntries = append(o.SubChunkEntries, protocol.SubChunkEntry{Offset: f, Result: protocol.SubChunkResultChunkNotFound})
+					continue
+				}
 				e := protocol.SubChunkEntry{Offset: f, Result: protocol.SubChunkResultSuccessAllAir}
-				if b := h.section(q.Position[0]+int32(f[0]), q.Position[1]+int32(f[1]), q.Position[2]+int32(f[2])); b != nil {
+				b := h.section(q.Position[0]+int32(f[0]), q.Position[1]+int32(f[1]), q.Position[2]+int32(f[2]))
+				if b != nil {
 					e.Result, e.RawPayload = protocol.SubChunkResultSuccess, protocol.Option(b)
 				}
+				if h.told == nil {
+					h.told = map[[3]int32][]byte{}
+				}
+				h.told[[3]int32{q.Position[0] + int32(f[0]), q.Position[1] + int32(f[1]), q.Position[2] + int32(f[2])}] = b
 				o.SubChunkEntries = append(o.SubChunkEntries, e)
 			}
+			lag := h.lag
 			h.mu.Unlock()
-			_ = c.WritePacket(o)
+			if lag > 0 {
+				time.AfterFunc(lag, func() { _ = c.WritePacket(o) })
+			} else {
+				_ = c.WritePacket(o)
+			}
 		}
 		r, ok := pk.(*packet.CommandRequest)
 		if !ok {
@@ -256,6 +283,27 @@ func (h *fakeXbox) byHand(c *minecraft.Conn, pk packet.Packet) {
 			return
 		}
 		switch b := h.blocks[at]; {
+		case strings.HasSuffix(h.holds, "_sign") && u.BlockFace > 0:
+			p := at
+			p[[6]int{1, 1, 2, 2, 0, 0}[u.BlockFace]] += [6]int32{-1, 1, -1, 1, -1, 1}[u.BlockFace]
+			if h.blocks[p] != "" || b == "" {
+				return
+			}
+			w := map[string]string{"oak_sign": "", "dark_oak_sign": "darkoak_"}
+			n, ok := w[h.holds]
+			if !ok {
+				n = strings.TrimSuffix(h.holds, "sign")
+			}
+			if u.BlockFace == 1 {
+				h.blocks[p] = fmt.Sprintf(`minecraft:%sstanding_sign["ground_sign_direction"=%d]`, n, h.turn)
+			} else {
+				h.blocks[p] = fmt.Sprintf(`minecraft:%swall_sign["facing_direction"=%d]`, n, u.BlockFace)
+			}
+			delete(h.signs, p)
+			_ = c.WritePacket(&packet.UpdateBlock{Position: protocol.BlockPos(p), NewBlockRuntimeID: h.number(p), Flags: packet.BlockUpdateNetwork})
+			_ = c.WritePacket(&packet.OpenSign{Position: protocol.BlockPos(p), FrontSide: true})
+		case strings.Contains(b, "_sign") && h.holds == "" && h.stuck:
+			h.deaf++
 		case strings.Contains(b, "_sign") && h.holds == "":
 			_ = c.WritePacket(&packet.OpenSign{Position: u.BlockPosition, FrontSide: true})
 		case h.holds == "bed" && u.BlockFace == 1:
@@ -279,7 +327,9 @@ func (h *fakeXbox) byHand(c *minecraft.Conn, pk packet.Packet) {
 	case *packet.BlockActorData:
 		f, _ := p.NBTData["FrontText"].(map[string]any)
 		h.signs[[3]int32(p.Position)], _ = f["Text"].(string)
-		_ = c.WritePacket(p)
+		if !h.hush {
+			_ = c.WritePacket(p)
+		}
 	}
 }
 
@@ -292,6 +342,8 @@ func (h *fakeXbox) command(s string) (uint32, string) {
 			}
 			lx, _ := strconv.ParseFloat(f[6], 64)
 			lz, _ := strconv.ParseFloat(f[8], 64)
+			yaw := math.Atan2(-(lx-p[0]), lz-p[2]) * 180 / math.Pi
+			h.turn = int(math.Floor((yaw+180)*16/360+.5)) & 15
 			switch dx, dz := lx-p[0], lz-p[2]; {
 			case math.Abs(dz) > math.Abs(dx) && dz > 0:
 				h.looks = 0
@@ -308,6 +360,9 @@ func (h *fakeXbox) command(s string) (uint32, string) {
 		h.holds = f[5]
 		_ = h.guest.WritePacket(&packet.InventorySlot{WindowID: protocol.WindowIDInventory, NewItem: protocol.ItemInstance{StackNetworkID: 1, Stack: protocol.ItemStack{ItemType: protocol.ItemType{NetworkID: 5}, Count: 1}}})
 		return 1, "commands.replaceitem.success"
+	}
+	if s == "/tp @s ~ ~ ~" { // a job is starting: whatever the test changed by itself has been seen by now
+		h.tell()
 	}
 	switch {
 	case !h.op:
@@ -540,6 +595,15 @@ func (h *fakeXbox) command(s string) (uint32, string) {
 		}
 		return 0, "commands.fill.failed"
 	}
+	if m[1] == "fill" && h.guest != nil && h.land {
+		for cx := p[0] >> 4; cx <= p[3]>>4; cx++ {
+			for cz := p[2] >> 4; cz <= p[5]>>4; cz++ {
+				if h.inView([2]int32{cx, cz}) {
+					_ = h.guest.WritePacket(&packet.LevelChunk{Position: protocol.ChunkPos{cx, cz}, SubChunkLimit: protocol.Option(max(9, h.tall))})
+				}
+			}
+		}
+	}
 	if m[1] == "setblock" && h.guest != nil {
 		_ = h.guest.WritePacket(&packet.UpdateBlock{Position: protocol.BlockPos(p[:3]), NewBlockRuntimeID: h.number([3]int32(p[:3])), Flags: packet.BlockUpdateNetwork})
 	}
@@ -635,8 +699,64 @@ func (h *fakeXbox) section(cx, cy, cz int32) []byte {
 	return out
 }
 
+func (h *fakeXbox) inView(c [2]int32) bool {
+	r := int32(6)
+	if h.near > 0 {
+		r = h.near
+	}
+	dx, dz := c[0]-h.seat[0], c[1]-h.seat[1]
+	return dx >= -r && dx <= r && dz >= -r && dz <= r
+}
+
+// tell sends word of land that has changed since it was given, as a console does whoever changes it.
+func (h *fakeXbox) tell() {
+	if h.guest == nil {
+		return
+	}
+	off := map[[2]int32]bool{}
+	for k, b := range h.told {
+		if c := [2]int32{k[0], k[2]}; !off[c] && h.inView(c) && !bytes.Equal(b, h.section(k[0], k[1], k[2])) {
+			off[c] = true
+			_ = h.guest.WritePacket(&packet.LevelChunk{Position: protocol.ChunkPos(c), SubChunkLimit: protocol.Option(max(9, h.tall))})
+		}
+	}
+}
+
 // around sends word of the land round a spot.
 func (h *fakeXbox) around(c *minecraft.Conn, x, z, r int32) {
+	h.mu.Lock()
+	if h.near > 0 {
+		r = h.near
+	}
+	h.seat = [2]int32{x >> 4, z >> 4}
+	lag, slow := h.lag, h.slow
+	h.mu.Unlock()
+	_ = c.WritePacket(&packet.NetworkChunkPublisherUpdate{Position: protocol.BlockPos{x, 100, z}, Radius: uint32(r) * 16})
+	if slow > 0 { // nearest first, a few each tick
+		time.Sleep(lag)
+		var l [][2]int32
+		for dx := -r; dx <= r; dx++ {
+			for dz := -r; dz <= r; dz++ {
+				if dx*dx+dz*dz <= r*r {
+					l = append(l, [2]int32{dx, dz})
+				}
+			}
+		}
+		sort.Slice(l, func(i, j int) bool { return l[i][0]*l[i][0]+l[i][1]*l[i][1] < l[j][0]*l[j][0]+l[j][1]*l[j][1] })
+		for i, d := range l {
+			if i%slow == 0 {
+				time.Sleep(50 * time.Millisecond)
+				h.mu.Lock()
+				moved := h.seat != [2]int32{x >> 4, z >> 4}
+				h.mu.Unlock()
+				if moved {
+					return
+				}
+			}
+			_ = c.WritePacket(&packet.LevelChunk{Position: protocol.ChunkPos{x>>4 + d[0], z>>4 + d[1]}, SubChunkLimit: protocol.Option(max(9, h.tall))})
+		}
+		return
+	}
 	for dx := -r; dx <= r; dx++ {
 		for dz := -r; dz <= r; dz++ {
 			_ = c.WritePacket(&packet.LevelChunk{Position: protocol.ChunkPos{x>>4 + dx, z>>4 + dz}, SubChunkLimit: protocol.Option(max(9, h.tall))})

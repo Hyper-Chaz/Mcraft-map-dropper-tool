@@ -50,6 +50,9 @@ func (w *World) under(y int32) string {
 
 // deepest is the lowest layer of an item that's built. The rest of what's under it is left as the world has it.
 func (w *World) deepest(it *Item) int32 {
+	if it.Src.digs() {
+		return min(w.Ground-2, max(w.floor(), w.Ground+it.Lift-it.Src.Down))
+	}
 	if it.Src.Full && w.Kind != "" {
 		return -63
 	}
@@ -76,10 +79,10 @@ func (w *World) base(b Box) int32 {
 // dug remembers how deep something sat before it was moved or taken away, so the hole is filled.
 func (w *World) dug(it *Item) {
 	b := it.Built
-	if b == nil || !b.Fit || w.Flat && b.Y >= w.Ground {
+	if b == nil || b.Src.Down <= 2 && (!b.Fit || w.Flat && b.Y >= w.Ground) {
 		return
 	}
-	d := max(-63, b.Y-2)
+	d := max(-63, b.Y-max(2, b.Src.Down))
 	if !w.Flat {
 		d = max(-64, b.Y-max(2, it.Base))
 	}
