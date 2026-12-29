@@ -21,6 +21,34 @@ func decodeState(m map[string]any) (uint32, error) {
 	return chunk.BlockPaletteEncoding{Blocks: world.DefaultBlockRegistry}.DecodeBlockState(m)
 }
 
+// saved turns a block as a file has it into one of the volume's own. The game's own list comes first. The library that
+// brings old blocks up to date can be a version behind, and it swaps a block with a setting it doesn't know for a plain
+// one: until 0.15.1 every repeater from a 1.26.70 map came out facing south, as they'd just been given a "locked" setting.
+func (v *Volume) saved(m map[string]any) (uint16, error) {
+	name, _ := m["name"].(string)
+	st, ok := m["states"].(map[string]any)
+	if ver, _ := m["version"].(int32); ok && ver >= 17694723 { // older ones are told apart by number
+		if b := theBook(); b.has(name, st) {
+			return v.Intern(name, st), nil
+		} else if k := b.keys[name]; k != nil { // from a newer game: go by the settings that are known here
+			p := map[string]any{}
+			for n, x := range st {
+				if k[n] {
+					p[n] = x
+				}
+			}
+			if len(p) < len(st) && b.has(name, p) {
+				return v.Intern(name, p), nil
+			}
+		}
+	}
+	rid, err := decodeState(m)
+	if err != nil {
+		return 0, err
+	}
+	return v.InternRID(rid), nil
+}
+
 const (
 	tagSubChunk    = 0x2f
 	tagBlockEntity = 0x31
@@ -179,8 +207,8 @@ func (v *Volume) decodeSub(b []byte, cache map[string]uint16) (sec *Section, err
 			raw := string(before[:len(before)-buf.Len()])
 			id, ok := cache[raw]
 			if !ok {
-				if rid, e := decodeState(m); e == nil {
-					id = v.InternRID(rid)
+				if n, e := v.saved(m); e == nil {
+					id = n
 				} else {
 					v.Unknown[name] = true
 				}
@@ -244,13 +272,13 @@ func loadStructure(b []byte) (*Volume, error) {
 	ids := make([]uint16, len(s.Palette))
 	water := make([]bool, len(ids))
 	for i, m := range s.Palette {
-		rid, err := decodeState(m)
+		id, err := v.saved(m)
 		if err != nil {
 			n, _ := m["name"].(string)
 			v.Unknown[n] = true
 			continue
 		}
-		ids[i] = v.InternRID(rid)
+		ids[i] = id
 		n, _ := m["name"].(string)
 		water[i] = strings.HasSuffix(n, "water")
 	}

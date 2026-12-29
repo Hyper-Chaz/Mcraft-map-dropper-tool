@@ -78,7 +78,8 @@ body.w{padding:0;max-width:none;overflow:hidden}
 .fault small{display:block;margin-top:6px;color:#efc6bd;overflow-wrap:anywhere;font-size:13px}
 .fault button{background:none;text-decoration:underline;min-height:44px;padding:0;margin-right:18px}
 .warnbox{padding:12px 16px;background:#4d4220;font-size:15px}
-.warnbox button{background:none;text-decoration:underline;min-height:40px;padding:0}
+.warnbox button:not(.go){background:none;text-decoration:underline;min-height:40px;padding:0}
+.warnbox .go{min-height:50px;margin-top:10px;font-size:18px}.warnbox .two{align-items:center;margin-top:10px}.warnbox .two .go{margin-top:0}
 .meter{height:10px;background:var(--bank);overflow:hidden}
 .meter i{display:block;height:100%;background:repeating-linear-gradient(90deg,var(--hay) 0 10px,#e9b93f 10px 20px)}
 .top{display:flex;justify-content:space-between;gap:12px;align-items:baseline}

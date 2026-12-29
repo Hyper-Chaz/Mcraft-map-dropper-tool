@@ -80,7 +80,12 @@ func TestFarm(t *testing.T) {
 					case "lantern":
 						ok = strings.Contains(pr, `"hanging"=true`) && over != "" || strings.Contains(pr, `"hanging"=false`) && under != ""
 					case "ladder":
-						d := map[bool][2]int32{true: {0, 1}, false: {1, 0}}[strings.Contains(pr, `=2`)]
+						d := [2]int32{1, 0} // the wall behind it
+						for f, w := range map[string][2]int32{`=2`: {0, 1}, `=3`: {0, -1}, `=5`: {-1, 0}} {
+							if strings.Contains(pr, f) {
+								d = w
+							}
+						}
 						for yy := y; yy <= int32(o.Y2); yy++ {
 							ok = ok && at(x+d[0], yy, z+d[1]) != ""
 						}

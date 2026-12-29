@@ -30,6 +30,7 @@ type hands struct {
 	yaw     float32
 	pitch   float32
 	tele    bool
+	lift    bool // start flying with the next report, so as not to drop out of reach
 	held    protocol.ItemInstance
 	opened  map[protocol.BlockPos]bool           // signs the console opened for writing, and whether it was the front
 	records map[protocol.BlockPos]map[string]any // what the console last said a block holds
@@ -128,6 +129,7 @@ func useHands(b *Bot) *hands {
 	p.note("The console names blocks by %s", map[bool]string{true: "hash", false: "place in the list"}[b.conn.GameData().UseBlockNetworkIDHashes])
 	p.ctx, p.cancel = context.WithCancel(b.ctx)
 	b.hand.Store(p)
+	b.wake()
 	return p
 }
 
@@ -177,6 +179,10 @@ func (p *hands) pose(in *packet.PlayerAuthInput) {
 	if p.tele {
 		in.InputData.Set(packet.InputFlagHandledTeleport)
 		p.tele = false
+	}
+	if p.lift {
+		in.InputData.Set(packet.InputFlagStartFlying)
+		p.lift = false
 	}
 	in.Position, in.Yaw, in.HeadYaw, in.InteractYaw, in.Pitch, in.InteractPitch = p.pos, p.yaw, p.yaw, p.yaw, p.pitch, p.pitch
 }
@@ -240,8 +246,61 @@ func (p *hands) stand(ctx context.Context, by commander, x, y, z float64, lx, ly
 	}) {
 		return errors.New("the builder couldn't get there")
 	}
+	if p.bot != nil && !p.bot.flying() {
+		p.mu.Lock()
+		p.lift = true
+		p.mu.Unlock()
+	}
 	time.Sleep(110 * time.Millisecond) // two game ticks, so the console has its position
 	return nil
+}
+
+// spot finds where to stand to reach the front (or back) of a sign: in clear air if there is some, close by if not.
+func (p *hands) spot(ctx context.Context, j handJob, nx, nz float64) (x, y, z float64) {
+	cx, cz := float64(j.X)+.5, float64(j.Z)+.5
+	low := float64(j.Y)
+	if lookOf(j.Block).Face >= 0 {
+		low -= .6
+	}
+	x, y, z = cx+nx*1.6, low, cz+nz*1.6
+	b := Box{j.X - 3, j.Z - 3, j.X + 3, j.Z + 3, 0}
+	if p.bot == nil || p.bot.live == nil || p.bot.live.gather(ctx, p.bot, b, func(int, int) {}) != nil {
+		return
+	}
+	v, _ := p.bot.live.volume(b)
+	clear := func(x, y, z float64) bool { // room for someone 0.6 wide and 1.8 tall
+		for bx := math.Floor(x - .3); bx <= math.Floor(x+.3); bx++ {
+			for bz := math.Floor(z - .3); bz <= math.Floor(z+.3); bz++ {
+				for by := math.Floor(y); by <= math.Floor(y+1.8); by++ {
+					if i := v.At(int32(bx), int32(by), int32(bz)); i != 0 && !openAir(v.States[i].Name) {
+						return false
+					}
+				}
+			}
+		}
+		return true
+	}
+	for _, up := range []float64{0, -1, -.6, 1} {
+		for _, k := range []float64{1.6, 1.3, 2.2, 1, .85} {
+			if a, b, c := cx+nx*k, float64(j.Y)+up, cz+nz*k; clear(a, b, c) {
+				return a, b, c
+			}
+		}
+	}
+	return
+}
+
+// openAir says whether someone can stand in a block.
+func openAir(n string) bool {
+	n = strings.TrimPrefix(n, "minecraft:")
+	return n == "" || n == "air" || n == "short_grass" || n == "fern" || n == "light_block" || strings.HasPrefix(n, "light_block_") || strings.HasSuffix(n, "_sign") || strings.HasSuffix(n, "torch") || strings.HasSuffix(n, "carpet") || strings.HasSuffix(n, "button") || strings.HasSuffix(n, "rail") || n == "redstone_wire"
+}
+
+// strayed says whether the builder has been moved from where he was put, by falling for instance.
+func (p *hands) strayed(x, y, z float64) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return math.Hypot(float64(p.pos[0])-x, float64(p.pos[2])-z) > .8 || math.Abs(float64(p.pos[1])-1.62-y) > .8
 }
 
 func (p *hands) hold(ctx context.Context, by commander, item string, data int16) bool {
@@ -262,10 +321,6 @@ func (p *hands) sign(ctx context.Context, by commander, j handJob) bool {
 	nx, nz := signFront(j.Block)
 	cx, cy, cz := float64(j.X)+.5, float64(j.Y)+.5, float64(j.Z)+.5
 	at := protocol.BlockPos{j.X, j.Y, j.Z}
-	feet := float64(j.Y) - .6
-	if lookOf(j.Block).Face < 0 { // on the ground, not in it
-		feet = float64(j.Y)
-	}
 	done, id := true, uint32(0)
 	for _, side := range []struct {
 		front bool
@@ -274,22 +329,32 @@ func (p *hands) sign(ctx context.Context, by commander, j handJob) bool {
 		if side.text == "" {
 			continue
 		}
-		k := 1.6
+		dx, dz := nx, nz
 		if !side.front {
-			k = -1.6
+			dx, dz = -nx, -nz
 		}
-		if err := p.stand(ctx, by, cx+nx*k, feet, cz+nz*k, cx, cy, cz); err != nil {
+		sx, sy, sz := p.spot(ctx, j, dx, dz)
+		if err := p.stand(ctx, by, sx, sy, sz, cx, cy, cz); err != nil {
 			p.why = whyReach
 			p.note("sign at %v: %v", at, err)
 			return false
 		}
-		face := map[[2]float64]int32{{0, -1}: 2, {0, 1}: 3, {-1, 0}: 4, {1, 0}: 5}[[2]float64{math.Round(nx), math.Round(nz)}]
-		if face == 0 {
-			face = 3
+		face := int32(3) // the side of the sign that looks at him
+		switch {
+		case math.Abs(dx) > math.Abs(dz) && dx < 0:
+			face = 4
+		case math.Abs(dx) > math.Abs(dz):
+			face = 5
+		case dz < 0:
+			face = 2
 		}
 		tap := func() bool { // opens the sign that's there
 			if id == 0 {
 				id = p.number(ctx, by, at, j.Block, "air")
+			}
+			if p.strayed(sx, sy, sz) && p.stand(ctx, by, sx, sy, sz, cx, cy, cz) != nil {
+				p.why = whyReach
+				return false
 			}
 			p.forgetSign(at)
 			if p.click(at, face, id) != nil {
@@ -297,7 +362,10 @@ func (p *hands) sign(ctx context.Context, by commander, j handJob) bool {
 			}
 			if !p.wasOpened(ctx, at) {
 				p.why = whyIgnored
-				p.note("sign at %v: tapped it as %d, and it didn't open", at, id)
+				p.mu.Lock()
+				me := p.pos
+				p.mu.Unlock()
+				p.note("sign at %v: tapped it as %d from %.1f %.1f %.1f, and it didn't open", at, id, me[0], me[1]-1.62, me[2])
 				return false
 			}
 			return true

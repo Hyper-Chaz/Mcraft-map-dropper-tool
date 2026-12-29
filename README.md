@@ -4,7 +4,7 @@
 
 **Put castles, downloaded maps and your own designs into a Minecraft Bedrock world on your console, from an Android phone.**
 
-<p align="center"><a href="https://github.com/Hyper-Chaz/Mcraft-map-dropper-tool/raw/main/download/MapDrop.apk"><img src="docs/download.png" width="300" alt="Download MapDrop for Android"></a><br>Version 0.15.0, for Android 8 or newer</p>
+<p align="center"><a href="https://github.com/Hyper-Chaz/Mcraft-map-dropper-tool/raw/main/download/MapDrop.apk"><img src="docs/download.png" width="300" alt="Download MapDrop for Android"></a><br>Version 0.15.1, for Android 8 or newer</p>
 
 Open a world on the console, and MapDrop joins it over your home Wi-Fi as a guest called **Brickie**. Brickie then builds whatever you've put on the map, block by block. No Realm, no server and no second account.
 
@@ -19,6 +19,7 @@ Open a world on the console, and MapDrop joins it over your home Wi-Fi as a gues
 - **No more maps on a square of earth.** Your land slopes to meet a map where its own land really ends, up to 1,024 blocks across.
 - **Ground level is set for you.** If you change it, MapDrop says in plain words what that does, and can put it back.
 - **Builds can't ruin each other.** MapDrop shows overlaps in red, asks before it replaces anything, and can move a build clear.
+- **New in 0.15.1:** a fix for signs that stayed blank, one tap to update a map you've already built, and a quieter chat.
 
 **0.14: maps that go underground**
 
@@ -116,7 +117,7 @@ MapDrop has no accounts, adverts or tracking. AI keys stay on your phone and are
 You need Go 1.27, a JDK 17 or newer, and the Android SDK with platform 35, build-tools 35.0.0 and an NDK.
 
 ```sh
-ANDROID_HOME=/path/to/sdk ./build.sh 27 0.15.0   # version code, version name
+ANDROID_HOME=/path/to/sdk ./build.sh 28 0.15.1   # version code, version name
 ```
 
 Without a signing key of your own, the build makes a throwaway one. Android won't install that over the copy in `download/`, so uninstall first. That also removes your saved maps.
@@ -125,7 +126,7 @@ Without a signing key of your own, the build makes a throwaway one. Android won'
 
 - `engine/` is the Go program that does the work. It reads maps, plans commands, joins the world and serves the app's screens on `127.0.0.1`.
   - `bot.go` `plan.go` join and build. `java.go` `bedrock.go` `load.go` `structure.go` `schematic.go` `importer.go` read maps.
-  - `world.go` keeps track of what's been built where. `ground.go` measures the ground. `fit.go` `rim.go` slope the land to meet a build. `clash.go` looks for builds in each other's way. `mend.go` retries refused steps. `details.go` `hands.go` do signs, chests, beds and pots. `live.go` reads the world Brickie is standing in, and teleports. `commands.go` `hint.go` run commands and suggest them. `fit.go` slopes the land to meet a build and clears trees from its walls, using `plot.go` to tell trees and land from things people have built. `saved.go` keeps the blocks that were there before, and puts them back. `area.go` saves, copies and changes a box of the live world. `places.go` keeps places, kits and command buttons.
+  - `world.go` keeps track of what's been built where. `ground.go` measures the ground. `fit.go` `rim.go` slope the land to meet a build. `clash.go` looks for builds in each other's way. `mend.go` retries refused steps. `details.go` `hands.go` `awake.go` do signs, chests, beds and pots. `live.go` reads the world Brickie is standing in, and teleports. `commands.go` `hint.go` run commands and suggest them. `fit.go` slopes the land to meet a build and clears trees from its walls, using `plot.go` to tell trees and land from things people have built. `saved.go` keeps the blocks that were there before, and puts them back. `area.go` saves, copies and changes a box of the live world. `places.go` keeps places, kits and command buttons.
   - `design.go` `shape.go` `presets.go` `terrain.go` make the ready-made builds and land. `wild.go` `wilds.go` `flora.go` make the natural landscapes. `kit.go` is the furniture, and `gallery.go` lists the newer builds in `decor.go` `homes.go` `homes2.go` `grand.go` `grand2.go` `treehouse.go`. `ai.go` `guide.go` run the AI designer.
   - `mesh.go` `closeup.go` `inspect.go` draw the pictures. `ui/` holds the screens.
 - `android/` is the app around it.

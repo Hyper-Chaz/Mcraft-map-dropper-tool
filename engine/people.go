@@ -18,7 +18,9 @@ import (
 const (
 	staleAfter = 7 * time.Second // a place heard about longer ago than this is only where they were last seen
 	askEvery   = 2 * time.Second
-	stillAfter = 6 * time.Second // someone in sight who hasn't moved for this long is checked on now and then
+	stillAfter = 6 * time.Second  // someone in sight who hasn't moved for this long is checked on now and then
+	calmAsk    = 10 * time.Second // how seldom someone who stays put is asked about
+	loudAsk    = time.Minute      // the same, if asking shows up in the players' chat
 )
 
 type person struct {
@@ -94,6 +96,15 @@ func (l *live) whereabouts() []person {
 // follow asks the game where players out of the builder's sight are, while someone is looking at the app.
 func (l *live) follow(ctx context.Context, bot *Bot) {
 	wait, told := askEvery, map[string]bool{}
+	type turn struct {
+		next time.Time
+		gap  time.Duration
+		pos  mgl32.Vec3
+	}
+	turns := map[string]*turn{} // someone who stays put is asked about less and less
+	// Players who are Operators see the replies to commands that work, and one line every few seconds buries their chat. So
+	// ask in a way that comes to nothing: a player can't be standing in a barrier, and the game says no and where.
+	quiet, misses := true, 0
 	tell := func(k, s string) { // once each, for the report
 		if !told[k] {
 			told[k] = true
@@ -115,6 +126,9 @@ func (l *live) follow(ctx context.Context, bot *Bot) {
 				near[p.Name] = p
 			}
 			for _, p := range l.whereabouts() {
+				if t := turns[p.Name]; t != nil && time.Now().Before(t.next) {
+					continue
+				}
 				if q := near[p.Name]; q == nil || n%4 == 0 && time.Since(q.at) > stillAfter {
 					who = append(who, p.Name)
 				}
@@ -143,8 +157,32 @@ func (l *live) follow(ctx context.Context, bot *Bot) {
 		}
 		for _, name := range who {
 			// Checking the block at their feet changes nothing, and its reply says where that is. rm keeps it to this dimension.
-			r, err := bot.Do(ctx, fmt.Sprintf(`/execute at @a[name="%s",rm=0] run testforblock ~ ~ ~ air`, strings.ReplaceAll(name, `"`, "")), 5*time.Second)
+			ask := func(what string) (result, error) {
+				return bot.Do(ctx, fmt.Sprintf(`/execute at @a[name="%s",rm=0] run testforblock ~ ~ ~ %s`, strings.ReplaceAll(name, `"`, ""), what), 5*time.Second)
+			}
+			what := map[bool]string{true: "barrier", false: "air"}[quiet]
+			r, err := ask(what)
 			pos, ok := feet(r)
+			if quiet && !ok && err == nil && judge(r) != vStop && !strings.HasSuffix(r.message, "noTargetMatch") {
+				if misses++; misses >= 2 { // this console doesn't say where
+					quiet = false
+					tell("loud", fmt.Sprintf("asking quietly gave %q %q, so asking the other way", r.message, r.params))
+				}
+			}
+			t := turns[name]
+			if t == nil {
+				t = &turn{gap: askEvery}
+				turns[name] = t
+			}
+			if d := t.pos.Sub(pos); ok && d.Dot(d) < 2 {
+				t.gap = min(t.gap*2, map[bool]time.Duration{true: calmAsk, false: loudAsk}[quiet])
+			} else {
+				t.gap = askEvery
+			}
+			if ok {
+				t.pos = pos
+			}
+			t.next = time.Now().Add(t.gap - askEvery/2)
 			tell("one"+strconv.FormatBool(ok), fmt.Sprintf("asked where a player is: %q, found %v, %v", r.message, ok, err))
 			if err != nil || judge(r) == vStop { // not an Operator, or not answering, so leave it a while
 				wait = 15 * time.Second

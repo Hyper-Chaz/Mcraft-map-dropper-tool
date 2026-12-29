@@ -66,6 +66,10 @@ type fakeXbox struct {
 	lands   map[string]uint32
 	tall    int32 // sections the land goes up, if more than 9
 	deaf    int   // clicks ignored for naming the wrong block
+	loading bool  // the guest is still behind a loading screen, so nothing done by hand counts
+	early   int   // things done by hand that were thrown away for that
+	curt    bool  // doesn't say where a player is when the answer is no
+	loud    int   // answers about players that everyone's chat shows
 	popped  int
 	stuck   bool     // signs that are already up can't be opened
 	hush    bool     // whoever writes a sign isn't told
@@ -197,6 +201,10 @@ func (h *fakeXbox) serve(c *minecraft.Conn) {
 	if err := c.StartGame(minecraft.GameData{WorldName: "My Flat World", EntityRuntimeID: 1, EntityUniqueID: 1, PlayerPosition: h.spawnAt(), WorldGameMode: 1, ChunkRadius: 8, BaseGameVersion: "1.26.70", Difficulty: 2, GameRules: []protocol.GameRule{{Name: "dotiledrops", Value: true}, {Name: "keepinventory", Value: false}, {Name: "dodaylightcycle", Value: true}, {Name: "doweathercycle", Value: true}, {Name: "mobgriefing", Value: true}, {Name: "pvp", Value: true}, {Name: "showcoordinates", Value: true}, {Name: "domobspawning", Value: true}, {Name: "tntexplodes", Value: true}}}); err != nil {
 		return
 	}
+	h.mu.Lock()
+	h.loading = true
+	h.mu.Unlock()
+	h.lets(c, true)
 	if h.land {
 		_ = c.WritePacket(&packet.PlayerList{Entries: []protocol.PlayerListEntry{{UUID: oneID, EntityUniqueID: 7, Username: "Player One"}}})
 		_ = c.WritePacket(&packet.AddPlayer{UUID: uuid.New(), Username: "Player One", EntityRuntimeID: 7, Position: h.player, AbilityData: protocol.AbilityData{EntityUniqueID: 7}})
@@ -259,6 +267,15 @@ func (h *fakeXbox) serve(c *minecraft.Conn) {
 	}
 }
 
+// lets tells the guest what they may do. A loading screen adds a layer of its own.
+func (h *fakeXbox) lets(c *minecraft.Conn, loading bool) {
+	l := []protocol.AbilityLayer{{Type: protocol.AbilityLayerTypeBase, Abilities: protocol.AbilityCount - 1, Values: protocol.AbilityBuild}}
+	if loading {
+		l = append(l, protocol.AbilityLayer{Type: protocol.AbilityLayerTypeLoadingScreen, Abilities: protocol.AbilityBuild | protocol.AbilityInvulnerable, Values: protocol.AbilityInvulnerable})
+	}
+	_ = c.WritePacket(&packet.UpdateAbilities{AbilityData: protocol.AbilityData{EntityUniqueID: 1, Layers: l}})
+}
+
 // byHand answers what the helper does with its hands: opening and writing signs, and planting pots.
 func (h *fakeXbox) byHand(c *minecraft.Conn, pk packet.Packet) {
 	h.mu.Lock()
@@ -270,6 +287,17 @@ func (h *fakeXbox) byHand(c *minecraft.Conn, pk packet.Packet) {
 	}
 	if h.shy {
 		return
+	}
+	if l, ok := pk.(*packet.ServerBoundLoadingScreen); ok && l.Type == packet.LoadingScreenTypeEnd {
+		h.loading = false
+		h.lets(c, false)
+	}
+	if h.loading { // as a real console does, without a word
+		switch pk.(type) {
+		case *packet.InventoryTransaction, *packet.BlockActorData:
+			h.early++
+			return
+		}
 	}
 	switch p := pk.(type) {
 	case *packet.InventoryTransaction:

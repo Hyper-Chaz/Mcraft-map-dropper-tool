@@ -348,7 +348,8 @@ function card(it){
   else if(it.src.full)out.push(el('div','warnbox',btn('','Sit it level with the ground instead',()=>set({Src:{...it.src,full:false}}))));
   const t=(ic,l,f,c)=>btn(c||'',[svg(I[ic]),el('span','',l)],f);
   out.push(el('div','tools',t('turn','Turn',()=>set({Rot:it.rot+1})),t('cube','3D view',()=>openFull({item:it.id,v:Date.now()},{title:it.name})),t('design','Change',()=>detail({src:it.src,name:it.name,item:it})),t('bin','Remove',()=>{shut();removeIt(it)},'bad')),btn('plain','Show it on the Live Map',()=>showOnMap(it.id)));
-  const e=it.src.kind==='lib'&&W.library.find(x=>x.id===it.src.id);if(it.status==='built'&&!it.tidy&&e&&e.has)out.push(btn('plain',`Add its ${e.has}`,()=>tidyUp(it.id)));
+  const e=entryOf(it),later=it.status==='built'&&e&&W.library.find(x=>kin(x,e)&&x.added>e.added);if(later)out.push(btn('plain','Update it to the newer version',()=>renew(it,later)));
+  if(it.status==='built'&&!it.tidy&&e&&e.has)out.push(btn('plain',`Add its ${e.has}`,()=>tidyUp(it.id)));
   const x=(l,v,f)=>{const i=el('input');i.type='number';i.inputMode='numeric';i.value=v;i.onchange=()=>f(Math.trunc(+i.value||0));return el('label','',l,i)};
   out.push(el('div','xyz xz',x('X',it.x,v=>set({X:v,Z:it.z})),x('Z',it.z,v=>set({X:it.x,Z:v}))));
   const hi=Object.assign(el('input'),{type:'number',value:it.lift}),lift=v=>set({Lift:v});hi.setAttribute('aria-label','Height');hi.onchange=()=>{const v=Math.trunc(+hi.value||0);hi.blur();lift(v)};
@@ -507,8 +508,16 @@ function detail(o){
   [...opts.children].forEach((c,i)=>{if(i)c.style.marginTop='10px'});
   const go=btn('go',it?(it.built?'Use this':'Update it'):aim?`Place it at X ${aim.x}, Z ${aim.z}`:'Place it on the map',async()=>{go.disabled=true;const x=final(),r=it?await post('/w/set',{ID:it.id,Src:x}):await addIt(x,o.name);go.disabled=false;if(r.error)return;shut();sel=it?it.id:r.added;tab('world');sel=it?it.id:r.added;focusOn(sel)});
   const f=btn('plain','Save as a world file',()=>exportIt({What:'item',Src:final()},f));
-  const top=btn('fab grow',svg(I.grow),()=>{const a=v.args;shut();openFull(a||{src:clean()},{title:o.name})},'Look closer: full screen, layers and materials');box.append(top);sheet(o.name,box,say,est,opts,f,el('div','foot',go));v=view3d(box);if(it)editing=it.id;onShut=()=>{clearTimeout(timer);clearTimeout(wait);asked='';v.free();if(gv)gv.free();if(it)setTimeout(()=>{if(editing===it.id&&$('sheet').hidden)editing=0;render()},60)};show();
+  const top=btn('fab grow',svg(I.grow),()=>{const a=v.args;shut();openFull(a||{src:clean()},{title:o.name})},'Look closer: full screen, layers and materials');box.append(top);const old=it||!e||aim?[]:W.world.items.filter(i=>i.built&&kin(entryOf(i),e)),up=old.length&&old[0];
+  if(up)go.className='plain',go.textContent='Place another copy';
+  sheet(o.name,box,say,...(up?[el('div','warnbox',el('p','',`An earlier version of ${e.name} is already built in your world. This one can take its place, on the same spot and at the same height.`),btn('go','Update the one in my world',()=>renew(up,e)))]:[]),est,opts,f,el('div','foot',go));v=view3d(box);if(it)editing=it.id;onShut=()=>{clearTimeout(timer);clearTimeout(wait);asked='';v.free();if(gv)gv.free();if(it)setTimeout(()=>{if(editing===it.id&&$('sheet').hidden)editing=0;render()},60)};show();
 }
+// kin says whether two library maps are versions of one map: the same name and the same size.
+const same=n=>String(n).toLowerCase().replace(/[\s_]*\(\d+\)$/,'').trim();
+const kin=(a,b)=>a&&b&&a.id!==b.id&&a.kind==='map'&&b.kind==='map'&&a.w===b.w&&a.d===b.d&&same(a.name)===same(b.name);
+const entryOf=it=>it.src.kind==='lib'?W.library.find(x=>x.id===it.src.id):null;
+// renew puts another version of a map where one is already built. Brickie builds it once the player taps Change it.
+async function renew(it,e){const {id,...src}=it.src,r=await post('/w/set',{ID:it.id,Src:{...src,id:e.id}});if(r.error)return;shut();sel=it.id;tab('world');sel=it.id;focusOn(it.id);editSheet(it.id)}
 const addIt=(src,name)=>{const c=aim||(W.world.items.length||lit()?cam:{x:0,z:0});return post('/w/add',{Src:src,Name:name,CX:Math.round(c.x),CZ:Math.round(c.z),Rot:0})};
 function focusOn(id){const i=W.world.items.find(i=>i.id===id);if(!i||!cv.clientWidth)return;const [x0,z0]=toW(0,0),[x1,z1]=toW(cv.clientWidth,cv.clientHeight);if(i.x<x0||i.z<z0||i.x+i.w>x1||i.z+i.d>z1||W.world.items.length===1)fit();render();paintMap()}
 async function exportIt(o,b){

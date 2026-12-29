@@ -36,11 +36,12 @@ var statesGz []byte
 type stateBook struct {
 	list   []State
 	byHash map[uint32]uint32
-	place  map[string]uint32 // name and state, to place in the list
+	place  map[string]uint32          // name and state, to place in the list
+	keys   map[string]map[string]bool // the settings each block has
 }
 
 var theBook = sync.OnceValue(func() *stateBook {
-	b := &stateBook{byHash: map[uint32]uint32{}, place: map[string]uint32{}}
+	b := &stateBook{byHash: map[uint32]uint32{}, place: map[string]uint32{}, keys: map[string]map[string]bool{}}
 	z, err := gzip.NewReader(bytes.NewReader(statesGz))
 	if err != nil {
 		return b
@@ -96,9 +97,21 @@ var theBook = sync.OnceValue(func() *stateBook {
 		b.list = append(b.list, s)
 		b.byHash[h.Sum32()] = id
 		b.place[name+s.Props] = id
+		if b.keys[name] == nil {
+			b.keys[name] = map[string]bool{}
+			for k := range p {
+				b.keys[name][k] = true
+			}
+		}
 	}
 	return b
 })
+
+// has says whether the game's list holds a block with exactly these settings.
+func (b *stateBook) has(name string, p map[string]any) bool {
+	_, ok := b.place[name+commandProps(p)]
+	return ok
+}
 
 // state looks a block up by the number the console used for it.
 func (b *stateBook) state(id uint32, hashed bool) (State, bool) {

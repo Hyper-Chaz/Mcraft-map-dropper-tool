@@ -229,18 +229,27 @@ func (s *studio) check(ctx context.Context, bot *Bot, w *World, rd *readied) (*w
 					kinds[i] = kAir
 				}
 			}
+			resting := make([]string, len(have.States))
+			for i, st := range have.States {
+				resting[i] = calm(st).Name
+			}
+			for _, l := range names {
+				for i := range l {
+					l[i] = calm(State{Name: l[i]}).Name
+				}
+			}
 			eachBlock(have, func(x, y, z int32, id uint16, _ bool) {
 				k := kinds[id]
 				if k == kAir || y <= low || !b.has(x, z) || slices.ContainsFunc(done, func(d Box) bool { return d.has(x, z) }) {
 					return
 				}
 				st, soil := have.States[id], false
-				if half && slices.Contains(names[0], st.Name) && slices.ContainsFunc(midway, func(d Box) bool { return d.has(x, z) }) {
+				if half && slices.Contains(names[0], resting[id]) && slices.ContainsFunc(midway, func(d Box) bool { return d.has(x, z) }) {
 					return
 				}
 				for i, v := range plans {
 					o := v.At(x, y, z)
-					if names[i][o] == st.Name {
+					if names[i][o] == resting[id] {
 						return
 					}
 					soil = soil || kindOf(v.States[o]) == kLand
@@ -487,13 +496,15 @@ func (s *studio) careful(ctx context.Context, bot *Bot, w *World, b Box, v *Volu
 	only, todo := newVolume(), newVolume()
 	mk, dig := only.intern(State{Name: markName, Pass: passSkip}), digIn(todo)
 	lo, hi := int32(320), int32(-65)
+	is, to := calmed(have.States), calmed(v.States)
 	eachBlock(undo, func(x, y, z int32, _ uint16, _ bool) {
-		if keep.At(x, y, z) != 0 {
-			return
+		h, id := have.At(x, y, z), v.At(x, y, z)
+		if keep != nil && keep.At(x, y, z) != 0 || h != 0 && id != 0 && have.States[h] != v.States[id] && is[h].Name == to[id].Name && is[h].Props == to[id].Props && wetAt(have, x, y, z) == wetAt(v, x, y, z) {
+			return // a lamp that's on, or a button that's down, is still the same block
 		}
 		only.Set(x, y, z, mk)
 		lo, hi = min(lo, y), max(hi, y)
-		if id := v.At(x, y, z); id == 0 || v.States[id].Pass == passSkip {
+		if id == 0 || v.States[id].Pass == passSkip {
 			todo.put(x, y, z, dig, false)
 		} else {
 			todo.put(x, y, z, todo.intern(v.States[id]), wetAt(v, x, y, z))

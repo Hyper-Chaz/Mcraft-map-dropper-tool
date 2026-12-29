@@ -160,6 +160,7 @@ type Queue struct {
 	Care   bool     `json:"care,omitempty"`   // leave alone whatever saved.Keep marks
 	Tended []bool   `json:"tended,omitempty"` // which parts have had their signs, chests, beds and pots done
 	Late   bool     `json:"late,omitempty"`   // leave those until every block is in
+	Renew  bool     `json:"renew,omitempty"`  // another version of what's there, so only what differs is touched
 }
 
 // Job is one kind of step in one part, or everything in it.
@@ -1023,6 +1024,9 @@ func (s *studio) run(ctx context.Context, w *World, bot *Bot, host string, ans a
 		s.mu.Lock()
 		q = makeQueue(boxes, over, rd.rings...)
 		q.Set, q.Why, q.Care = set, why, rd.sv.Keep != nil
+		if len(rd.blind) == 0 && s.swapped(w) {
+			q.Care, q.Renew = true, true
+		}
 		q.Kept = make([]bool, len(q.Parts))
 		w.Queue, w.Host, w.Report = q, host, nil
 		for _, it := range w.Items { // from here on, assume every changed item may be half there
@@ -1289,7 +1293,9 @@ func (s *studio) partIn(w *World, q *Queue, i int, care func(b Box, v *Volume, l
 		if p.Plan, p.only, err = care(q.Parts[i], v, p.low, top); err != nil {
 			return nil, err
 		}
-		p.Details = slices.DeleteFunc(p.Details, func(d handJob) bool { return p.only.At(d.X, d.Y, d.Z) == 0 })
+		p.Details = slices.DeleteFunc(p.Details, func(d handJob) bool {
+			return p.only.At(d.X, d.Y, d.Z) == 0 && !(q.Renew && d.Kind == "sign") // the words may be new, or missing
+		})
 	} else if p.Plan, err = s.planVolume(w, q.Parts[i], v, top, func(string) {}); err != nil { // the map can't be edited during a build, so this needs no lock
 		return nil, err
 	}

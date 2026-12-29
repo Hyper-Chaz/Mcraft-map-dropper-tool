@@ -1,5 +1,17 @@
 # Changes
 
+## 0.15.1
+
+- **Signs get their words.** Minecraft ignores everything a new player does by hand until their game says its loading screen has closed. Brickie never said so, which is why builds went up fine and every sign stayed blank. He says it now, just before he starts on signs, beds and plants. For a build that's already up, tap it in Builds, then **Add its signs**. (Checked on a simulated console. If yours stay blank, please send a Copy report.)
+- **He keeps his footing.** Brickie picks a clear spot in front of each sign and hovers there, so he can't fall or be pushed out of reach while he writes.
+- **Fixed: redstone repeaters all faced south.** The newest Minecraft gave repeaters a new setting, and MapDrop put in a plain one instead, with the shortest delay. That broke redstone in any map saved by the current version. Maps you've already added need opening again from their file.
+- **Every block in the current game.** 28 of the newest ones, such as calcite stairs and packed ice bricks, were left out of maps. All 25,047 kinds and settings are now read exactly.
+- **Update a map you've already built.** Open a newer version of a map and tap **Update the one in my world**. It goes in the same spot, at the same height. Only the blocks that differ are touched, and you can undo it.
+- **A quieter chat.** Asking where players are no longer fills the chat with "Successfully found the block", and Brickie asks far less often about someone who's standing still.
+- **Fixed: buttons you couldn't read.** The gold button in a brown box, such as **Change it**, had lost its colour.
+- MapDrop no longer takes a lamp that's switched on, or a button that's down, for something you've changed.
+- If signs do stay blank, Copy report now says what the console allowed Brickie to do, and where he stood when it ignored him.
+
 ## 0.15.0
 
 - **No more maps on a square of earth.** Your land now slopes to meet a map where its own land really ends, hills, dips and riverbanks included. Before this, moving a map's ground line up or down left a sheer wall or a ditch all the way round it.

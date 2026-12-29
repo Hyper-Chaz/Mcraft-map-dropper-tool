@@ -84,9 +84,11 @@ type Bot struct {
 	waiting map[uuid.UUID]chan result
 	err     error
 	blind   atomic.Bool
-	drops   atomic.Pointer[string] // how the player last set the rule about broken blocks from here
-	live    *live                  // the land and players the console shows the builder
-	hand    atomic.Pointer[hands]  // set only while signs, beds and pots are done by hand, at the end of a build
+	drops   atomic.Pointer[string]               // how the player last set the rule about broken blocks from here
+	live    *live                                // the land and players the console shows the builder
+	hand    atomic.Pointer[hands]                // set only while signs, beds and pots are done by hand, at the end of a build
+	able    atomic.Pointer[protocol.AbilityData] // what the console lets the builder do
+	awake   atomic.Bool                          // the console knows his loading screen has closed
 }
 
 type result struct {
@@ -269,6 +271,8 @@ func (b *Bot) read() {
 				b.pos, b.tele = p.Position, true
 				b.mu.Unlock()
 			}
+		case *packet.UpdateAbilities:
+			b.may(p)
 		case *packet.CorrectPlayerMovePrediction:
 			b.mu.Lock()
 			b.pos = p.Position
