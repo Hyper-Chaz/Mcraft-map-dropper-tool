@@ -41,7 +41,8 @@ type Host struct {
 	Version string `json:"version"`
 	Players int32  `json:"players"`
 	Problem string `json:"problem,omitempty"`
-	Guest   bool   `json:"guest"` // accepts players who aren't signed in
+	Newer   bool   `json:"newer,omitempty"` // it's on a later Minecraft than this app plays
+	Guest   bool   `json:"guest"`           // accepts players who aren't signed in
 	nonce   string
 }
 
@@ -64,8 +65,10 @@ func (f *Finder) Hosts() []Host {
 			continue
 		}
 		h := Host{ID: strconv.FormatUint(id, 10), World: d.LevelName, Owner: d.ServerName, Version: d.Version, Players: d.PlayerCount, Guest: d.AcceptsSelfSignedAuth, nonce: d.Nonce}
-		if d.Protocol != protocol.CurrentProtocol {
-			h.Problem = fmt.Sprintf("That Minecraft is version %s. This app speaks %s, so one of them needs updating.", d.Version, protocol.CurrentVersion)
+		if d.Protocol > protocol.CurrentProtocol {
+			h.Newer, h.Problem = true, fmt.Sprintf("This world is on Minecraft %s, and this MapDrop was made for %s. It needs a newer MapDrop.", d.Version, protocol.CurrentVersion)
+		} else if d.Protocol < protocol.CurrentProtocol {
+			h.Problem = fmt.Sprintf("This world is on Minecraft %s, and MapDrop needs %s. Update Minecraft on the console, then open the world again.", d.Version, protocol.CurrentVersion)
 		}
 		out = append(out, h)
 	}
@@ -247,6 +250,7 @@ func (b *Bot) read() {
 		}
 		b.live.see(pk)
 		b.live.watch(pk)
+		b.live.meet(pk)
 		switch p := pk.(type) {
 		case *packet.CommandOutput:
 			r := result{ok: p.SuccessCount > 0}

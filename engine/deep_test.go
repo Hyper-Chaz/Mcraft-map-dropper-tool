@@ -246,7 +246,7 @@ func TestUnderHills(t *testing.T) {
 	if q := s.answer(t, answers{}); q != "" || s.short != nil {
 		t.Fatal(q, s.short)
 	}
-	h.asDrawn(t, "in the hills", m, -24, g, -24, 10)
+	h.asDrawn(t, "in the hills", m, -24, s.level(w, it), -24, 10) // at the height the land there gave it
 	s.away(it.ID)
 	s.answer(t, answers{})
 	h.matches(t, "taken out", before)

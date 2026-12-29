@@ -5,27 +5,15 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>MapDrop</title>
 <style>
-:root{--deep:#14262c;--bank:#1d3840;--lift:#28474f;--edge:#33525a;--mist:#e6f0ee;--reed:#a3bbbc;--hay:#f4c553;--ink:#1d2410;--moss:#8ccf78;--rust:#ff8d78}
+:root{--deep:#10222a;--bank:#1c3a45;--lift:#2b5361;--edge:#3c6977;--mist:#eef6f3;--reed:#aec7c8;--hay:#ffc94d;--ink:#1c1a08;--moss:#7fdc6a;--rust:#ff8f78}
 *{box-sizing:border-box;margin:0}
 html{background:var(--deep);color:var(--mist);font:16px/1.45 system-ui,Roboto,sans-serif;-webkit-text-size-adjust:100%}
-body{max-width:560px;margin:0 auto;padding:env(safe-area-inset-top) 0 calc(104px + env(safe-area-inset-bottom))}
 h1,h2,.big{font-family:sans-serif-condensed,"Roboto Condensed","Arial Narrow",sans-serif;font-weight:700;line-height:1.1}
 h1{font-size:22px;padding:16px 20px 12px}
 h2{font-size:24px}
 button,input,select{font:inherit;color:inherit}
 button{min-height:48px;border:0;cursor:pointer}
 :focus-visible{outline:3px solid var(--hay);outline-offset:-3px}
-#plot{position:relative;width:100%;aspect-ratio:1/1;max-height:56vh;background:var(--bank);overflow:hidden}
-#plot canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated}
-#hint{position:absolute;inset:0;display:grid;place-content:center;gap:8px;padding:32px;text-align:center;color:var(--reed)}
-#hint .big{font-size:30px;color:var(--mist)}
-section{padding:22px 20px}section+section{box-shadow:inset 0 1px var(--edge)}
-section>*+*{margin-top:12px}
-.facts{color:var(--reed)}
-.facts b{color:var(--mist);font-weight:600}
-.row{display:flex;gap:12px;align-items:end;flex-wrap:wrap}
-.row label{flex:1 1 84px;color:var(--reed);font-size:14px}
-.row input,.row select{display:block;width:100%;min-height:48px;margin-top:4px;padding:0 12px;background:var(--bank);border:0;box-shadow:inset 0 -2px var(--edge);border-radius:0;color:var(--mist);font-size:16px}
 .tick{display:flex;gap:12px;align-items:center;min-height:44px}
 .tick input{width:22px;height:22px;accent-color:var(--hay);flex:none}
 .plain{background:var(--lift);padding:0 16px;color:var(--mist);font-weight:600;font-size:15px}
@@ -37,16 +25,7 @@ section>*+*{margin-top:12px}
 summary{min-height:44px;display:flex;align-items:center;color:var(--reed);cursor:pointer;text-decoration:underline;text-underline-offset:4px}
 details>*+*{margin-top:12px}
 ol,ul{padding-left:22px}li+li{margin-top:6px}
-#err{margin-bottom:12px;padding:12px 14px;background:#4a2220;border-left:4px solid var(--rust);display:flex;gap:12px;align-items:start;max-height:38vh;overflow:auto}
-#err>div{flex:1;min-width:0}#err small{display:block;margin-top:6px;font-size:13px;color:#e3b8ae;overflow-wrap:anywhere}#err pre{margin-top:8px;font:12px/1.4 monospace;white-space:pre-wrap;overflow-wrap:anywhere;user-select:all}#err #rep{margin:4px 0 0;padding:0}#err button{background:none;min-height:44px;margin:-10px 0;text-decoration:underline}
-#code{font-size:34px;letter-spacing:.08em;user-select:all}
 .warn{color:var(--rust)}
-footer{position:fixed;left:0;right:0;bottom:0;background:var(--deep);padding:12px 20px calc(12px + env(safe-area-inset-bottom))}
-footer>div{max-width:520px;margin:0 auto}
-#acts{display:flex;gap:8px}#acts .plain{flex:none}#go{flex:1;min-width:0;min-height:56px;background:var(--hay);color:var(--ink);font:700 20px/1 sans-serif-condensed,"Roboto Condensed","Arial Narrow",sans-serif}
-#go:disabled{background:var(--edge);color:var(--reed)}
-#go.stop{background:var(--mist)}
-#now{font-size:14px;color:var(--reed);margin-bottom:8px;display:flex;justify-content:space-between;gap:12px}
 [hidden]{display:none!important}
 </style>
 <link rel="stylesheet" href="studio.css">
@@ -57,7 +36,7 @@ footer>div{max-width:520px;margin:0 auto}
   <div class="faults"></div>
   <div id="map"><canvas id="mapc" role="img" aria-label="Your world from above, north at the top"></canvas><div id="blank" hidden></div>
     <button id="livesw" role="switch" aria-checked="true"><span>Live</span><i></i></button>
-    <div class="mside"><div class="mtools named"><button id="who" aria-label="Find the next player" hidden></button><button id="areab" aria-label="Pick an area to work on" hidden></button><button id="undob" aria-label="Undo the last change" hidden></button></div><div class="mtools zoom"><button id="fit" aria-label="Show everything"></button><button id="zin" aria-label="Zoom in"></button><button id="zout" aria-label="Zoom out"></button></div></div></div>
+    <div class="mside"><div class="mtools named"><button id="who" aria-label="Find a player" hidden></button><button id="areab" aria-label="Pick an area to work on" hidden></button><button id="undob" aria-label="Undo the last change" hidden></button></div><div class="mtools zoom"><button id="fit" aria-label="Show everything"></button><button id="zin" aria-label="Zoom in"></button><button id="zout" aria-label="Zoom out"></button></div></div></div>
   <div id="tilebar"><div id="tb-ask" hidden></div><div id="tb-area" hidden></div>
     <div id="tb-main"><div class="tb-head"><div aria-live="polite"><b id="tb-name"></b><span id="tb-say"></span></div><button class="chip" id="tb-x" hidden></button></div><div class="meter" id="tb-meter" hidden><i></i></div><div class="tools" id="tb-acts"></div><div id="tb-go"></div></div></div>
 </div>
@@ -68,20 +47,25 @@ footer>div{max-width:520px;margin:0 auto}
 <div class="scr" id="t-library" hidden>
   <div class="bar"><h1>Library</h1><button class="chip" id="openf">Open a file</button></div><div class="faults"></div>
   <div class="find"><input type="search" id="libq" placeholder="Search builds, land and your maps" aria-label="Search the library" autocomplete="off"></div>
-  <div class="seg" id="libseg"><button data-k="ready" aria-pressed="true">Ready-made</button><button data-k="biomes">Land</button><button data-k="mine">My maps</button><button data-k="get">Download</button></div>
+  <div class="seg even" id="libseg"><button data-k="ready" aria-pressed="true">Ready-made</button><button data-k="biomes">Land</button><button data-k="mine">My maps</button><button data-k="get">Get more</button></div>
   <div class="scroll"><p class="warnbox" id="aimnote" hidden></p><p class="warnbox" id="libbusy" hidden></p><div id="libs"></div></div>
 </div>
 <div class="scr" id="t-cmd" hidden>
-  <div class="bar"><h1>Commands</h1><button class="chip cons"><i></i><span>Join Console</span></button></div><div class="faults"></div>
-  <div class="scroll"><div id="c-off" hidden></div><div id="c-main" class="gap" hidden></div></div>
-  <p class="reply" id="c-say" role="status" hidden></p>
+  <div class="bar"><h1 id="c-title">Players</h1><button class="chip cons"><i></i><span>Join Console</span></button></div><div class="faults"></div>
+  <div class="seg even duo" id="c-seg"><button data-k="folk" aria-pressed="true">Players</button><button data-k="world" aria-pressed="false">World</button></div>
+  <div class="scroll"><div id="c-off" hidden></div><div id="c-folk" class="gap" hidden></div><div id="c-main" class="gap" hidden></div></div>
+</div>
+<div class="scr" id="t-player" hidden>
+  <div class="bar"><button class="back" id="p-back" aria-label="Back to Players"></button><h1 id="p-name"></h1></div><div class="faults"></div>
+  <div class="seg even duo" id="p-seg"><button data-k="about" aria-pressed="true">About</button><button data-k="items" aria-pressed="false">Items</button><button data-k="ench" aria-pressed="false">Enchant</button></div>
+  <div class="scroll"><div id="p-body" class="gap"></div></div>
 </div>
 <div class="scr" id="t-more" hidden>
   <div class="bar"><h1>More</h1></div><div class="faults"></div>
   <div class="scroll" id="more"></div>
 </div>
 <div class="scr" id="t-design" hidden>
-  <div class="bar"><h1>Design</h1><button class="chip" id="aiset"><i></i><span>Set up AI</span></button></div><div class="faults"></div>
+  <div class="bar"><button class="back" id="d-back" aria-label="Back to the Library"></button><h1>Design</h1><button class="chip" id="aiset"><i></i><span>Set up AI</span></button></div><div class="faults"></div>
   <div class="scroll">
     <div id="d-out" hidden>
       <div class="view" id="d-view"></div>
@@ -104,173 +88,27 @@ footer>div{max-width:520px;margin:0 auto}
     </div>
   </div>
 </div>
-<div id="t-drop" hidden>
-<div class="bar"><button class="chip" id="dropback">Back</button><h1>One map</h1></div>
-<div id="plot"><canvas id="cv" role="img" aria-label="The map from above"></canvas><div id="hint"><span class="big">No map yet</span><span>Choose a .mcworld, a Java .zip or an .mcstructure</span></div></div>
-<section id="s-map" hidden>
-  <h2 id="name"></h2>
-  <p class="facts" id="facts"></p>
-  <p class="facts" id="lost" hidden></p>
-  <div id="bigmap" hidden><p>That's a big build. Leaving out the natural rock deep underground makes it much quicker, and you won't see the difference from above.</p><button class="plain" id="quick">Leave out deep rock</button></div>
-  <details id="area"><summary>Change the area or detail</summary>
-    <div class="row">
-      <label>Centre X<input id="ax" type="number" inputmode="numeric"></label>
-      <label>Centre Z<input id="az" type="number" inputmode="numeric"></label>
-      <label>Size<select id="as"><option value="0">Whole map</option><option value="128">128 blocks</option><option value="256">256 blocks</option><option value="512">512 blocks</option><option value="1024">1024 blocks</option></select></label>
-    </div>
-    <label class="tick"><input type="checkbox" id="deep">Leave out natural rock deep underground (much quicker)</label>
-    <label class="tick"><input type="checkbox" id="clr">Empty the space before building</label>
-    <button class="plain" id="apply">Update the map</button>
-  </details>
-  <button class="plain" id="other">Choose a different map</button>
-</section>
-
-<section id="s-xbox" hidden>
-  <h2>Your <span class="cn">console</span> world</h2>
-  <div id="how">
-    <ol>
-      <li>On the <span class="cn">console</span>, create a <b>new Flat world</b> in Creative with <b>cheats on</b>.</li>
-      <li>In its Multiplayer settings, turn on <b>Visible to LAN players</b>.</li>
-      <li>Open the world and leave it open. Your phone needs the same Wi-Fi.</li>
-    </ol>
-  </div>
-  <div id="hosts" aria-live="polite"></div>
-  <details id="acct"><summary id="acctsum">Sign Brickie in (only if the <span class="cn">console</span> won't take guests)</summary>
-    <p class="facts">Use a second Microsoft account, never the one you play on. You type the password on Microsoft's own page.</p>
-    <div id="codebox" hidden><p>Open Microsoft's page and enter this code:</p><p class="big" id="code"></p><button class="plain" id="openms">Open the page</button></div>
-    <p class="warn" id="accterr" hidden></p>
-    <button class="plain" id="sign">Get a sign-in code</button>
-  </details>
-</section>
-
-<section id="s-build" hidden>
-  <h2>Where it goes</h2>
-  <p class="facts" id="where"></p>
-  <div class="row">
-    <label>Move X<input id="px" type="number" inputmode="numeric"></label>
-    <label>Move Y<input id="py" type="number" inputmode="numeric"></label>
-    <label>Move Z<input id="pz" type="number" inputmode="numeric"></label>
-  </div>
-  <button class="plain" id="adopt" hidden>Add it to your Builds list</button>
-  <details id="fails" hidden><summary id="failsum"></summary><ul id="faillist"></ul></details>
-</section>
-
-<footer><div><div id="err" role="alert" hidden><div><p></p><small></small><button id="rep">Copy report</button><pre id="reptext" hidden></pre></div><button id="ok">Dismiss</button></div><div id="now" aria-live="polite" hidden><span></span><span></span></div><div id="acts"><button id="go">Choose a map</button><button id="again" class="plain" hidden>Start again</button></div></div></footer>
 <input type="file" id="file" hidden>
-</div>
-<nav id="tabs"><button data-t="world" data-i="world">Live Map</button><button data-t="builds" data-i="builds">Builds</button><button data-t="library" data-i="lib">Library</button><button data-t="design" data-i="design">Design</button><button data-t="cmd" data-i="cmd">Commands</button><button data-t="more" data-i="more">More</button></nav>
+<p class="reply" id="c-say" role="status" hidden></p>
+<nav id="tabs"><button data-t="world" data-i="world">Live Map</button><button data-t="builds" data-i="builds">Builds</button><button data-t="library" data-i="lib">Library</button><button data-t="cmd" data-i="folk">Players</button><button data-t="more" data-i="more">More</button></nav>
 <div id="sheet" hidden></div>
 <div id="intro" role="dialog" aria-label="Welcome to MapDrop"></div>
 <div id="full" role="dialog" aria-label="A closer look" hidden></div>
 <script src="view3d.js"></script>
 <script src="inspect.js"></script>
+<script src="person.js"></script>
 <script src="commands.js"></script>
 <script src="area.js"></script>
 <script src="ground.js"></script>
 <script src="intro.js"></script>
+<script src="extra.js"></script>
 <script>
 window.C='console';
 const T=new URLSearchParams(location.search).get('t'),$=id=>document.getElementById(id),A=window.Android;
-const call=(p,b,raw)=>fetch(p,{method:'POST',headers:{'X-Token':T},body:raw?b:b?JSON.stringify(b):undefined}).then(r=>r.json()).then(draw);
-const n=x=>Number(x).toLocaleString('en-GB'),show=(e,v)=>{$(e).hidden=!v},num=id=>Math.trunc(Number($(id).value)||0);
-let S={},mapId='',img=null,grey=null,regions=[],act=()=>{},drawn=-1;
+let S={}; // what the connection is doing, kept up to date below
 function pick(){A?A.pick():$('file').click()}
-$('file').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)window.took(f.name,f).then(t=>{if(!t)call('/load?name='+encodeURIComponent(f.name),f,true)})};
-window.dropOpened=(name,saved)=>call('/load?name='+encodeURIComponent(name)+'&saved='+encodeURIComponent(saved));
-let local='';
-const oops=m=>{const [a,...b]=(m||'').split('\n');show('err',m);const e=$('err');e.querySelector('p').textContent=a;e.querySelector('small').textContent=b.join(' ');show('rep',b.length);if(!m){show('reptext',0);$('rep').textContent='Copy report'}pad()};
-const pad=()=>{document.body.style.paddingBottom=document.querySelector('footer').offsetHeight+(document.body.classList.contains('w')?-1e4:82)+'px';if(document.body.classList.contains('w'))document.body.style.paddingBottom=''};
-window.dropProblem=m=>{local=m;oops(m)};
-$('rep').onclick=async()=>{const t=await fetch('/report',{headers:{'X-Token':T}}).then(r=>r.text());let ok=0;try{if(A&&A.copy)A.copy(t);else await navigator.clipboard.writeText(t);ok=1}catch(e){}$('rep').textContent=ok?'Copied. Paste it into the chat':'Select the text below and copy it';$('reptext').textContent=t;show('reptext',1);pad()};
-$('ok').onclick=()=>{local='';call('/dismiss')};$('other').onclick=pick;
-$('apply').onclick=()=>{$('area').open=false;call('/area',{X:num('ax'),Z:num('az'),Size:+$('as').value,Clear:$('clr').checked,Depth:$('deep').checked?10:0})};
-$('quick').onclick=()=>{$('deep').checked=true;$('apply').click()};
-$('sign').onclick=()=>call(S.account.signedIn?'/signout':'/signin');
-$('openms').onclick=()=>{const u=S.account.url;A?A.open(u):open(u,'_blank','noopener')};
-let adopted='';$('adopt').onclick=()=>{adopted=S.map.id;fetch('/w/adopt',{method:'POST',headers:{'X-Token':T}}).then(()=>goTab('builds'))};
-$('go').onclick=()=>act();$('again').onclick=()=>build();
-
-async function newMap(m){
-  $('ax').value=m.area.Radius?m.area.CX:m.spawn[0];$('az').value=m.area.Radius?m.area.CZ:m.spawn[2];
-  $('as').value=String(m.area.Radius*32);$('clr').checked=m.options.clear;$('deep').checked=m.options.depth>0;
-  ['x','y','z'].forEach((k,i)=>$('p'+k).value=m.place[i]);
-  show('area',!m.structure);
-  regions=await fetch('/regions',{headers:{'X-Token':T}}).then(r=>r.json());
-  const i=new Image();i.onload=()=>{img=i;grey=document.createElement('canvas');grey.width=i.width;grey.height=i.height;
-    const g=grey.getContext('2d');g.drawImage(i,0,0);const d=g.getImageData(0,0,i.width,i.height),p=d.data;
-    for(let k=0;k<p.length;k+=4){const l=.3*p[k]+.59*p[k+1]+.11*p[k+2];p[k]=l*.38+16;p[k+1]=l*.42+30;p[k+2]=l*.44+36}
-    g.putImageData(d,0,0);drawn=-1;paint()};
-  i.src='/preview.png?t='+T+'&v='+encodeURIComponent(m.id);
-}
-// The map starts as a faint survey and fills with colour area by area as the blocks go in.
-function paint(){
-  const m=S.map;if(!img||!m)return;
-  const building=S.running||S.done||S.progress.done>0,key=building?S.progress.done+(S.running?.5:0):-2;
-  if(key===drawn)return;drawn=key;
-  const c=$('cv'),box=$('plot').getBoundingClientRect(),r=devicePixelRatio||1;c.width=box.width*r;c.height=box.height*r;
-  const g=c.getContext('2d');g.imageSmoothingEnabled=false;
-  const w=m.hi[0]-m.lo[0]+1,d=m.hi[2]-m.lo[2]+1,k=Math.min(c.width*.94/w,c.height*.94/d),ox=(c.width-w*k)/2,oy=(c.height-d*k)/2;
-  g.drawImage(building?grey:img,ox,oy,w*k,d*k);
-  if(!building)return;
-  let left=S.progress.done,cur=null;const sx=img.width/w,sz=img.height/d;
-  for(const [rx,rz,ops] of regions){
-    if(left<=0)break;const part=Math.min(1,left/ops);left-=ops;cur=[rx,rz,part];
-    const x1=Math.max(rx*64,m.lo[0]),z1=Math.max(rz*64,m.lo[2]),x2=Math.min(rx*64+64,m.hi[0]+1),z2=z1+(Math.min(rz*64+64,m.hi[2]+1)-z1)*part;
-    if(x2<=x1||z2<=z1)continue;
-    g.drawImage(img,(x1-m.lo[0])*sx,(z1-m.lo[2])*sz,(x2-x1)*sx,(z2-z1)*sz,ox+(x1-m.lo[0])*k,oy+(z1-m.lo[2])*k,(x2-x1)*k+.6,(z2-z1)*k+.6);
-  }
-  if(S.running&&cur){g.strokeStyle='#f4c553';g.lineWidth=2*r;const x=Math.max(cur[0]*64,m.lo[0]),z=Math.max(cur[1]*64,m.lo[2]);
-    g.strokeRect(ox+(x-m.lo[0])*k,oy+(z-m.lo[2])*k,(Math.min(cur[0]*64+64,m.hi[0]+1)-x)*k,(Math.min(cur[1]*64+64,m.hi[2]+1)-z)*k)}
-}
-function left(p){if(!p.rate)return'';const s=(p.total-p.done)/p.rate;return s<90?'about a minute left':s<5400?`about ${Math.round(s/60)} minutes left`:`about ${(s/3600).toFixed(1)} hours left`}
-function hosts(){
-  const box=$('hosts'),key=JSON.stringify([S.builder,S.hosts,S.host&&S.host.id,S.joined,S.finding]);if(box.dataset.k===key)return;box.dataset.k=key;box.textContent='';
-  if(S.joined){const b=document.createElement('div');b.className='host';b.setAttribute('aria-pressed','true');b.innerHTML='<span class="big"></span><small></small>';b.children[0].textContent='In '+S.host.world;b.children[1].textContent=`On the ${C}, pause and set ${S.builder} to Operator in the player list.`;box.append(b);return}
-  if(!S.finding)return;
-  if(!S.hosts.length){const p=document.createElement('p');p.className='facts';p.textContent='Looking for open worlds on this Wi-Fi. If nothing shows after 20 seconds, check the steps above and close Minecraft on this phone.';box.append(p);return}
-  for(const h of S.hosts){const b=document.createElement('button');b.className='host';b.innerHTML='<span class="big"></span><small></small>';b.children[0].textContent='Join '+(h.world||'Unnamed world');b.children[1].textContent=h.problem||`Hosted by ${h.owner}, version ${h.version}. ${h.guest?'Takes guests, so no account needed.':'Needs a signed-in account.'}`;b.onclick=()=>call('/join',{ID:h.id});box.append(b)}
-}
-function draw(s){
-  S=s;const m=s.map,p=s.progress,a=s.account;
-  oops(s.error||local);
-  show('hint',!m);if(!m){const h=$('hint').children;h[0].textContent=s.busy||'No map yet';h[1].hidden=!!s.busy;if(!s.busy||mapId){$('cv').getContext('2d').clearRect(0,0,9999,9999);img=null;mapId=''}}
-  if(m&&m.id!==mapId){mapId=m.id;newMap(m)}
-  show('s-map',m);show('s-xbox',m);show('s-build',m&&s.joined);
-  if(m){
-    $('name').textContent=m.name;const d=i=>n(m.hi[i]-m.lo[i]+1);
-    $('facts').innerHTML=`${m.format} map. <b>${n(m.blocks)}</b> blocks, ${d(0)} by ${d(2)} and ${d(1)} high, in <b>${n(m.commands)}</b> steps.`;
-    const l=Object.entries(m.lost).map(([k,v])=>`${n(v)} ${k}`);if(m.unknown.length)l.push(`${m.unknown.length} kinds of custom block`);const sk=Object.values(m.skipped).reduce((x,y)=>x+y,0);if(sk)l.push(`${n(sk)} unreadable sections`);
-    show('lost',l.length);$('lost').textContent=l.length?`Has ${l.join(', ')}. Blocks are placed, but signs stay blank and chests stay empty here. Add the map from the Library to bring those too.`:'';
-    show('bigmap',m.commands>60000&&!m.options.depth&&!m.structure&&!s.running&&!p.done);$('quick').disabled=!!s.busy;
-    const o=['x','y','z'].map(k=>num('p'+k)),at=i=>`${m.lo[i]+o[i]} to ${m.hi[i]+o[i]}`;$('where').textContent=`X ${at(0)}, Y ${at(1)}, Z ${at(2)}. A flat world's ground is at Y -61.`;
-  }
-  ['px','py','pz','apply','other'].forEach(i=>$(i).disabled=s.running||!!s.busy);
-  hosts();show('how',!s.joined);
-  $('acctsum').textContent=a.signedIn?'Brickie is signed in':`Sign Brickie in (only if the ${C} won't take guests)`;
-  show('codebox',a.code);$('code').textContent=a.code;show('accterr',a.error);$('accterr').textContent=a.error;$('sign').textContent=a.signedIn?'Sign out':a.code?'Get a new code':'Get a sign-in code';
-  show('fails',p.failed);if(p.failed){$('failsum').textContent=`${n(p.failed)} ${p.failed===1?'step':'steps'} the game refused${p.done>=p.total?', even when tried again':''}`;$('faillist').replaceChildren(...(p.samples||[]).map(t=>{const li=document.createElement('li');li.textContent=t;return li}))}
-  const go=$('go'),now=$('now');let text='Choose a map',msg='',right='';act=pick;
-  const part=p.done>0&&!s.done;
-  if(s.worldBuild){text='Building your map';act=()=>goTab('builds');msg='Brickie is busy with the Builds tab.'}
-  else if(s.busy){text=s.busy;act=()=>{}}
-  else if(!m){}
-  else if(s.running){text='Pause';act=()=>call('/pause');msg=p.phase||'Getting ready';right=left(p)}
-  else if(!s.joined&&s.finding&&s.hosts.length===1){const h=s.hosts[0];text='Join '+(h.world||'the open world');act=()=>call('/join',{ID:h.id});msg=part?`Paused at ${Math.floor(100*p.done/p.total)}%. Join again to carry on.`:'Found '+(h.owner?h.owner+"'s "+C:'your '+C)}
-  else if(!s.joined&&s.finding&&s.hosts.length){text='Pick your world';act=()=>$('hosts').scrollIntoView({block:'center'})}
-  else if(!s.joined){text=s.finding?'Searching for your '+C:'Find my '+C;act=()=>call('/find');if(part)msg=`Paused at ${Math.floor(100*p.done/p.total)}%. Join again to carry on.`}
-  else if(s.done){text='Build it again';act=build;msg=`Finished. ${n(m.blocks)} blocks placed.`;}
-  else if(part){text='Carry on';act=()=>build({Resume:true});msg=`Paused at ${Math.floor(100*p.done/p.total)}%`}
-  else{text='Build it';act=build}
-  show('adopt',s.done&&m&&!s.running&&adopted!==m.id);
-  show('again',part&&s.joined&&!s.running&&!s.busy&&!s.worldBuild);go.textContent=text;go.disabled=!!s.busy||(!s.running&&m&&!s.joined&&s.finding&&!s.hosts.length);go.classList.toggle('stop',s.running);
-  now.hidden=!msg;now.children[0].textContent=(s.running&&p.total?Math.floor(100*p.done/p.total)+'%  ':'')+msg;now.children[1].textContent=right;
-  if(A&&A.running&&!s.worldBuild)A.running(s.running,p.total?Math.floor(100*p.done/p.total):0);
-  pad();paint();
-}
-const place=()=>({X:num('px'),Y:num('py'),Z:num('pz')});
-const build=o=>{scrollTo({top:0});return call('/build',o&&o.Resume?o:place())};
-async function loop(){try{draw(await fetch('/state',{headers:{'X-Token':T}}).then(r=>r.json()))}catch(e){}setTimeout(loop,900)}
-loop();addEventListener('resize',()=>{drawn=-1;paint()});
+$('file').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)window.took(f.name,f)};
+(async function loop(){try{S=await fetch('/state',{headers:{'X-Token':T}}).then(r=>r.json())}catch(e){}setTimeout(loop,900)})();
 </script>
 <script src="studio.js"></script>
 </body>

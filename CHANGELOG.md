@@ -1,5 +1,21 @@
 # Changes
 
+## 0.16.0
+
+- **Players has a screen of its own.** See everyone in your world, with their character in 3D wearing the armour and holding what they have. It shows their level, what's enchanted and where they are. Look in their backpack and ender chest, then give things, take them away, enchant, teleport, heal or send a message, for one player or for everyone.
+- **A new look, with five tabs.** Live Map, Builds, Library, Players and More. Each has its own colour, buttons have more shape, and the words under them are bigger. Designing with AI is now in the Library, under **Get more**.
+- **Build in normal, hilly worlds.** Brickie measures the ground where each build goes, so it sits on that hill or in that valley. If the spot is steep or in water he says so first, and can move the build to flatter ground nearby.
+- **Turn a photo into blocks.** Make a wall picture or a floor, 32 to 256 blocks along, from any block, wool, concrete or common blocks only.
+- **Make a video of a build going up.** An 11 second clip, tall, square or wide, saved to your gallery and ready to share.
+- **Backup and restore.** One file holds your worlds, builds, library, saved areas, places, buttons and undo. Put it back on this phone or a new one. AI keys and sign-ins are never in it.
+- **Told when there's a new version.** MapDrop reads one small public file on GitHub twice a day. Nothing about you or your phone is sent, and you can turn it off in Options. If your console has a newer Minecraft than MapDrop plays, it says so plainly and checks for an update.
+- **Builds shows pictures and progress.** Every build has its picture, and it fills in from the ground up as Brickie works.
+- **Live Map shows faces and your world's real name.** Pins for players have their own faces.
+- **Commands is now World.** Time, weather, rules, mobs and your own buttons are under Players. Three game rules have a switch right there.
+- Lists of items have pictures.
+- The old One map screen has gone. Everything it did is in the Library.
+- **Fixed: the console picker's boxes sat on top of each other** on some phones.
+
 ## 0.15.1
 
 - **Signs get their words.** Minecraft ignores everything a new player does by hand until their game says its loading screen has closed. Brickie never said so, which is why builds went up fine and every sign stayed blank. He says it now, just before he starts on signs, beds and plants. For a build that's already up, tap it in Builds, then **Add its signs**. (Checked on a simulated console. If yours stay blank, please send a Copy report.)

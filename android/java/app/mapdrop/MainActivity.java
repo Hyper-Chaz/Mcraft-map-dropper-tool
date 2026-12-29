@@ -163,11 +163,12 @@ public class MainActivity extends Activity {
     }
 
     private String saving; // the finished file waiting for a place to go
+    private String savingName = "";
 
     /** Copies a finished file to wherever the player chose. */
     private void keep(Uri u, String from) {
         new Thread(() -> {
-            String js = "saved()";
+            String js = "saved(" + JSONObject.quote(savingName) + ")";
             try (InputStream in = new java.io.FileInputStream(new File(new File(getFilesDir(), "engine"), from)); OutputStream out = getContentResolver().openOutputStream(u, "wt")) {
                 byte[] b = new byte[1 << 16];
                 for (int n; (n = in.read(b)) > 0; ) out.write(b, 0, n);
@@ -198,6 +199,7 @@ public class MainActivity extends Activity {
             if (!file.startsWith("export-") || file.contains("/")) return;
             runOnUiThread(() -> {
                 saving = file;
+                savingName = name;
                 try {
                     startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE, name), 3);
                 } catch (android.content.ActivityNotFoundException e) {
@@ -238,14 +240,110 @@ public class MainActivity extends Activity {
         public void open(String url) {
             Uri u = Uri.parse(url);
             String h = u.getHost();
-            // Only ever used for Microsoft's sign-in page and the pages where AI services hand out keys.
-            if (!"https".equals(u.getScheme()) || h == null || !(h.equals("microsoft.com") || h.endsWith(".microsoft.com") || h.endsWith(".live.com") || h.equals("platform.claude.com") || h.equals("platform.openai.com") || h.equals("aistudio.google.com"))) return;
+            // Only ever used for Microsoft's sign-in page, the pages where AI services hand out keys, and MapDrop's own page.
+            if (!"https".equals(u.getScheme()) || h == null || !(h.equals("microsoft.com") || h.endsWith(".microsoft.com") || h.endsWith(".live.com") || h.equals("platform.claude.com") || h.equals("platform.openai.com") || h.equals("aistudio.google.com") || h.equals("github.com") && String.valueOf(u.getPath()).startsWith("/Hyper-Chaz/"))) return;
             runOnUiThread(() -> startActivity(new Intent(Intent.ACTION_VIEW, u)));
         }
 
         @JavascriptInterface
         public void copy(String text) {
             runOnUiThread(() -> ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("MapDrop", text)));
+        }
+
+        private Film film;
+
+        /** Starts a video. The page then hands over its frames one at a time. */
+        @JavascriptInterface
+        public synchronized boolean videoStart(int w, int h, int fps) {
+            videoStop();
+            try {
+                File dir = new File(getCacheDir(), "film");
+                dir.mkdirs();
+                film = new Film(new File(dir, "film.mp4"), w, h, fps);
+                return true;
+            } catch (Exception e) {
+                android.util.Log.w("MapDrop", "video", e);
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public synchronized boolean videoFrame(String url) {
+            if (film == null) return false;
+            try {
+                byte[] b = android.util.Base64.decode(url.substring(url.indexOf(',') + 1), android.util.Base64.DEFAULT);
+                android.graphics.Bitmap m = android.graphics.BitmapFactory.decodeByteArray(b, 0, b.length);
+                film.add(m);
+                m.recycle();
+                return true;
+            } catch (Exception | OutOfMemoryError e) {
+                android.util.Log.w("MapDrop", "video", e);
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public synchronized void videoStop() {
+            if (film != null) film.drop();
+            film = null;
+        }
+
+        /** Finishes the video and puts it in the gallery. Gives its address there, or nothing if that didn't work. */
+        @JavascriptInterface
+        public synchronized String videoEnd(String name) {
+            Film f = film;
+            film = null;
+            if (f == null) return "";
+            try {
+                f.finish();
+            } catch (Exception e) {
+                android.util.Log.w("MapDrop", "video", e);
+                f.drop();
+                return "";
+            }
+            String title = name.replaceAll("[^\\p{L}\\p{N} ._-]", "").trim();
+            if (title.isEmpty()) title = "MapDrop build";
+            if (Build.VERSION.SDK_INT < 29) { // older phones need a permission for the gallery, so ask where to put it instead
+                File to = new File(new File(getFilesDir(), "engine"), "export-film.mp4");
+                if (!f.file.renameTo(to)) return "";
+                save(title + ".mp4", to.getName());
+                return "asked";
+            }
+            android.content.ContentValues v = new android.content.ContentValues();
+            v.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, title + ".mp4");
+            v.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "video/mp4");
+            v.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, "Movies/MapDrop");
+            v.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1);
+            android.content.ContentResolver r = getContentResolver();
+            Uri u = null;
+            try {
+                u = r.insert(android.provider.MediaStore.Video.Media.getContentUri(android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY), v);
+                if (u == null) return "";
+                try (InputStream in = new java.io.FileInputStream(f.file); OutputStream out = r.openOutputStream(u)) {
+                    byte[] b = new byte[1 << 16];
+                    for (int n; (n = in.read(b)) > 0; ) out.write(b, 0, n);
+                }
+                v.clear();
+                v.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0);
+                r.update(u, v, null, null);
+                return u.toString();
+            } catch (Exception e) {
+                android.util.Log.w("MapDrop", "video", e);
+                if (u != null) r.delete(u, null, null);
+                return "";
+            } finally {
+                f.file.delete();
+            }
+        }
+
+        /** Opens the phone's own share sheet for a video this app has just put in the gallery. */
+        @JavascriptInterface
+        public void share(String uri) {
+            Uri u = Uri.parse(uri);
+            if (!"content".equals(u.getScheme()) || !android.provider.MediaStore.AUTHORITY.equals(u.getAuthority())) return;
+            Intent i = new Intent(Intent.ACTION_SEND).setType("video/mp4").putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            i.setClipData(android.content.ClipData.newRawUri("", u));
+            runOnUiThread(() -> startActivity(Intent.createChooser(i, null)));
         }
 
         private boolean asked;

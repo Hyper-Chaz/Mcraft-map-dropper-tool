@@ -37,7 +37,7 @@ func (s *studio) stood(w *World) []*Item {
 		}
 		c := *it
 		b := it.Built
-		c.Src, c.X, c.Z, c.Rot = b.Src, b.X, b.Z, b.Rot
+		c.Src, c.X, c.Z, c.Rot, c.At = b.Src, b.X, b.Z, b.Rot, b.At
 		if err := s.measure(&c); err != nil {
 			c = *it
 		}
@@ -682,6 +682,9 @@ func (s *studio) planReport(w io.Writer) {
 	defer s.mu.Unlock()
 	m := s.world()
 	fmt.Fprintf(w, "Plan: %d builds, ground Y %d, flat %v, paused %v\n", len(m.Items), m.Ground, m.Flat, m.Queue != nil && !s.on)
+	if !m.Flat {
+		fmt.Fprintln(w, "Sites:", s.siteReport(m))
+	}
 	for _, it := range m.Items {
 		fmt.Fprintf(w, "  %s (%s %s) at %d %d, %d by %d, %s\n", it.Name, it.Src.Kind, it.Src.ID, it.X, it.Z, it.W, it.D, s.status(m, it))
 	}

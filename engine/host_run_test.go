@@ -22,6 +22,10 @@ func TestServe(t *testing.T) {
 		h.flatten(200)
 		h.land, h.player = true, [3]float32{40.5, -60, 30.5}
 	}
+	if os.Getenv("HILLS") != "" { // an ordinary world
+		h.hills(t, 125)
+		h.player = [3]float32{20.5, 80, 20.5}
+	}
 	if os.Getenv("HUT") != "" { // something the player made
 		for x := int32(0); x < 6; x++ {
 			for y := int32(-60); y < -56; y++ {

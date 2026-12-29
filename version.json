@@ -1,0 +1,13 @@
+{
+ "version": "0.16.0",
+ "minecraft": "1.26.70",
+ "notes": [
+  "Players has a screen of its own.",
+  "A new look, with five tabs.",
+  "Build in normal, hilly worlds.",
+  "Turn a photo into blocks.",
+  "Make a video of a build going up.",
+  "Backup and restore.",
+  "Told when there's a new version."
+ ]
+}

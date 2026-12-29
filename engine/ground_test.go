@@ -111,7 +111,7 @@ func TestUneven(t *testing.T) {
 	s := testStudio(t, h)
 	s.put(t, Source{Kind: "preset", ID: "cottage"}, 0, 0, 0)
 	_ = s.build(true, false)
-	if e := s.wait(t); !strings.Contains(e, "isn't flat") || len(h.blocks) != n {
+	if e := s.wait(t); !strings.Contains(e, "can't see the ground") || len(h.blocks) != n || s.world().Flat { // this console doesn't show the land
 		t.Fatal(e, len(h.blocks)-n)
 	}
 }

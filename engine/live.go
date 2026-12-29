@@ -196,6 +196,7 @@ type live struct {
 	odd    map[uint32]int    // numbers that aren't in the list
 	proof  string
 	game   game
+	folk   bodies
 }
 
 // liveView is the circle of land the console keeps the builder told about, in chunks.
@@ -846,6 +847,11 @@ func (l *live) state() map[string]any {
 	l.looked = time.Now()
 	for _, p := range l.whereabouts() {
 		m := map[string]any{"name": p.Name}
+		l.folk.mu.Lock()
+		if b := l.folk.by[p.Name]; b != nil {
+			m["ver"], m["host"] = b.skinVer, b.host
+		}
+		l.folk.mu.Unlock()
 		if !p.at.IsZero() {
 			m["x"], m["y"], m["z"] = p.Pos[0], p.Pos[1], p.Pos[2]
 			if d := time.Since(p.at); d > staleAfter {

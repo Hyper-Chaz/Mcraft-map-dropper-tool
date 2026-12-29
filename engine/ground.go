@@ -64,6 +64,9 @@ func (w *World) deepest(it *Item) int32 {
 
 // base is the lowest height a build in this box has a say in.
 func (w *World) base(b Box) int32 {
+	if !w.Flat {
+		return w.baseHere(b)
+	}
 	y := w.Ground - 3
 	if w.Dug != nil {
 		y = min(y, *w.Dug-1)
@@ -96,6 +99,9 @@ type Sunk struct {
 	From int32 `json:"from"`
 	To   int32 `json:"to"`
 }
+
+// errHilly means the ground isn't the same height all round, so this isn't a flat world.
+var errHilly = errors.New("the ground isn't flat")
 
 // survey measures the ground at three spots outside everything on the map. ok is false if the world gave no clear
 // answer, and then nothing changes.
@@ -194,13 +200,13 @@ func (s *studio) survey(ctx context.Context, bot *Bot, w *World) (ground int32, 
 			f.kind = "grass"
 		}
 		found = append(found, f)
-		if len(found) == 2 && found[0] == found[1] {
-			break // two that agree are enough
+		if len(found) == 2 && found[0] == found[1] && w.begun() {
+			break // two that agree are enough, in a world that's known to be flat
 		}
 	}
 	for i, f := range found {
 		for _, g := range found[i+1:] {
-			if f != g {
+			if f != g || len(found) == 3 && !w.begun() && (found[0] != found[1] || found[1] != found[2]) {
 				continue
 			}
 			switch {
@@ -219,8 +225,7 @@ func (s *studio) survey(ctx context.Context, bot *Bot, w *World) (ground int32, 
 		}
 	}
 	if len(found) == 3 {
-		lo, hi := min(found[0].y, found[1].y, found[2].y), max(found[0].y, found[1].y, found[2].y)
-		return 0, "", false, fmt.Errorf("The ground round your map isn't flat: it goes from Y %d to Y %d. Nothing has been built.\nTo build here anyway, tap the map's name, open its settings, untick It's a flat world, and set the height of the ground.", lo, hi)
+		return 0, "", false, errHilly
 	}
 	return 0, "", false, nil
 }
@@ -230,12 +235,42 @@ func (s *studio) settle(ctx context.Context, bot *Bot, w *World, level bool) (bo
 	if !w.Flat || w.Fixed {
 		return true, nil
 	}
+	s.mu.Lock()
+	new, x, z := !w.begun() && len(w.Items) > 0, int32(0), int32(0)
+	if new {
+		it := w.Items[0]
+		x, z = it.X+it.W/2, it.Z+it.D/2
+	}
+	s.mu.Unlock()
+	if new { // the land where it's going says at once whether this is a flat world
+		s.phase("Looking at the ground")
+		if err := bot.live.glance(ctx, bot, Box{x - senseReach, z - senseReach, x + senseReach, z + senseReach, 0}, func(int, int) {}); err != nil && !errors.Is(err, errNoLand) {
+			return false, err
+		}
+		s.mu.Lock()
+		s.sense(w, x, z)
+		flat := w.Flat
+		s.mu.Unlock()
+		if !flat {
+			return true, nil
+		}
+	}
 	y, kind, ok, err := s.survey(ctx, bot, w)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if errors.Is(err, errHilly) {
+		if !w.begun() { // an ordinary world, so each build finds its own height
+			w.Flat = false
+			for _, it := range w.Items {
+				it.At, it.Site = nil, nil
+			}
+			s.save()
+		} // otherwise it was flat when it was first measured, and somebody has made hills since
+		return true, nil
+	}
 	if err != nil {
 		return false, err
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	if !ok || y == w.Ground && kind == w.Kind {
 		return true, nil
 	}

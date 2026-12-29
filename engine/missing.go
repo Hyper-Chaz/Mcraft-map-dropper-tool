@@ -28,8 +28,8 @@ type topKey struct {
 func (l *live) tops(ground int32) map[[2]int32]topKey {
 	l.mu.Lock()
 	var cs [][2]int32
-	for c := range l.cols {
-		if l.whole(c) {
+	for c, col := range l.cols {
+		if l.whole(c) || col.got && l.run[c] { // read whole earlier in this job counts, though the game has let go of it since
 			cs = append(cs, c)
 		}
 	}

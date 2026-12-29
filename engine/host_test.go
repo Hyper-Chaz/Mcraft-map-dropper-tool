@@ -61,6 +61,12 @@ type fakeXbox struct {
 	away    bool   // the other player is out of the guest's sight
 	asks    string // how this console can say where they are: "feet", "all" or nothing
 	asked   int
+	bag     map[string]map[int]carried // what Player One carries, by place and slot
+	level   int
+	mode    string
+	hushed  bool // replies to commands are kept out of the chat
+	plain   bool // can't be asked about having none of something
+	quizzed int
 	sent    []string // everything from the Commands screen
 	land    bool     // shows guests the land, as a real console does
 	lands   map[string]uint32
@@ -198,7 +204,7 @@ func (h *fakeXbox) serve(c *minecraft.Conn) {
 	if c.ClientData().Nonce != "abc123" {
 		h.t.Error("the builder didn't return the host's nonce")
 	}
-	if err := c.StartGame(minecraft.GameData{WorldName: "My Flat World", EntityRuntimeID: 1, EntityUniqueID: 1, PlayerPosition: h.spawnAt(), WorldGameMode: 1, ChunkRadius: 8, BaseGameVersion: "1.26.70", Difficulty: 2, GameRules: []protocol.GameRule{{Name: "dotiledrops", Value: true}, {Name: "keepinventory", Value: false}, {Name: "dodaylightcycle", Value: true}, {Name: "doweathercycle", Value: true}, {Name: "mobgriefing", Value: true}, {Name: "pvp", Value: true}, {Name: "showcoordinates", Value: true}, {Name: "domobspawning", Value: true}, {Name: "tntexplodes", Value: true}}}); err != nil {
+	if err := c.StartGame(minecraft.GameData{WorldName: "My Flat World", EntityRuntimeID: 1, EntityUniqueID: 1, PlayerPosition: h.spawnAt(), WorldGameMode: 1, ChunkRadius: 8, BaseGameVersion: "1.26.70", Difficulty: 2, GameRules: []protocol.GameRule{{Name: "dotiledrops", Value: true}, {Name: "keepinventory", Value: false}, {Name: "dodaylightcycle", Value: true}, {Name: "doweathercycle", Value: true}, {Name: "mobgriefing", Value: true}, {Name: "pvp", Value: true}, {Name: "showcoordinates", Value: true}, {Name: "domobspawning", Value: true}, {Name: "tntexplodes", Value: true}}, Items: itemNumbers()}); err != nil {
 		return
 	}
 	h.mu.Lock()
@@ -251,9 +257,17 @@ func (h *fakeXbox) serve(c *minecraft.Conn) {
 			continue
 		}
 		h.mu.Lock()
-		if l := h.whereIs(r.CommandLine); l != nil {
+		l := h.says(r.CommandLine)
+		if l == nil {
+			l = h.whereIs(r.CommandLine)
+		}
+		if l != nil {
 			h.mu.Unlock()
-			_ = c.WritePacket(&packet.CommandOutput{CommandOrigin: r.CommandOrigin, OutputType: packet.CommandOutputTypeAllOutput, SuccessCount: 1, OutputMessages: l})
+			n := uint32(1)
+			if strings.HasPrefix(r.CommandLine, "/testfor @a[") && !l[0].Success {
+				n = 0
+			}
+			_ = c.WritePacket(&packet.CommandOutput{CommandOrigin: r.CommandOrigin, OutputType: packet.CommandOutputTypeAllOutput, SuccessCount: n, OutputMessages: l})
 			continue
 		}
 		n, msg := h.command(r.CommandLine)

@@ -38,6 +38,13 @@ type Entry struct {
 func openStudio(a *app) *studio {
 	s := &studio{a: a, dir: filepath.Join(a.dir, "studio"), deeps: map[string]*depths{}}
 	_ = os.MkdirAll(filepath.Join(s.dir, "lib"), 0o755)
+	s.readFiles()
+	go s.loadDraft()
+	return s
+}
+
+// readFiles opens everything that's kept on the phone.
+func (s *studio) readFiles() {
 	read := func(n string, v any) {
 		if b, err := os.ReadFile(filepath.Join(s.dir, n)); err == nil {
 			_ = json.Unmarshal(b, v)
@@ -63,8 +70,6 @@ func openStudio(a *app) *studio {
 	}
 	s.noteKinds()
 	s.loadShots()
-	go s.loadDraft()
-	return s
 }
 
 func (s *studio) saveConf() { _ = writeJSON(filepath.Join(s.dir, "config.json"), s.conf) }
@@ -190,6 +195,7 @@ func (s *studio) state() map[string]any {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	w := s.world()
+	s.unhush()
 	type item struct {
 		*Item
 		Status string `json:"status"`
@@ -221,8 +227,8 @@ func (s *studio) state() map[string]any {
 	todo := s.pending(w)
 	dirty := len(todo)
 	out := map[string]any{
-		"world":  map[string]any{"id": w.ID, "name": w.Name, "host": w.Host, "flat": w.Flat, "ground": w.Ground, "deep": w.Kind != "", "room": w.Ground - w.floor(), "items": items, "gone": len(w.Gone), "dirty": dirty, "todo": todo, "paused": w.Queue != nil && !s.on},
-		"worlds": worlds, "library": s.lib, "on": s.on, "progress": s.prog, "finished": s.done == w.ID, "ask": s.ask, "chests": s.chests, "kept": s.kept, "fresh": s.fresh, "sunk": s.sunk, "wary": s.wary, "twin": s.twin, "short": s.short, "clash": s.clashed, "last": s.last,
+		"world":  map[string]any{"id": w.ID, "name": w.Name, "host": w.Host, "flat": w.Flat, "ground": w.Ground, "deep": w.Kind != "" || !w.Flat, "room": w.room(), "items": items, "gone": len(w.Gone), "dirty": dirty, "todo": todo, "paused": w.Queue != nil && !s.on},
+		"worlds": worlds, "library": append([]*Entry{}, s.lib...), "on": s.on, "progress": s.prog, "finished": s.done == w.ID, "ask": s.ask, "chests": s.chests, "kept": s.kept, "fresh": s.fresh, "sunk": s.sunk, "wary": s.wary, "twin": s.twin, "short": s.short, "clash": s.clashed, "steep": s.slope, "last": s.last,
 		"details": !s.conf.NoDetails, "report": w.Report.words(), "owed": w.Report.left(), "console": s.conf.console(), "gentle": s.gentle(),
 	}
 	if q := w.Queue; q != nil {
@@ -254,6 +260,10 @@ func (s *studio) state() map[string]any {
 	}
 	out["ai"] = ai
 	out["liveOn"] = !s.conf.NoLive
+	out["me"] = s.conf.Me
+	out["news"], out["noNews"], out["backed"] = s.news(), s.conf.NoNews, s.conf.Backed
+	_, err := os.Stat(filepath.Join(s.beforeDir(), "worlds.json"))
+	out["swap"] = err == nil // what was here before a backup was put back is still kept
 	saves, both := s.shotList()
 	undos, redos := []*Shot{}, []*Shot{}
 	for _, x := range both {
@@ -308,6 +318,10 @@ func (s *studio) get(w http.ResponseWriter, r *http.Request) bool {
 		}
 	case "/w/cmd/lists", "/w/cmd/live", "/w/cmd/hint":
 		s.commandsGet(w, r)
+	case "/w/players", "/w/icon.png", "/w/player/fits", "/w/player/face.png", "/w/player/skin.png", "/w/player/shape":
+		s.playersGet(w, r)
+	case "/w/incoming": // the file that was picked, for the page to open itself
+		http.ServeFile(w, r, filepath.Join(s.a.dir, incoming))
 	case "/w/blocks":
 		_ = json.NewEncoder(w).Encode(blockList())
 	case "/w/file":
@@ -523,7 +537,11 @@ func (s *studio) look(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/octet-stream")
 		_, _ = w.Write(b)
 	case "/w/top.png":
-		b, err := m.topImage()
+		draw := m.topImage
+		if q.Get("pic") != "" && m.D <= 2 && m.V != nil { // something as thin as a picture shows nothing from above
+			draw = m.frontImage
+		}
+		b, err := draw()
 		if err != nil {
 			bad(err)
 			return
@@ -584,7 +602,7 @@ func (s *studio) post(w http.ResponseWriter, r *http.Request) error {
 		err := f(m)
 		if err == nil {
 			s.done, s.ask, s.fresh, s.sunk = "", nil, false, nil
-			s.wary, s.twin, s.short, s.clashed = nil, nil, nil, nil
+			s.wary, s.twin, s.short, s.clashed, s.slope = nil, nil, nil, nil, nil
 			s.save()
 		}
 		return err
@@ -628,6 +646,8 @@ func (s *studio) post(w http.ResponseWriter, r *http.Request) error {
 			m.Next++
 			m.Items = append(m.Items, it)
 			s.added = it.ID
+			s.sense(m, it.X+it.W/2, it.Z+it.D/2)
+			s.seat(m, it, false)
 			return nil
 		})
 	case "/w/set": // move, turn, raise, rename or swap one build
@@ -690,8 +710,24 @@ func (s *studio) post(w http.ResponseWriter, r *http.Request) error {
 				it.X += (old.W - it.W) / 2
 				it.Z += (old.D - it.D) / 2
 			}
+			if it.X != old.X || it.Z != old.Z || it.Rot != old.Rot || it.W != old.W || it.D != old.D {
+				it.unseat()
+			}
+			if it.At == nil {
+				s.seat(m, it, false)
+			}
 			return nil
 		})
+	case "/w/steep": // build on rough ground anyway, or on the flatter spot
+		var q struct {
+			ID   int
+			Move bool
+			X, Z int32
+		}
+		if err := decode(&q); err != nil {
+			return err
+		}
+		return edit(func(m *World) error { return s.settleSteep(m, q.ID, q.Move, q.X, q.Z) })
 	case "/w/apart": // move a build clear of the others, or say that two are meant to meet
 		var q struct {
 			ID, With int
@@ -822,11 +858,19 @@ func (s *studio) post(w http.ResponseWriter, r *http.Request) error {
 						return errors.New("This map already has builds in it, so its ground can't change. Start a new map instead.")
 					}
 				}
+				turned := q.Flat != nil && *q.Flat != m.Flat
 				if q.Flat != nil {
 					m.Flat = *q.Flat
 				}
-				if q.Ground != nil {
-					m.Ground, m.Kind, m.Fixed = max(-61, min(250, *q.Ground)), "", true
+				if q.Ground != nil && m.Flat {
+					m.Ground, m.Kind = max(-61, min(250, *q.Ground)), ""
+				}
+				m.Fixed = true
+				for _, it := range m.Items {
+					if turned {
+						it.At, it.Site = nil, nil
+						s.seat(m, it, false)
+					}
 				}
 				if m.Flat {
 					m.Ground = max(-61, m.Ground)
@@ -866,9 +910,15 @@ func (s *studio) post(w http.ResponseWriter, r *http.Request) error {
 	case "/w/calm": // put away the finished message or the question
 		s.mu.Lock()
 		s.done, s.ask, s.fresh, s.sunk, s.ai.Err = "", nil, false, nil, ""
-		s.wary, s.twin, s.short, s.clashed = nil, nil, nil, nil
+		s.wary, s.twin, s.short, s.clashed, s.slope = nil, nil, nil, nil, nil
 		s.mu.Unlock()
 		return nil
+	case "/w/incoming": // a file chosen in a browser, for testing off the phone
+		b, err := io.ReadAll(io.LimitReader(r.Body, 1<<30))
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(filepath.Join(s.a.dir, incoming), b, 0o600)
 	case "/w/import":
 		name := filepath.Base(r.URL.Query().Get("name"))
 		if r.URL.Query().Get("saved") == "" {
@@ -969,6 +1019,9 @@ func (s *studio) post(w http.ResponseWriter, r *http.Request) error {
 			Gentle, Details, Live     *bool
 			Provider, Key, Model, URL *string
 			Intro                     *int
+			Me                        *string // which player is holding the phone
+			News                      *bool   // look for new versions
+			Later                     *string // the version to say no more about
 		}
 		if err := decode(&q); err != nil {
 			return err
@@ -996,6 +1049,15 @@ func (s *studio) post(w http.ResponseWriter, r *http.Request) error {
 		}
 		if q.Intro != nil {
 			c.Intro = *q.Intro
+		}
+		if q.Me != nil {
+			c.Me = *q.Me
+		}
+		if q.News != nil {
+			c.NoNews = !*q.News
+		}
+		if q.Later != nil {
+			c.Later = *q.Later
 		}
 		if c.AI.Keys == nil {
 			c.AI.Keys, c.AI.Models = map[string]string{}, map[string]string{}
@@ -1376,6 +1438,25 @@ func (s *studio) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	case "/w/place", "/w/button":
 		s.placesPost(w, r)
+		return
+	case "/w/player":
+		s.playersPost(w, r)
+		return
+	case "/w/backup":
+		s.backupPost(w, r)
+		return
+	case "/w/picture":
+		s.picturePost(w, r)
+		return
+	case "/w/news": // look for a newer version, now if asked to
+		v := map[string]any{}
+		if err := s.checkNewest(r.URL.Query().Get("now") != ""); err != nil {
+			v["error"] = err.Error()
+		}
+		s.mu.Lock()
+		v["news"], v["known"] = s.news(), s.conf.Newest
+		s.mu.Unlock()
+		reply(v)
 		return
 	case "/w/ai/models":
 		s.mu.Lock()

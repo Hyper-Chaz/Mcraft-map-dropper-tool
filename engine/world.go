@@ -44,6 +44,8 @@ type Item struct {
 	Read    bool   `json:"read,omitempty"`    // what was there before it has been saved
 	Loose   bool   `json:"loose,omitempty"`   // sits among what's there already, like a tree
 	Meet    []int  `json:"meet,omitempty"`    // other builds the player means it to run into
+	At      *int32 `json:"at,omitempty"`      // on natural land, the height of the ground here
+	Site    *Site  `json:"site,omitempty"`    // and what that ground is like
 }
 
 // Snap is how an item stood when it was built.
@@ -52,7 +54,8 @@ type Snap struct {
 	X, Y, Z int32
 	Rot     int
 	Box     Box
-	Fit     bool `json:",omitempty"`
+	Fit     bool   `json:",omitempty"`
+	At      *int32 `json:",omitempty"`
 }
 
 // Box is a rectangle of ground and the highest block used above it.
@@ -274,51 +277,54 @@ func (q *Queue) stepsAll() float64 {
 const flatGround = -61
 
 type studio struct {
-	a        *app
-	mu       sync.Mutex
-	dir      string
-	W        []*World
-	Cur      string
-	cache    modelCache
-	lib      []*Entry
-	prog     Progress
-	on       bool // a world build is running
-	busy     atomic.Bool
-	done     string
-	ask      []string // names of builds that would land on something
-	short    *Short   // a map goes deeper than this world has room for
-	clashed  *Clash   // two builds would run into each other
-	deepMu   sync.Mutex
-	deeps    map[string]*depths // what library maps have at each height
-	deepBusy bool
-	mu2      sync.Mutex // for the next two, which are read while a build is laid out
-	kinds    map[string]bool
-	maps     map[string]bool // which library entries are maps, and not designs
-	blanks   map[blankKey]map[[3]int32]bool
-	sunk     *Sunk // the map was built at the wrong height for this world
-	fresh    bool  // the world that was joined isn't the one this map was built in
-	drawn    drawn
-	conf     config
-	ai       aiJob
-	guess    sync.Mutex
-	guesses  map[string]int // build steps already worked out
-	draft    *draft
-	last     string // the library entry made from the file that's still here
-	lastName string
-	added    int  // the build most recently put on the map
-	chests   int  // containers standing where something would go, whose contents can't be saved
-	kept     bool // what stands there has been read, and would be put back
-	fitMu    sync.Mutex
-	fitted   map[string]*patch
-	edges    map[outlineKey]*outline
-	savedMu  sync.Mutex
-	savedAll map[string]*saved
-	shots    []*Shot
-	jobName  string // the work being done on an area, if that's what is running
-	did      *did
-	steps    bool  // undoing something, or doing it again
-	wary     *wary // what isn't MapDrop's, where the next build would clear
-	twin     *twin // most of what's to be built is standing there already
+	a         *app
+	mu        sync.Mutex
+	dir       string
+	W         []*World
+	Cur       string
+	cache     modelCache
+	lib       []*Entry
+	prog      Progress
+	on        bool // a world build is running
+	busy      atomic.Bool
+	unhushed  time.Time // when the chat was last put back after a look was cut short
+	done      string
+	ask       []string // names of builds that would land on something
+	short     *Short   // a map goes deeper than this world has room for
+	clashed   *Clash   // two builds would run into each other
+	slope     *Steep   // a build is going on steep or wet ground
+	deepMu    sync.Mutex
+	deeps     map[string]*depths // what library maps have at each height
+	deepBusy  bool
+	mu2       sync.Mutex // for the next two, which are read while a build is laid out
+	kinds     map[string]bool
+	maps      map[string]bool // which library entries are maps, and not designs
+	blanks    map[blankKey]map[[3]int32]bool
+	sunk      *Sunk // the map was built at the wrong height for this world
+	fresh     bool  // the world that was joined isn't the one this map was built in
+	drawn     drawn
+	conf      config
+	ai        aiJob
+	guess     sync.Mutex
+	guesses   map[string]int // build steps already worked out
+	draft     *draft
+	last      string // the library entry made from the file that's still here
+	lastName  string
+	added     int  // the build most recently put on the map
+	chests    int  // containers standing where something would go, whose contents can't be saved
+	kept      bool // what stands there has been read, and would be put back
+	fitMu     sync.Mutex
+	fitted    map[string]*patch
+	edges     map[outlineKey]*outline
+	savedMu   sync.Mutex
+	savedAll  map[string]*saved
+	shots     []*Shot
+	triedNews time.Time // when a newer version was last looked for
+	jobName   string    // the work being done on an area, if that's what is running
+	did       *did
+	steps     bool  // undoing something, or doing it again
+	wary      *wary // what isn't MapDrop's, where the next build would clear
+	twin      *twin // most of what's to be built is standing there already
 }
 
 type config struct {
@@ -334,6 +340,12 @@ type config struct {
 	Fav       []string           `json:"fav,omitempty"`
 	Who       string             `json:"who,omitempty"` // the player commands were last for
 	Buttons   []Button           `json:"buttons,omitempty"`
+	Me        string             `json:"me,omitempty"`     // the player who's holding the phone
+	Newest    *Newest            `json:"newest,omitempty"` // the latest MapDrop there is
+	Later     string             `json:"later,omitempty"`  // a version the player has said not now to
+	NoNews    bool               `json:"noNews,omitempty"` // don't look for new versions
+	Backed    int64              `json:"backed,omitempty"` // when the last backup was made
+	Hushed    bool               `json:"hushed,omitempty"` // the game was told to keep command replies out of the chat, and that has to be put back
 }
 
 func (s *studio) world() *World {
@@ -425,7 +437,10 @@ func (w *World) layered() []*Item {
 // level works out the Y an item's ground layer sits at, from the terrain under it.
 func (s *studio) level(w *World, it *Item) int32 {
 	y := w.Ground
-	if !it.Terrain && w.Flat {
+	if !w.Flat && it.At != nil {
+		y = *it.At
+	}
+	if !it.Terrain {
 		var hs []int32
 		b := it.box()
 		for _, t := range w.Items {
@@ -436,7 +451,7 @@ func (s *studio) level(w *World, it *Item) int32 {
 			if err != nil {
 				continue
 			}
-			h, ty := m.heights(), w.Ground+t.Lift
+			h, ty := m.heights(), s.level(w, t)
 			if h == nil {
 				continue
 			}
@@ -470,7 +485,7 @@ func (s *studio) snap(w *World, it *Item) *Snap {
 	y := s.level(w, it)
 	b := it.box()
 	b.Top = min(319, y-it.Base+it.H-1)
-	return &Snap{Src: it.Src, X: it.X, Y: y, Z: it.Z, Rot: it.Rot, Box: b, Fit: it.fits()}
+	return &Snap{Src: it.Src, X: it.X, Y: y, Z: it.Z, Rot: it.Rot, Box: b, Fit: it.fits(), At: it.At}
 }
 
 func (a *Snap) same(b *Snap) bool {
@@ -694,11 +709,22 @@ func (w *World) lowest(s *studio, b Box) int32 {
 	if w.Flat {
 		return w.base(b) + 1
 	}
-	low := w.Ground + 1
+	low := int32(320)
 	for _, it := range w.Items {
 		if it.box().hits(b) { // in a natural world, nothing below a build's own ground is dug out
 			low = min(low, max(-64, s.level(w, it)+1))
 		}
+		if o := it.Built; o != nil && o.Box.hits(b) {
+			low = min(low, max(-64, o.Y+1))
+		}
+	}
+	for _, it := range w.Left {
+		if o := it.Built; o != nil && o.Box.hits(b) {
+			low = min(low, max(-64, o.Y+1))
+		}
+	}
+	if low == 320 {
+		low = w.Ground + 1
 	}
 	if y, ok := s.digLow(w, b); ok { // unless the land there was saved
 		low = y
@@ -843,7 +869,7 @@ func (s *studio) buildAs(ans answers) error {
 	w := s.world()
 	s.busy.Store(true)
 	s.on, s.done, s.ask, s.fresh, s.sunk, s.prog = true, "", nil, false, nil, Progress{Phase: "Getting ready"}
-	if s.wary, s.did, s.short, s.clashed = nil, nil, nil, nil; !ans.Mend {
+	if s.wary, s.did, s.short, s.clashed, s.slope = nil, nil, nil, nil, nil; !ans.Mend {
 		s.twin = nil
 	}
 	s.mu.Unlock()
@@ -918,7 +944,14 @@ func (s *studio) run(ctx context.Context, w *World, bot *Bot, host string, ans a
 		} else if !ok {
 			return errAsk
 		}
+		if err := s.sites(ctx, bot, w); err != nil {
+			return err
+		}
 		s.mu.Lock()
+		if s.slope = s.steep(w); s.slope != nil {
+			s.mu.Unlock()
+			return errAsk
+		}
 		if s.short = s.shallow(w); s.short != nil { // it goes deeper than there's room for
 			s.mu.Unlock()
 			return errAsk

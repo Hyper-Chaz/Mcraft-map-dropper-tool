@@ -4,13 +4,26 @@
 
 **Put castles, downloaded maps and your own designs into a Minecraft Bedrock world on your console, from an Android phone.**
 
-<p align="center"><a href="https://github.com/Hyper-Chaz/Mcraft-map-dropper-tool/raw/main/download/MapDrop.apk"><img src="docs/download.png" width="300" alt="Download MapDrop for Android"></a><br>Version 0.15.1, for Android 8 or newer</p>
+<p align="center"><a href="https://github.com/Hyper-Chaz/Mcraft-map-dropper-tool/raw/main/download/MapDrop.apk"><img src="docs/download.png" width="300" alt="Download MapDrop for Android"></a><br>Version 0.16.0, for Android 8 or newer</p>
 
 Open a world on the console, and MapDrop joins it over your home Wi-Fi as a guest called **Brickie**. Brickie then builds whatever you've put on the map, block by block. No Realm, no server and no second account.
 
-<p align="center"><img src="docs/screens.png" width="900" alt="The Live Map, its 3D view, planning with Live off, and the library"></p>
+<p align="center"><img src="docs/screens.png" width="900" alt="The Live Map, the Library, finished builds with their pictures, and a photo turned into blocks"></p>
 
 ## What's new
+
+**0.16: players, hills and a new look**
+
+<p align="center"><img src="docs/players.jpg" width="900" alt="The players in a world, one player's character in 3D with their armour, what they carry, and enchanting an axe"></p>
+
+- **Players:** see everyone's character in 3D, what they wear and hold, their level and what's in their backpack. Give, take away, enchant, teleport or heal, for one player or everyone.
+- **Normal, hilly worlds:** each build sits on the ground where you put it. MapDrop warns you about steep or wet spots and can find flatter ground nearby.
+- **Turn a photo into blocks,** as a wall or a floor.
+- **Make a video of a build going up,** ready to share.
+- **Backup and restore** everything in one file, and a notice when there's a new version.
+- **A brighter look** with five tabs, pictures of your builds and faces on the map.
+
+<p align="center"><img src="docs/replay.jpg" width="900" alt="Four moments from a video of a castle going up, layer by layer"></p>
 
 **0.15: maps that land smoothly**
 
@@ -55,7 +68,7 @@ Open a world on the console, and MapDrop joins it over your home Wi-Fi as a gues
 <p align="center"><img src="docs/tools.png" width="900" alt="A box dragged over a castle on the Live Map, the list of blocks to swap, the kits, and the Commands screen with a button of its own"></p>
 
 - **Drag a box on the Live Map** to save that part of your world and put it back later, copy a build into your Library, level the ground, fill, swap one block for another, or clear trees. Every change can be undone.
-- **Kits, places and your own buttons** in Commands.
+- **Kits, places and your own buttons** for commands.
 
 **0.9: run commands from your phone.** Pick a player, everyone, or a mob nearby, then give items, teleport, add effects, change the weather or game rules, or summon something. You can also type any command, with suggestions from the game itself.
 
@@ -78,7 +91,11 @@ The newest parts have only been tested on a simulated console, so keep a copy of
 - **Changes part of your world:** save, copy, level, fill, swap blocks or clear trees inside a box you drag on the map, with undo.
 - **Ready-made builds and land:** 61 structures, 14 natural landscapes up to 2,048 by 2,048 blocks, and 20 simpler biomes.
 - **Shows your live world:** see the land round Brickie on the map and in 3D, and tap a block to teleport there.
-- **Runs commands:** choose who and what from lists of the players, mobs and items in your live world, or type your own. Give kits, save places to teleport to, and keep commands as buttons.
+- **Shows your players:** their character, armour, level, position and what they carry. Give, take, enchant, teleport, heal and more with a tap.
+- **Runs commands:** time, weather, rules and mobs, or type your own. Give kits, save places to teleport to, and keep commands as buttons.
+- **Works in flat and normal worlds:** it measures the ground where each build goes.
+- **Turns pictures into blocks and builds into videos.**
+- **Keeps a backup:** one file with everything in MapDrop, to put back on this phone or a new one.
 - **Design with AI:** describe a build and see it take shape, with your own Claude, OpenAI or Gemini key. You can also copy the prompt into any AI chat.
 - **Look before you build:** a 3D view you can fly into, layer plans with coordinates, and an exact materials list.
 - **Stops and starts:** pause, lose Wi-Fi or close the app, and it carries on from the same step.
@@ -106,11 +123,12 @@ The newest parts have only been tested on a simulated console, so keep a copy of
 - Mobs, add-on blocks, command block contents, banner patterns and item enchantments aren't copied.
 - When Brickie saves what was there, or an area you've picked, he can't save what's inside chests, or animals. If he can't read the land, MapDrop falls back on the ground a flat world starts with.
 - A very big map takes a while. At 200 steps a second, 1,024 by 1,024 blocks takes one to three hours, and 2,048 by 2,048 takes three to nine. You can stop and carry on whenever you like.
-- Flat worlds work best. MapDrop measures the ground first, and stops if it isn't level. To build on hills, open More, then Your worlds, then the world's settings, choose Normal, with hills, and set the height of the ground.
+- Building in normal, hilly worlds is new. MapDrop works out the kind of world itself, and you can change it under More, Your worlds, in the world's settings. A big, wide build on a steep slope still means a lot of digging, so pick gentle ground for those.
+- Minecraft won't say what's enchanted in someone's backpack, only what they hold and wear.
 
 ## Privacy
 
-MapDrop has no accounts, adverts or tracking. AI keys stay on your phone and are only sent to the service they belong to. The Library's Download page opens other people's websites, which have their own adverts and policies.
+MapDrop has no accounts, adverts or tracking. AI keys stay on your phone and are only sent to the service they belong to. To tell you about new versions, it reads one small public file from this page twice a day and sends nothing about you. You can turn that off in More, under Options. The Library's Get more page opens other people's websites, which have their own adverts and policies.
 
 ## Building it yourself
 

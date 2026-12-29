@@ -136,5 +136,7 @@ func (s *studio) settleClash(w *World, id, with int, move bool) error {
 		return errors.New("There's no clear space near here. Drag it somewhere with more room.")
 	}
 	it.X, it.Z, it.Meet = x, z, nil
+	it.unseat()
+	s.seat(w, it, false)
 	return nil
 }

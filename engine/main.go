@@ -12,6 +12,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/sandertv/gophertunnel/minecraft/protocol"
 	"image"
 	"image/color"
 	"image/png"
@@ -86,7 +87,9 @@ func main() {
 	}
 	world.DefaultBlockRegistry.Finalize() // a saved build can need the list of blocks before any map has been opened
 	a.studio = openStudio(a)
-	a.restore()
+	for _, n := range []string{"job.json", "map.bin"} { // the One map screen, which is gone, kept its map here
+		_ = os.Remove(filepath.Join(*dir, n))
+	}
 	l, err := net.Listen("tcp", *addr)
 	if err != nil {
 		fmt.Println("ERROR", err)
@@ -245,7 +248,7 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // page is the app's one page, with its scripts and styles put in line.
 func page() []byte {
 	b, _ := ui.ReadFile("ui/index.html")
-	for _, f := range []string{"view3d.js", "inspect.js", "commands.js", "area.js", "ground.js", "intro.js", "studio.js"} {
+	for _, f := range []string{"view3d.js", "inspect.js", "person.js", "commands.js", "area.js", "ground.js", "intro.js", "extra.js", "studio.js"} {
 		x, _ := ui.ReadFile("ui/" + f)
 		b = bytes.Replace(b, []byte(`<script src="`+f+`"></script>`), append(append([]byte("<script>"), x...), "</script>"...), 1)
 	}
@@ -274,7 +277,7 @@ func (a *app) state() map[string]any {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	world := a.studio != nil && a.studio.building()
-	s := map[string]any{"worldBuild": world, "halfway": a.halfway, "busy": a.busy, "error": a.voice(a.err), "running": a.running && !world, "done": a.done, "progress": a.prog, "joined": a.bot != nil && a.bot.Err() == nil, "version": version}
+	s := map[string]any{"worldBuild": world, "halfway": a.halfway, "busy": a.busy, "error": a.voice(a.err), "running": a.running && !world, "done": a.done, "progress": a.prog, "joined": a.bot != nil && a.bot.Err() == nil, "version": version, "plays": protocol.CurrentVersion}
 	if a.finder != nil {
 		h := a.finder.Hosts()
 		sort.Slice(h, func(i, j int) bool { return h[i].World < h[j].World })

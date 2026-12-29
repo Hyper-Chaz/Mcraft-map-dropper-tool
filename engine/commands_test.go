@@ -16,6 +16,7 @@ import (
 
 // company shows the guest a few mobs, a second player and the list of commands, as a world with an Operator does.
 func (h *fakeXbox) company(c *minecraft.Conn) {
+	h.dress(c)
 	_ = c.WritePacket(&packet.PlayerList{Entries: []protocol.PlayerListEntry{{UUID: uuid.New(), EntityUniqueID: 8, Username: "Goofy 22"}}})
 	for i, a := range []struct {
 		t, n    string
@@ -87,6 +88,10 @@ func (h *fakeXbox) plays(s string) string {
 	r := map[string]string{"/give": "commands.give.success", "/effect": "commands.effect.success", "/kill": "commands.kill.successful", "/time": "commands.time.set", "/weather": "commands.weather.rain", "/difficulty": "commands.difficulty.success",
 		"/xp": "commands.xp.success", "/execute": "commands.summon.success", "/title": "commands.title.success", "/tell": "", "/list": "commands.players.list", "/enchant": "commands.enchant.noItem"}[f[0]]
 	switch {
+	case f[0] == "/give", f[0] == "/replaceitem":
+		if m := h.handOver(f); m != "" {
+			r = m
+		}
 	case f[0] == "/tell":
 		r = "commands.message.display.outgoing"
 	case f[0] == "/fly":
@@ -97,6 +102,9 @@ func (h *fakeXbox) plays(s string) string {
 		r = "commands.gamemode.success.other"
 	case f[0] == "/gamerule" && f[1] != "dotiledrops":
 		r = "commands.gamerule.success"
+		if f[1] == "sendcommandfeedback" {
+			h.hushed = f[2] == "false"
+		}
 		go func(g *minecraft.Conn, n string, v bool) {
 			_ = g.WritePacket(&packet.GameRulesChanged{GameRules: []protocol.GameRule{{Name: n, Value: v}}})
 		}(h.guest, f[1], f[2] == "true")
