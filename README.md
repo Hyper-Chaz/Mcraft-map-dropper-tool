@@ -4,7 +4,7 @@
 
 **Put castles, downloaded maps and your own designs into a Minecraft Bedrock world on your console, from an Android phone.**
 
-<p align="center"><a href="https://github.com/Hyper-Chaz/Mcraft-map-dropper-tool/raw/main/download/MapDrop.apk"><img src="docs/download.png" width="300" alt="Download MapDrop for Android"></a><br>Version 0.16.3, for Android 8 or newer</p>
+<p align="center"><a href="https://github.com/Hyper-Chaz/Mcraft-map-dropper-tool/raw/main/download/MapDrop.apk"><img src="docs/download.png" width="300" alt="Download MapDrop for Android"></a><br>Version 0.16.4, for Android 8 or newer</p>
 
 Open a world on the console, and MapDrop joins it over your home Wi-Fi as a guest called **Brickie**. Brickie then builds whatever you've put on the map, block by block. No Realm, no server and no second account.
 
@@ -18,8 +18,8 @@ Open a world on the console, and MapDrop joins it over your home Wi-Fi as a gues
 
 - **Players:** see everyone's character in 3D, what they wear and hold, their level and what's in their backpack. Give, take away, enchant, teleport or heal, for one player or everyone.
 - **Normal, hilly worlds:** each build sits on the ground where you put it. MapDrop warns you about steep or wet spots and can find flatter ground nearby.
-- **Turn a photo into blocks,** as a wall or a floor.
-- **Backup and restore** everything in one file, and a notice when there's a new version.
+- **Turn a photo into blocks,** as a wall or a floor. See-through and checkerboard backgrounds are left out, so an icon or character stands by itself.
+- **Backup and restore** everything in one file, and update MapDrop from inside the app.
 - **A brighter look** with five tabs, pictures of your builds and faces on the map.
 
 **0.15: maps that land smoothly**

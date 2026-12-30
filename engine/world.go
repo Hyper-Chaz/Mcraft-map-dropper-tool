@@ -319,6 +319,7 @@ type studio struct {
 	savedMu   sync.Mutex
 	savedAll  map[string]*saved
 	shots     []*Shot
+	fetch     fetching
 	triedNews time.Time // when a newer version was last looked for
 	jobName   string    // the work being done on an area, if that's what is running
 	did       *did

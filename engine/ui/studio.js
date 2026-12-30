@@ -38,7 +38,7 @@ function showFault(e){
 const copy=t=>{if(A&&A.copy)A.copy(t);else navigator.clipboard&&navigator.clipboard.writeText(t)};
 let onShut=null;
 function sheet(title,...kids){
-  intro.hide();shut();const h=el('div','top',el('h2','',title),btn('shut','×',shut,'Close')),b=el('div','',h,...kids.flat().filter(Boolean));b.setAttribute('role','dialog');b.setAttribute('aria-label',title);
+  intro.hide();shut();const h=el('div','top',el('h2','',...[].concat(title)),btn('shut','×',shut,'Close')),b=el('div','',h,...kids.flat().filter(Boolean));b.setAttribute('role','dialog');b.setAttribute('aria-label',h.firstChild.textContent);
   const f=el('div','faults');b.insertBefore(f,b.children[1]||null);$('sheet').append(b);$('sheet').hidden=false;showFault(f);return b;
 }
 sheet.onshut=f=>{onShut=f};
@@ -455,7 +455,7 @@ function more(){
     el('h2','grp','MapDrop'),el('div','gap',
     r('backup','Backup',days<0?"Keep everything in one file. You haven't made one yet.":days<1?'Made today.':`Last made ${days===1?'yesterday':days+' days ago'}.`,Xt.backupSheet,'#ffc94d'),
     r('gear','Options',`${W.details?'Finishes signs, chests and beds':'Leaves signs, chests and beds'}. ${W.gentle?'Builds gently.':'Builds at full speed.'}`,optionsSheet,'#c79bff'),
-    r('news','Check for updates',W.news?`v${W.news.version} update available.`:`You have MapDrop ${cat?cat.version:''}.`,Xt.updates,'#6cc4ff'),
+    r('news','Check for updates',W.news?'MapDrop update available!':`You have MapDrop ${cat?cat.version:''}.`,Xt.updates,'#6cc4ff'),
     r('user','Sign Brickie in',a.signedIn?'Signed in.':"Only if your world won't take guests.",accountSheet,'#8fe3e0')),
     el('h2','grp','Help'),el('div','gap',r('help','How to use MapDrop','Joining, building and getting about.',helpSheet,'#ff8fb8'),
     r('world','Welcome screens','What you see the first time you open MapDrop.',()=>intro.open(W.console),'#a8ea6a'),
@@ -651,7 +651,7 @@ function poll(){return polling||(polling=(async()=>{try{const s=await fetch('/w/
   document.querySelectorAll('#tabs button').forEach(b=>{b.prepend(el('i','',svg(I[b.dataset.i])));b.onclick=()=>tab(b.dataset.t)});$('fit').append(svg(I.fit));$('who').append(svg(I.me),el('span','','Players'));$('areab').append(svg(I.area),el('span','','Area'));$('undob').append(svg(I.undo),el('span','','Undo'));$('undob').onclick=()=>Ar.undo();$('areab').onclick=()=>{if(Ar.on())Ar.stop();else{asks++;const p=spot;sel=0;spot=null;Ar.start(p?p.x:cam.x,p?p.z:cam.z,cam.k,cv.clientWidth,cv.clientHeight)}render()};$('zin').append(svg(I.plus));$('zout').append(svg(I.minus));
   cat=await fetch('/w/catalog',{headers:hd}).then(r=>r.json());await poll();
   $('p-back').append(svg(I.back));$('p-back').onclick=()=>tab('cmd');$('d-back').append(svg(I.back));$('d-back').onclick=()=>tab('library');for(const b of $('c-seg').children)b.onclick=()=>cmds.setPane(b.dataset.k);for(const b of $('p-seg').children)b.onclick=()=>cmds.setView(b.dataset.k);
-  courses();tab('world');Xt.look();window.seen=()=>{Xt.look();poll()};document.addEventListener('visibilitychange',()=>{if(!document.hidden)seen()});
+  courses();tab('world');Xt.look();window.seen=()=>{Xt.back();Xt.look();poll()};window.noInstall=()=>Xt.back('This phone has no installer that MapDrop can use.');document.addEventListener('visibilitychange',()=>{if(!document.hidden)seen()});
   (async function loop(){await poll();setTimeout(loop,W&&W.live&&!W.on&&tabNow==='world'&&W.live.players.some(p=>p.x!=null)||cmds.busy?500:W&&(W.on||W.ai.on)?700:1100)})();
 })();
 })();

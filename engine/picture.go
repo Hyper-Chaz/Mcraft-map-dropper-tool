@@ -91,14 +91,17 @@ func chips(set string, top bool) (l []paintChip) {
 	return
 }
 
-// blocksFor picks a block for every pixel. mix spreads what each choice gets wrong over the pixels still to come.
+// gap is a see-through pixel, where nothing is built.
+const gap = -1
+
+// blocksFor picks a block for every pixel, or a gap where it's see-through. mix spreads what each choice gets wrong over
+// the pixels still to come.
 func blocksFor(pix []byte, w, h int, l []paintChip, mix bool) []int {
 	out := make([]int, w*h)
 	left := make([][3]float64, w*h)
 	for i := range left {
-		a := float64(pix[i*4+3]) / 255
 		for k := range 3 {
-			left[i][k] = float64(pix[i*4+k])*a + 255*(1-a) // see-through parts come out white
+			left[i][k] = float64(pix[i*4+k])
 		}
 	}
 	know := map[[3]uint8]int{}
@@ -107,6 +110,10 @@ func blocksFor(pix []byte, w, h int, l []paintChip, mix bool) []int {
 			x := n
 			if y&1 == 1 && mix { // back and forth, so the pattern doesn't lean one way
 				x = w - 1 - n
+			}
+			if pix[(y*w+x)*4+3] < 128 {
+				out[y*w+x] = gap
+				continue
 			}
 			c := left[y*w+x]
 			for k := range c {
@@ -149,6 +156,8 @@ func blocksFor(pix []byte, w, h int, l []paintChip, mix bool) []int {
 	return out
 }
 
+var errBare = errors.New("There's nothing to build. The whole picture is see-through.")
+
 // pictureModel builds the picture: standing up and facing south, or lying in the ground with north at the top.
 func pictureModel(name string, ids []int, w, h int, l []paintChip, floor, frame bool) (*Model, error) {
 	b := newBld(name, 1)
@@ -164,9 +173,14 @@ func pictureModel(name string, ids []int, w, h int, l []paintChip, floor, frame 
 			b.set(x+f, H+f-y, 0, s)
 		}
 	}
+	bare := 0
 	for y := range H {
 		for x := range W {
-			put(x, y, l[ids[y*W+x]].name)
+			if id := ids[y*W+x]; id == gap {
+				bare++
+			} else {
+				put(x, y, l[id].name)
+			}
 		}
 	}
 	if frame {
@@ -179,11 +193,14 @@ func pictureModel(name string, ids []int, w, h int, l []paintChip, floor, frame 
 			put(W, y, "dark_oak_planks")
 		}
 	}
+	if bare == len(ids) {
+		return nil, errBare
+	}
 	m, err := b.finish()
 	if err != nil {
 		return nil, err
 	}
-	m.Name, m.Blend = name, !floor // a wall stands on the ground as it is
+	m.Name, m.Blend = name, !floor || bare > 0 // a wall stands on the ground as it is, and so does a shape cut out of a picture
 	return m, nil
 }
 
@@ -268,6 +285,9 @@ func (s *studio) picturePost(w http.ResponseWriter, r *http.Request) {
 		for x := range pw + 2*f {
 			c := [3]float64{float64(wood.R), float64(wood.G), float64(wood.B)}
 			if a, b := x-f, y-f; a >= 0 && b >= 0 && a < pw && b < ph {
+				if ids[b*pw+a] == gap {
+					continue
+				}
 				c = l[ids[b*pw+a]].rgb
 			}
 			for j := range k {

@@ -1,5 +1,12 @@
 # Changes
 
+## 0.16.4
+
+- **MapDrop can update itself.** Tap Update Now and it downloads the new version, checks it arrived whole, and hands it to your phone, which asks you to confirm. The first time, your phone also asks you to let MapDrop install updates. Your builds and library stay as they are.
+- **Pictures with a see-through background build only the part you can see.** That works for a PNG or WebP cut out like an icon, and for pictures where the grey checkerboard is part of the image. If the background is one plain colour, there's a tick to leave that out too.
+- **If an update can't go in, MapDrop gives you the file.** It says "Manual update required", why, and has a Download button.
+- **Update messages are shorter.** The banner says "MapDrop update available!", and the version number is in green.
+
 ## 0.16.3
 
 - **Update messages are clearer.** They show the version you have, with the latest one in green, and the button says Download update.

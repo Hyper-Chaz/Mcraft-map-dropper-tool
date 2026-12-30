@@ -1,7 +1,14 @@
 {
- "version": "0.16.3",
+ "version": "0.16.4",
  "minecraft": "1.26.70",
  "notes": [
-  "Update messages are clearer."
- ]
+  "MapDrop can update itself.",
+  "Pictures with a see-through background build only the part you can see.",
+  "If an update can't go in, MapDrop gives you the file.",
+  "Update messages are shorter."
+ ],
+ "apk": {
+  "size": 10539982,
+  "sha256": "426e175c1585c8bdd50b0f1ce7ff7e0e05c96e136c900e3da87fc035b489e4c8"
+ }
 }

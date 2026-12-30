@@ -39,6 +39,7 @@ func openStudio(a *app) *studio {
 	s := &studio{a: a, dir: filepath.Join(a.dir, "studio"), deeps: map[string]*depths{}}
 	_ = os.MkdirAll(filepath.Join(s.dir, "lib"), 0o755)
 	s.readFiles()
+	s.tidyUpdates()
 	go s.loadDraft()
 	return s
 }
@@ -1447,6 +1448,9 @@ func (s *studio) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	case "/w/picture":
 		s.picturePost(w, r)
+		return
+	case "/w/update":
+		s.updatePost(w, r)
 		return
 	case "/w/news": // look for a newer version, now if asked to
 		v := map[string]any{}

@@ -250,6 +250,39 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("MapDrop", text)));
         }
 
+        /**
+         * Hands a downloaded update to the phone's installer, which asks the player and checks it's signed with our key.
+         * Gives "" if it's on its way, "ask" if the phone has to let MapDrop install updates first, or "bad" if it isn't one.
+         */
+        @JavascriptInterface
+        public String install(String name) {
+            File f = UpdateProvider.file(MainActivity.this, name);
+            android.content.pm.PackageInfo p = f == null ? null : getPackageManager().getPackageArchiveInfo(f.getPath(), 0);
+            try {
+                if (p == null || !getPackageName().equals(p.packageName) || code(p) <= code(getPackageManager().getPackageInfo(getPackageName(), 0))) return "bad";
+            } catch (PackageManager.NameNotFoundException e) {
+                return "bad";
+            }
+            if (!getPackageManager().canRequestPackageInstalls()) return "ask";
+            runOnUiThread(() -> hand(name));
+            return "";
+        }
+
+        /** Opens the phone's setting for letting MapDrop install updates. Coming back from it carries on with the one that's waiting. */
+        @JavascriptInterface
+        public void allowUpdates(String name) {
+            if (UpdateProvider.file(MainActivity.this, name) == null) return;
+            // Android closes an app as soon as this is switched on, so what's waiting is written down.
+            notes().edit().putString("update", name).putLong("since", System.currentTimeMillis()).commit();
+            runOnUiThread(() -> {
+                try {
+                    startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
+                } catch (android.content.ActivityNotFoundException e) {
+                    startActivity(new Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS));
+                }
+            });
+        }
+
         private boolean asked;
 
         @JavascriptInterface
@@ -268,6 +301,36 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (loaded) web.evaluateJavascript("window.seen&&seen()", null); // looks for a newer version, however long the app was away
+        String name = notes().getString("update", null);
+        if (name == null) return;
+        boolean late = System.currentTimeMillis() - notes().getLong("since", 0) > 15 * 60_000, may = getPackageManager().canRequestPackageInstalls();
+        if (!late && !may) return;
+        notes().edit().clear().apply();
+        File f = UpdateProvider.file(this, name);
+        if (!late && f != null && f.exists()) hand(name);
+    }
+
+    private android.content.SharedPreferences notes() {
+        return getSharedPreferences("update", MODE_PRIVATE);
+    }
+
+    @SuppressWarnings("deprecation")
+    private static long code(android.content.pm.PackageInfo p) {
+        return Build.VERSION.SDK_INT >= 28 ? p.getLongVersionCode() : p.versionCode;
+    }
+
+    @SuppressWarnings("deprecation")
+    private void hand(String name) {
+        Intent i = new Intent(Intent.ACTION_INSTALL_PACKAGE).setDataAndType(UpdateProvider.address(name), UpdateProvider.TYPE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            startActivity(i);
+        } catch (RuntimeException e) { // not there, or this phone keeps it to itself
+            try {
+                startActivity(i.setAction(Intent.ACTION_VIEW));
+            } catch (RuntimeException x) {
+                if (loaded) web.evaluateJavascript("window.noInstall&&noInstall()", null);
+            }
+        }
     }
 
     @Override

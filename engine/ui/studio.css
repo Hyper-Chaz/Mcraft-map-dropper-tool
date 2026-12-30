@@ -423,4 +423,4 @@ body{--ac:var(--mist)}body[data-t=world]{--ac:#8fe079}body[data-t=builds]{--ac:#
 #w-news svg{width:22px;height:22px;fill:none;stroke:#d9bdff;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 #map:has(#w-news:not([hidden])) .mside{bottom:78px}
 @container (max-height:500px){#map:has(#w-news:not([hidden])) .mtools.zoom button:not(#fit){display:none}}@container (max-height:390px){#map:has(#w-news:not([hidden])) .mtools.zoom{display:none}}
-.vers{font-size:18px;line-height:1.4}.vers b{font-weight:700}.vers+.vers{margin-top:-8px}.vers .new{color:#5cff5c}
+#sheet h2 .new{color:#5cff5c;font-weight:inherit}

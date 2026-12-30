@@ -384,6 +384,10 @@ type Newest struct {
 	Plays   string   `json:"minecraft"` // the Minecraft it's made for
 	Notes   []string `json:"notes"`
 	At      int64    `json:"at"` // when it was read
+	APK     struct { // what the download should be
+		Size int64  `json:"size"`
+		Sum  string `json:"sha256"`
+	} `json:"apk"`
 }
 
 const (
