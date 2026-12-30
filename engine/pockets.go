@@ -417,6 +417,9 @@ func (s *studio) lookIn(name string, ender bool, item string) error {
 		l.folk.mu.Lock()
 		defer l.folk.mu.Unlock()
 		p.bag.busy = false
+		if err == nil {
+			l.folk.look, l.folk.lookAt = fmt.Sprintf("%d stacks from %d questions, longest %d characters, in %.1f s, loud %v", len(items), asked, q.long.Load(), time.Since(began).Seconds(), q.loud), time.Now()
+		}
 		if q.lv >= 0 {
 			p.level = q.lv
 		}

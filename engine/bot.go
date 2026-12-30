@@ -81,18 +81,24 @@ type Bot struct {
 	cancel context.CancelFunc
 	ctx    context.Context
 
-	mu      sync.Mutex
-	pos     mgl32.Vec3
-	tele    bool
-	waiting map[uuid.UUID]chan result
-	err     error
-	blind   atomic.Bool
-	drops   atomic.Pointer[string]               // how the player last set the rule about broken blocks from here
-	live    *live                                // the land and players the console shows the builder
-	hand    atomic.Pointer[hands]                // set only while signs, beds and pots are done by hand, at the end of a build
-	able    atomic.Pointer[protocol.AbilityData] // what the console lets the builder do
-	bye     atomic.Bool                          // he left because he was asked to
-	awake   atomic.Bool                          // the console knows his loading screen has closed
+	mu       sync.Mutex
+	pos      mgl32.Vec3
+	tele     bool
+	waiting  map[uuid.UUID]chan result
+	err      error
+	blind    atomic.Bool
+	drops    atomic.Pointer[string]               // how the player last set the rule about broken blocks from here
+	live     *live                                // the land and players the console shows the builder
+	hand     atomic.Pointer[hands]                // set only while signs, beds and pots are done by hand, at the end of a build
+	able     atomic.Pointer[protocol.AbilityData] // what the console lets the builder do
+	last     [8]sentCmd                           // for working out why he left, if he's dropped
+	lastN    int
+	count    int // commands since countAt, and in the 10 seconds before
+	countAt  time.Time
+	long     int
+	countWas int
+	bye      atomic.Bool // he left because he was asked to
+	awake    atomic.Bool // the console knows his loading screen has closed
 }
 
 type result struct {
@@ -327,6 +333,7 @@ func (b *Bot) send(cmd string) (uuid.UUID, chan result, error) {
 	id, ch := uuid.New(), make(chan result, 1)
 	b.mu.Lock()
 	b.waiting[id] = ch
+	b.noted(cmd)
 	b.mu.Unlock()
 	err := b.conn.WritePacket(&packet.CommandRequest{CommandLine: cmd, CommandOrigin: protocol.CommandOrigin{Origin: protocol.CommandOriginPlayer, UUID: id}, Version: "latest"})
 	return id, ch, err

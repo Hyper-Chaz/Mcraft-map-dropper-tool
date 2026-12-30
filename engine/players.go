@@ -86,10 +86,12 @@ type effect struct {
 
 // bodies is kept apart from the rest of live, as drawing a skin takes a moment and mustn't hold up the game.
 type bodies struct {
-	mu    sync.Mutex
-	by    map[string]*body
-	items map[int32]string // the game's numbers for items
-	told  map[string]bool  // kinds of reply that are in the report already
+	mu     sync.Mutex
+	by     map[string]*body
+	items  map[int32]string // the game's numbers for items
+	look   string           // how the last finished look in a bag went
+	lookAt time.Time
+	told   map[string]bool // kinds of reply that are in the report already
 }
 
 func (b *bodies) get(name string) *body {

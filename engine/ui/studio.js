@@ -459,7 +459,7 @@ function more(){
     r('user','Sign Brickie in',a.signedIn?'Signed in.':"Only if your world won't take guests.",accountSheet,'#8fe3e0')),
     el('h2','grp','Help'),el('div','gap',r('help','How to use MapDrop','Joining, building and getting about.',helpSheet,'#ff8fb8'),
     r('world','Welcome screens','What you see the first time you open MapDrop.',()=>intro.open(W.console),'#a8ea6a'),
-    r('report','Copy a report','If something goes wrong, send this with your message.',async()=>{copy(await fetch('/report',{headers:hd}).then(r=>r.text()));sheet('Report copied',el('p','','Paste it where you want to send it. It lists what MapDrop did when it joined your world and what it read, including the addresses of your phone and console on your home Wi-Fi.'),btn('go','Done',shut))},'#ff8f78')),
+    r('report','Copy a report','If something goes wrong, send this with your message.',async()=>{copy(await fetch('/report',{headers:hd}).then(r=>r.text()));sheet('Report copied',el('p','','Paste it where you want to send it. It lists what MapDrop did when it joined your world, what it read, and why Brickie left if he was dropped, including the addresses of your phone and console on your home Wi-Fi.'),btn('go','Done',shut))},'#ff8f78')),
     el('p','say',`MapDrop ${cat?cat.version:''}${S&&S.plays?`, for Minecraft ${S.plays}`:''}. Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.`)].filter(Boolean));
 }
 function worldsSheet(){

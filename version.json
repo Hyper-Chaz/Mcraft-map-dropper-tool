@@ -1,12 +1,11 @@
 {
- "version": "0.16.6",
+ "version": "0.16.7",
  "minecraft": "1.26.70",
  "notes": [
-  "Looking in a bag shouldn't make Brickie leave any more.",
-  "If a console still drops him, MapDrop says so."
+  "Copy a report now says why Brickie left."
  ],
  "apk": {
-  "size": 10544078,
-  "sha256": "8462997738cf7f5c0d8fc8d6c833c20f26ffa768095211c449f03fb64f753a81"
+  "size": 10548174,
+  "sha256": "29aba0e4bfc93c279a69623e0a654d34f96e19628e43abe6a63c7d108c503d71"
  }
 }

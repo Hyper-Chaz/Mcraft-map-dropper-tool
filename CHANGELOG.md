@@ -1,5 +1,9 @@
 # Changes
 
+## 0.16.7
+
+- **Copy a report now says why Brickie left.** If he leaves without being asked to, MapDrop writes down the reason the console gave, what he was doing, and whether it was MapDrop itself that stopped. It's kept even if you join again or close the app, and leaves out players' names and messages.
+
 ## 0.16.6
 
 - **Looking in a bag shouldn't make Brickie leave any more.** He used to ask 96 long questions at once. Now they're short, and he starts slowly and speeds up as the answers come back.

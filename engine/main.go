@@ -87,6 +87,7 @@ func main() {
 	}
 	world.DefaultBlockRegistry.Finalize() // a saved build can need the list of blocks before any map has been opened
 	a.studio = openStudio(a)
+	a.openBox()
 	for _, n := range []string{"job.json", "map.bin"} { // the One map screen, which is gone, kept its map here
 		_ = os.Remove(filepath.Join(*dir, n))
 	}
@@ -159,6 +160,7 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if why != "" {
 			_, _ = io.WriteString(w, why+"\n\n")
 		}
+		_, _ = io.WriteString(w, a.boxReport())
 		_, _ = io.WriteString(w, joinTrace.String())
 		return
 	case "/preview.png":
@@ -461,6 +463,7 @@ func (a *app) join(id string) error {
 			}
 			a.mu.Lock()
 			a.bot, a.host = b, &h
+			go a.watchOver(b)
 			a.mu.Unlock()
 			if a.studio != nil {
 				b.live.enable(a.studio.liveOn())
