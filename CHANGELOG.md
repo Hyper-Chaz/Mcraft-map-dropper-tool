@@ -1,5 +1,9 @@
 # Changes
 
+## 0.16.5
+
+- **This one tries out Update Now.** It's the same as 0.16.4 inside, released so that updating from inside the app could be tried for the first time.
+
 ## 0.16.4
 
 - **MapDrop can update itself.** Tap Update Now and it downloads the new version, checks it arrived whole, and hands it to your phone, which asks you to confirm. The first time, your phone also asks you to let MapDrop install updates. Your builds and library stay as they are.
