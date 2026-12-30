@@ -378,7 +378,7 @@ func (s *studio) backupPost(w http.ResponseWriter, r *http.Request) {
 // ---- a newer MapDrop
 
 // Newest is what the project's page on GitHub says about the latest version. Nothing about the phone or the player is
-// sent to ask: it's one small public file, read at most twice a day.
+// sent to ask: it's one small public file, read when the app is opened, and at most every ten minutes.
 type Newest struct {
 	Version string   `json:"version"`
 	Plays   string   `json:"minecraft"` // the Minecraft it's made for
@@ -423,7 +423,7 @@ func (s *studio) checkNewest(now bool) error {
 		last = s.conf.Newest.At
 	}
 	tried := s.triedNews
-	if !now && (off || time.Since(time.Unix(last, 0)) < 12*time.Hour || time.Since(tried) < 20*time.Minute) {
+	if !now && (off || time.Since(time.Unix(last, 0)) < 10*time.Minute || time.Since(tried) < time.Minute) {
 		s.mu.Unlock()
 		return nil
 	}

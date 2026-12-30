@@ -265,6 +265,12 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        if (loaded) web.evaluateJavascript("window.seen&&seen()", null); // looks for a newer version, however long the app was away
+    }
+
+    @Override
     protected void onDestroy() {
         unbindService(connection);
         web.destroy();

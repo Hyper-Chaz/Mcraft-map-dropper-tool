@@ -417,3 +417,9 @@ body{--ac:var(--mist)}body[data-t=world]{--ac:#8fe079}body[data-t=builds]{--ac:#
 #libs .tile{background:var(--bank)}
 .row1 .ic{width:34px;height:34px;flex:none}.row1{min-height:52px}.row1:has(.ic){padding-left:10px}
 #sheet details .plain{display:block;width:100%}
+/* a newer version, in one line at the foot of the Live Map */
+#w-news{position:absolute;left:12px;right:12px;bottom:14px;z-index:3;display:flex;gap:8px}#w-news[hidden],#t-world:has(#tb-area:not([hidden])) #w-news,#t-world:has(#tb-ask:not([hidden])) #w-news{display:none}
+#w-news button{background:#3a2f63;clip-path:var(--cut);min-height:50px;box-shadow:var(--up),var(--dn)}#w-news .nw{flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:0 14px;text-align:left}#w-news .nw span{flex:1;min-width:0;font:700 16px/1.2 var(--head)}#w-news .nw b{color:#d9bdff;font-size:15px}#w-news .nx{width:50px;padding:0;display:grid;place-items:center}
+#w-news svg{width:22px;height:22px;fill:none;stroke:#d9bdff;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+#map:has(#w-news:not([hidden])) .mside{bottom:78px}
+@container (max-height:500px){#map:has(#w-news:not([hidden])) .mtools.zoom button:not(#fit){display:none}}@container (max-height:390px){#map:has(#w-news:not([hidden])) .mtools.zoom{display:none}}

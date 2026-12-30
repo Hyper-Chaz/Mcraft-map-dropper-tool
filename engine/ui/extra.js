@@ -1,5 +1,6 @@
 // Backups, news of a newer version, and pictures turned into blocks.
-function Extra({el,btn,svg,hd,J,q,T,sheet,shut,I,esc,state,world,poll,fault,cname,detail,choose,opt,wantFile,view3d,redo}){
+function Extra({el,btn,svg,hd,J,q,T,sheet,shut,I,esc,state,world,poll,fault,cname,detail,choose,opt,wantFile,view3d,redo,ver}){
+  const $=id=>document.getElementById(id);
   Object.assign(I,{backup:'M12 3v10M8 9l4 4 4-4M4 14v6h16v-6M8 17h.01',pict:'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.500 9.500h.01',news:'M12 3v11M7 9l5 5 5-5M5 20h14'});
   const A=window.Android,raw=(u,b)=>fetch(u,{method:'POST',headers:hd,body:J(b)}).then(r=>r.json()).catch(()=>({error:'MapDrop stopped answering. Close the app and open it again.'})),W=()=>world();
   const when=t=>new Date(t*1000).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'}),mb=n=>n<1e6?`${Math.max(1,Math.round(n/1000))} KB`:`${(n/1e6).toFixed(n<1e7?1:0)} MB`,some=(n,a,b)=>`${esc(n)} ${n===1?a:b||a+'s'}`;
@@ -26,9 +27,23 @@ function Extra({el,btn,svg,hd,J,q,T,sheet,shut,I,esc,state,world,poll,fault,cnam
   // ---- a newer MapDrop
   function newsSheet(){
     const n=W().news;if(!n)return;sheet(`MapDrop ${n.version} is out`,n.notes&&n.notes.length?el('ul','',n.notes.map(t=>el('li','',t))):null,n.plays?el('p','say',`It plays Minecraft ${n.plays}.`):null,
-      btn('go','Download it',()=>openWeb(n.apk)),el('p','say','Your browser downloads the app. Open the file when it\'s done and tap Update. Your builds and library stay as they are.'),btn('plain','Not now',async()=>{await raw('/w/conf',{Later:n.version});shut();poll()}));
+      btn('go','Download it',()=>openWeb(n.apk)),el('p','say','Your browser downloads the app. Open the file when it\'s done and tap Update. Your builds and library stay as they are.'),btn('plain','Not now',async()=>{await later();shut()}));
   }
   const newsCard=()=>{const n=W()&&W().news;return n&&!n.later?btn('newsbox',[svg(I.news),el('span','',el('b','',`MapDrop ${n.version} is out`),el('small','',(n.notes||[])[0]||'Tap to see what\'s new.')),svg('M9 5l7 7-7 7')],newsSheet):null};
+  // strip is the same news in one line, for the Live Map, where the app opens.
+  function strip(){
+    const n=W().news&&!W().news.later&&!W().on?W().news:null,x=$('w-news'),k=n?n.version:'';if(x.dataset.k===k)return;x.dataset.k=k;x.hidden=!n;
+    x.replaceChildren(...n?[btn('nw',[svg(I.news),el('span','',`MapDrop ${n.version} is out`),el('b','','See it')],newsSheet),btn('nx',svg('M6 6l12 12M18 6L6 18'),later,'Not now')]:[]);
+  }
+  const later=async()=>{const n=W().news;if(n)await raw('/w/conf',{Later:n.version});await poll()};
+  // look asks for news when the app is opened or come back to. The engine leaves it out if it asked a moment ago.
+  const look=()=>fetch('/w/news',{method:'POST',headers:hd}).then(r=>r.json()).then(r=>{if(r.news)poll()}).catch(()=>{});
+  // updates looks right now, because the player asked.
+  async function updates(){
+    const out=el('div','gap',el('p','','Looking for a newer version.')),mine=()=>`You have MapDrop ${ver()}.`;sheet('Check for updates',out);
+    const r=await fetch('/w/news?now=1',{method:'POST',headers:hd}).then(r=>r.json()).catch(()=>({error:"MapDrop couldn't check. See that this phone is online, then try again."}));await poll();if(!out.isConnected)return;
+    if(r.error)out.replaceChildren(el('p','',r.error),btn('go','Try again',updates));else if(r.news)newsSheet();else out.replaceChildren(el('p','',mine()+' That\'s the newest there is.'),btn('go','Done',shut));
+  }
   // behind explains a console that has moved to a newer Minecraft than this app plays.
   function behind(h){
     const out=el('div','gap'),say=(...k)=>out.replaceChildren(...k.filter(Boolean)),see=async b=>{if(b){b.disabled=true;b.textContent='Checking'}const r=await fetch('/w/news?now=1',{method:'POST',headers:hd}).then(r=>r.json()).catch(()=>({error:"MapDrop couldn't check."}));await poll();
@@ -54,5 +69,5 @@ function Extra({el,btn,svg,hd,J,q,T,sheet,shut,I,esc,state,world,poll,fault,cnam
     sheet('A picture in blocks',box,say,seg([['wall','On a wall'],['floor','On the ground']],lay,v=>lay=v),el('p','say','Blocks along the longer side:'),seg([[32,'32'],[64,'64'],[96,'96'],[128,'128'],[192,'192'],[256,'256']],long,v=>long=v),
       el('p','say','Made from:'),seg([['all','Any block'],['wool','Wool'],['concrete','Concrete'],['survival','Common']],pal,v=>pal=v),tick('Mix blocks for in-between shades',mix,v=>mix=v),tick('Put a wooden frame round it',frame,v=>frame=v),el('label','f','Name',nm),el('div','foot',go));look();
   }
-  return{backupSheet,isBackup,newsCard,newsSheet,behind,picture};
+  return{backupSheet,isBackup,newsCard,newsSheet,strip,look,updates,behind,picture};
 }

@@ -178,8 +178,12 @@ func TestNewest(t *testing.T) {
 	if asked != 1 {
 		t.Error("asked", asked, "times")
 	}
+	s.conf.Newest.At, s.triedNews = time.Now().Add(-11*time.Minute).Unix(), time.Now().Add(-11*time.Minute)
+	if _ = s.checkNewest(false); asked != 2 {
+		t.Error("didn't look again when the app was opened later: asked", asked, "times")
+	}
 	s.conf.NoNews, s.conf.Newest, s.triedNews = true, nil, time.Time{}
-	if _ = s.checkNewest(false); asked != 1 {
+	if _ = s.checkNewest(false); asked != 2 {
 		t.Error("asked though it's switched off")
 	}
 	h.Close()

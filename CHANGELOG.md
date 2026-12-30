@@ -1,5 +1,11 @@
 # Changes
 
+## 0.16.2
+
+- **New versions show up when you open MapDrop.** It used to look twice a day at most, and only when it started fresh. Now it looks each time you open it or come back to it, though not more than once in ten minutes.
+- **The notice is on the Live Map too,** where the app opens. Before, it was only in Builds and More.
+- **Check for updates** is a new button in More, to look straight away.
+
 ## 0.16.1
 
 - **Make a video has been taken out.** It drew its own picture of a build instead of showing your game, so it wasn't worth keeping.

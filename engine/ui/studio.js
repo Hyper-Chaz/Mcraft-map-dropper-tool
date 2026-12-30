@@ -72,7 +72,7 @@ async function travel(b,how,x,y,z,name){
   const lab=b.querySelector('span')||b,t=lab.textContent;b.disabled=true;lab.textContent='Teleporting';const r=await post('/w/go',{How:how,Name:name||'',X:x,Y:y,Z:z});b.disabled=false;lab.textContent=t;if(r.error)return 0;
   if(how!=='bring'&&W.live){const m=W.live.me;cam.x=m[0];cam.z=m[2];cam.k=Math.max(cam.k,3);mapKey='';paintMap()}lab.textContent=how==='bring'?'Done':'He\'s there';setTimeout(()=>{lab.textContent=t},1800);return 1}
 const cmds=Commands({el,btn,svg,hd,J,sheet,shut,copy,cname,state:()=>S,join:()=>joinAct(),I,place:(p,f)=>Ar.place(p,f),pic:(p,o)=>p+'?'+q({t:T,...o}),goPlayer:n=>tab('player',n),openTab:t=>tab(t),world:()=>W,setMe:n=>setMe(n),show:p=>{shut();tab('world');cam={x:p.x,z:p.z,k:Math.max(4,cam.k)};mapKey='';if(p.who){man=p.who;render()}else tellSpot(p.x+.5,p.z+.5)}});
-const Xt=Extra({el,btn,svg,hd,J,q,T,sheet,shut,I,esc,state:()=>S,world:()=>W,poll:()=>poll(),fault:t=>fault(t),cname,detail:o=>detail(o),wantFile:w=>pickFor(w),view3d,redo:async()=>{tops.clear();near.clear();topKey=listKey=moreKey=dockKey=mapKey='';fitted='';$('libs').dataset.k='';await poll();tab('more')}});
+const Xt=Extra({el,btn,svg,hd,J,q,T,sheet,shut,I,esc,state:()=>S,world:()=>W,poll:()=>poll(),fault:t=>fault(t),cname,detail:o=>detail(o),wantFile:w=>pickFor(w),view3d,ver:()=>cat?cat.version:'',redo:async()=>{tops.clear();near.clear();topKey=listKey=moreKey=dockKey=mapKey='';fitted='';$('libs').dataset.k='';await poll();tab('more')}});
 const Ar=Area({el,btn,svg,hd,J,sheet,shut,I,esc,state:()=>S,world:()=>W,poll:()=>poll(),paint:()=>{mapKey='';paintMap();render()},detail:o=>detail(o),view:b=>{tab('world');cam={x:(b[0]+b[2]+1)/2,z:(b[1]+b[3]+1)/2,k:Math.max(.5,Math.min(8,.6*Math.min(cv.clientWidth/(b[2]-b[0]+1),cv.clientHeight/(b[3]-b[1]+1))))};mapKey='';render()},tools:()=>cmds.ui,fault:t=>fault(t)});
 let aim=null; // where the next build goes, once a spot has been picked
 let man=''; // the player picked on the map
@@ -423,7 +423,7 @@ document.querySelectorAll('.cons').forEach(c=>{c.onclick=consoleSheet});
 $('wname').onclick=()=>worldsSheet();
 function optionsSheet(){
   const t=(l,on,k,d)=>{const x=el('label','tick',Object.assign(el('input'),{type:'checkbox',checked:on}),l);x.firstChild.onchange=e=>post('/w/conf',{[k]:e.target.checked});return el('div','',x,el('p','say',d))};
-  sheet('Options',t('Finish the details',W.details,'Details',"Signs, chests, bed colours and potted plants. Once the blocks are in, Brickie goes round and does these by hand. If the console won't have it, the build still counts as finished."),t('Build gently',W.gentle,'Gentle','Slower, for a console that struggles while Brickie builds.'),t('Tell me about new versions',!W.noNews,'News','Looks at the MapDrop page on GitHub twice a day. Nothing about you or your phone is sent.'),btn('go','Done',shut));
+  sheet('Options',t('Finish the details',W.details,'Details',"Signs, chests, bed colours and potted plants. Once the blocks are in, Brickie goes round and does these by hand. If the console won't have it, the build still counts as finished."),t('Build gently',W.gentle,'Gentle','Slower, for a console that struggles while Brickie builds.'),t('Tell me about new versions',!W.noNews,'News','Looks at the MapDrop page on GitHub when you open the app. Nothing about you or your phone is sent.'),btn('go','Done',shut));
 }
 // accountSheet signs Brickie in, for worlds that don't take guests.
 function accountSheet(){
@@ -455,6 +455,7 @@ function more(){
     el('h2','grp','MapDrop'),el('div','gap',
     r('backup','Backup',days<0?"Keep everything in one file. You haven't made one yet.":days<1?'Made today.':`Last made ${days===1?'yesterday':days+' days ago'}.`,Xt.backupSheet,'#ffc94d'),
     r('gear','Options',`${W.details?'Finishes signs, chests and beds':'Leaves signs, chests and beds'}. ${W.gentle?'Builds gently.':'Builds at full speed.'}`,optionsSheet,'#c79bff'),
+    r('news','Check for updates',W.news?`MapDrop ${W.news.version} is out.`:`You have MapDrop ${cat?cat.version:''}.`,Xt.updates,'#6cc4ff'),
     r('user','Sign Brickie in',a.signedIn?'Signed in.':"Only if your world won't take guests.",accountSheet,'#8fe3e0')),
     el('h2','grp','Help'),el('div','gap',r('help','How to use MapDrop','Joining, building and getting about.',helpSheet,'#ff8fb8'),
     r('world','Welcome screens','What you see the first time you open MapDrop.',()=>intro.open(W.console),'#a8ea6a'),
@@ -642,7 +643,7 @@ function courses(){
 
 // ---- keeping up to date
 let polling=null,was=false;
-function poll(){return polling||(polling=(async()=>{try{const s=await fetch('/w/state',{headers:hd}).then(r=>r.json());W=s;paintNames();
+function poll(){return polling||(polling=(async()=>{try{const s=await fetch('/w/state',{headers:hd}).then(r=>r.json());W=s;paintNames();Xt.strip();
     if(A&&A.running&&(s.on||was)){A.running(s.on,s.on&&s.part?Math.floor(100*s.part.share):0)}was=s.on;
     if(tabNow==='world'||tabNow==='builds')render();else if(tabNow==='more')more();else if(tabNow==='library')library();else if(tabNow==='design')design();else if(tabNow==='cmd'||tabNow==='player'){paintCons();document.querySelectorAll('#t-cmd .faults,#t-player .faults').forEach(showFault);await cmds.tick()}
     for(const e of document.querySelectorAll('#sheet .faults'))showFault(e)}catch(e){dockKey=topKey=listKey=moreKey='';if(!/fetch/i.test(e.message))console.error('MapDrop screen: '+e.message)}polling=null})())}
@@ -650,7 +651,7 @@ function poll(){return polling||(polling=(async()=>{try{const s=await fetch('/w/
   document.querySelectorAll('#tabs button').forEach(b=>{b.prepend(el('i','',svg(I[b.dataset.i])));b.onclick=()=>tab(b.dataset.t)});$('fit').append(svg(I.fit));$('who').append(svg(I.me),el('span','','Players'));$('areab').append(svg(I.area),el('span','','Area'));$('undob').append(svg(I.undo),el('span','','Undo'));$('undob').onclick=()=>Ar.undo();$('areab').onclick=()=>{if(Ar.on())Ar.stop();else{asks++;const p=spot;sel=0;spot=null;Ar.start(p?p.x:cam.x,p?p.z:cam.z,cam.k,cv.clientWidth,cv.clientHeight)}render()};$('zin').append(svg(I.plus));$('zout').append(svg(I.minus));
   cat=await fetch('/w/catalog',{headers:hd}).then(r=>r.json());await poll();
   $('p-back').append(svg(I.back));$('p-back').onclick=()=>tab('cmd');$('d-back').append(svg(I.back));$('d-back').onclick=()=>tab('library');for(const b of $('c-seg').children)b.onclick=()=>cmds.setPane(b.dataset.k);for(const b of $('p-seg').children)b.onclick=()=>cmds.setView(b.dataset.k);
-  courses();tab('world');fetch('/w/news',{method:'POST',headers:hd}).catch(()=>{});
+  courses();tab('world');Xt.look();window.seen=()=>{Xt.look();poll()};document.addEventListener('visibilitychange',()=>{if(!document.hidden)seen()});
   (async function loop(){await poll();setTimeout(loop,W&&W.live&&!W.on&&tabNow==='world'&&W.live.players.some(p=>p.x!=null)||cmds.busy?500:W&&(W.on||W.ai.on)?700:1100)})();
 })();
 })();

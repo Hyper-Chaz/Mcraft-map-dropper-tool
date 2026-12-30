@@ -4,7 +4,7 @@
 
 **Put castles, downloaded maps and your own designs into a Minecraft Bedrock world on your console, from an Android phone.**
 
-<p align="center"><a href="https://github.com/Hyper-Chaz/Mcraft-map-dropper-tool/raw/main/download/MapDrop.apk"><img src="docs/download.png" width="300" alt="Download MapDrop for Android"></a><br>Version 0.16.1, for Android 8 or newer</p>
+<p align="center"><a href="https://github.com/Hyper-Chaz/Mcraft-map-dropper-tool/raw/main/download/MapDrop.apk"><img src="docs/download.png" width="300" alt="Download MapDrop for Android"></a><br>Version 0.16.2, for Android 8 or newer</p>
 
 Open a world on the console, and MapDrop joins it over your home Wi-Fi as a guest called **Brickie**. Brickie then builds whatever you've put on the map, block by block. No Realm, no server and no second account.
 
@@ -125,7 +125,7 @@ The newest parts have only been tested on a simulated console, so keep a copy of
 
 ## Privacy
 
-MapDrop has no accounts, adverts or tracking. AI keys stay on your phone and are only sent to the service they belong to. To tell you about new versions, it reads one small public file from this page twice a day and sends nothing about you. You can turn that off in More, under Options. The Library's Get more page opens other people's websites, which have their own adverts and policies.
+MapDrop has no accounts, adverts or tracking. AI keys stay on your phone and are only sent to the service they belong to. To tell you about new versions, it reads one small public file from this page when you open it, and sends nothing about you. You can turn that off in More, under Options. The Library's Get more page opens other people's websites, which have their own adverts and policies.
 
 ## Building it yourself
 
