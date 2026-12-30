@@ -1,6 +1,6 @@
-// Backups, news of a newer version, pictures turned into blocks, and videos of a build going up.
+// Backups, news of a newer version, and pictures turned into blocks.
 function Extra({el,btn,svg,hd,J,q,T,sheet,shut,I,esc,state,world,poll,fault,cname,detail,choose,opt,wantFile,view3d,redo}){
-  Object.assign(I,{backup:'M12 3v10M8 9l4 4 4-4M4 14v6h16v-6M8 17h.01',pict:'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.500 9.500h.01',film:'M4 5h16v14H4zM8 5v14M16 5v14M4 9.500h4M4 14.500h4M16 9.500h4M16 14.500h4',news:'M12 3v11M7 9l5 5 5-5M5 20h14'});
+  Object.assign(I,{backup:'M12 3v10M8 9l4 4 4-4M4 14v6h16v-6M8 17h.01',pict:'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.500 9.500h.01',news:'M12 3v11M7 9l5 5 5-5M5 20h14'});
   const A=window.Android,raw=(u,b)=>fetch(u,{method:'POST',headers:hd,body:J(b)}).then(r=>r.json()).catch(()=>({error:'MapDrop stopped answering. Close the app and open it again.'})),W=()=>world();
   const when=t=>new Date(t*1000).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'}),mb=n=>n<1e6?`${Math.max(1,Math.round(n/1000))} KB`:`${(n/1e6).toFixed(n<1e7?1:0)} MB`,some=(n,a,b)=>`${esc(n)} ${n===1?a:b||a+'s'}`;
   const openWeb=u=>{if(A&&A.open)A.open(u);else open(u,'_blank','noopener')};
@@ -54,26 +54,5 @@ function Extra({el,btn,svg,hd,J,q,T,sheet,shut,I,esc,state,world,poll,fault,cnam
     sheet('A picture in blocks',box,say,seg([['wall','On a wall'],['floor','On the ground']],lay,v=>lay=v),el('p','say','Blocks along the longer side:'),seg([[32,'32'],[64,'64'],[96,'96'],[128,'128'],[192,'192'],[256,'256']],long,v=>long=v),
       el('p','say','Made from:'),seg([['all','Any block'],['wool','Wool'],['concrete','Concrete'],['survival','Common']],pal,v=>pal=v),tick('Mix blocks for in-between shades',mix,v=>mix=v),tick('Put a wooden frame round it',frame,v=>frame=v),el('label','f','Name',nm),el('div','foot',go));look();
   }
-
-  // ---- a video of a build going up
-  const SHAPE={tall:[720,1280],square:[960,960],wide:[1280,720]};
-  function filmSheet(args,name){
-    let shape='tall',tag=true,run=null;const box=el('div','view'),v=view3d(box,args),bar=el('div','meter',el('i')),say=el('p','say',''),out=el('div','gap');bar.hidden=true;box.querySelector('.slice').hidden=true;
-    const s=el('div','seg even',[['tall','Tall'],['square','Square'],['wide','Wide']].map(([k,t])=>{const b=btn('',t,()=>{shape=k;[...s.children].forEach(c=>c.setAttribute('aria-pressed',String(c===b)))});b.setAttribute('aria-pressed',String(k===shape));return b}));
-    const c=Object.assign(el('input'),{type:'checkbox',checked:true});c.onchange=()=>tag=c.checked;
-    const go=btn('go','Make the video',async()=>{
-      if(run){run.off=true;return}const[w,h]=SHAPE[shape],cv=document.createElement('canvas');cv.width=w;cv.height=h;const g=cv.getContext('2d'),sink=window.filmSink||(A&&A.videoStart?{start:(w,h,f)=>A.videoStart(w,h,f),frame:d=>A.videoFrame(d),end:n=>A.videoEnd(n),stop:()=>A.videoStop()}:null);
-      if(!sink){say.textContent='Videos can only be made in the app on your phone.';return}if(!sink.start(w,h,30)){say.textContent="This phone couldn't start a video.";return}
-      run={off:false};go.textContent='Stop';bar.hidden=false;opts.hidden=true;out.replaceChildren();const at=performance.now();let bad='';
-      const line=(t,x,y,px,a)=>{g.font=`700 ${px}px "Roboto Condensed",sans-serif-condensed,sans-serif`;g.textAlign=a||'left';g.lineJoin='round';g.lineWidth=px*.22;g.strokeStyle='rgba(10,24,30,.72)';g.strokeText(t,x,y);g.fillStyle='#fff';g.fillText(t,x,y)};
-      try{await v.v.film({w,h,fps:30,off:()=>run.off,frame:async(src,k,all)=>{g.drawImage(src,0,0,w,h);if(name)line(name.length>28?name.slice(0,27)+'…':name,w*.055,h-w*.055-(tag?w*.055:0),Math.round(w*.062));if(tag)line('Built with MapDrop',w*.055,h-w*.05,Math.round(w*.036));
-          if(sink.frame(cv.toDataURL('image/jpeg',.93))===false)throw Error('frame');bar.firstChild.style.width=Math.round(100*k/all)+'%';const s=(performance.now()-at)/1000;say.textContent=k>10?`${Math.round(100*k/all)}% done, about ${Math.max(1,Math.round(s/k*(all-k)))} seconds left`:'Getting started';if(k%3===0)await new Promise(r=>setTimeout(r))}})}catch(e){bad=e.message||'?'}
-      const off=run.off;run=null;go.textContent='Make another';bar.hidden=true;opts.hidden=false;
-      if(off||bad){sink.stop();say.textContent=off?'Stopped.':"The video couldn't be finished. Try again, or pick a smaller shape."+(bad!=='frame'?` (${bad})`:'');return}
-      const r=sink.end((name||'MapDrop')+' build');if(r===false||r===''){say.textContent="This phone couldn't save the video.";return}if(r==='asked'){say.textContent='Choose where to keep it.';return}say.textContent='Saved to your gallery, in Movies.';if(A&&A.share)out.replaceChildren(btn('go','Share it',()=>A.share(String(r))));
-    });
-    const opts=el('div','gap',s,el('label','tick',c,'Say "Built with MapDrop" in the corner'));
-    sheet('Make a video',el('p','','A short clip of it going up, layer by layer, with the camera going round. About 11 seconds, with no sound.'),box,bar,say,out,opts,el('div','foot',go));sheet.onshut(()=>{if(run)run.off=true;v.free()});
-  }
-  return{backupSheet,isBackup,newsCard,newsSheet,behind,picture,filmSheet};
+  return{backupSheet,isBackup,newsCard,newsSheet,behind,picture};
 }

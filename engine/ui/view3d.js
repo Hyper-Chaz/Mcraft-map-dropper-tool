@@ -22,7 +22,7 @@ function Viewer(cv){
   const fs=`#version 300 es
   precision highp float;precision highp int;precision mediump sampler3D;
   in vec3 w;in vec2 k;flat in vec3 col;flat in vec3 two;flat in vec4 ao;flat in ivec4 kind;in float fog;
-  uniform vec3 eye;uniform vec3 org;uniform float cut;uniform vec4 band;uniform float flatly;uniform vec4 zone;uniform sampler3D lit;uniform vec3 dims;uniform vec2 lay;out vec4 o;
+  uniform vec3 eye;uniform vec3 org;uniform float cut;uniform float flatly;uniform vec4 zone;uniform sampler3D lit;uniform vec3 dims;uniform vec2 lay;out vec4 o;
   float h(ivec3 v){uvec3 u=uvec3(v)*uvec3(1597334673u,3812015801u,2798796415u);uint n=(u.x^u.y^u.z)*1597334673u;n^=n>>15;n*=2246822519u;n^=n>>13;return float(n&0xffffu)/65535.;}
   const vec3 sun=vec3(.417,.805,.423);
   void main(){
@@ -31,7 +31,6 @@ function Viewer(cv){
     int f=kind.x,pat=kind.z;float sgn=(f&1)==0?1.:-1.;
     vec3 n=f<2?vec3(sgn,0,0):f<4?vec3(0,sgn,0):vec3(0,0,sgn);
     vec3 a=w-n*.03;ivec3 b=ivec3(floor(a));
-    if(band.y<1.&&w.y>band.x+.001&&(float(b.x)*band.z+float(b.z)*band.w)*.7+h(ivec3(b.x,7,b.z))*.3>band.y)discard; // blocks of the next layer that aren't in yet
     vec2 t=f<2?w.zy:f<4?w.xz:w.xy;ivec2 px=ivec2(floor(t*16.)),q=px&15;int side=f<2?b.x:f<4?b.y:b.z;
     float fw=max(length(dFdx(w)),length(dFdy(w)))*16.;
     float det=1.-smoothstep(.8,3.2,fw),mid=1.-smoothstep(3.,11.,fw); // fine detail goes first, then block edges
@@ -87,7 +86,7 @@ function Viewer(cv){
   const sh=(t,s)=>{const x=gl.createShader(t);gl.shaderSource(x,s);gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(x));return x};
   const link=(a,b)=>{const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,a));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,b));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));return p};
   const pr=link(vs,fs),back=link(bs,bf),places=(p,l)=>Object.fromEntries(l.map(n=>[n,gl.getUniformLocation(p,n)]));
-  const U=places(pr,['m','eye','far','cut','org','flatly','zone','lit','dims','lay','band']),B=places(back,['lens','turn']),none=gl.createVertexArray();
+  const U=places(pr,['m','eye','far','cut','org','flatly','zone','lit','dims','lay']),B=places(back,['lens','turn']),none=gl.createVertexArray();
   const budget=900000,hold=2600000; // faces drawn at once, and faces kept ready
   const lanes=Math.max(2,Math.min(5,(navigator.hardwareConcurrency||4)-1)); // tiles fetched at once
   let tiles=[],old=[],scene=null,gen=0,size=[16,16,16],yaw=.7,pitch=.55,dist=40,look=[8,4,8],cut=1e4,alive=true,spin=0,busy=0,marked=null,mark=null,clock=0,planned=0,eye=[0,0,0],PV=null,fly=0,lens=[1,1];
@@ -173,7 +172,7 @@ function Viewer(cv){
   let shown=0,soft=1,moving=0,prev=0,pace=16,rest=0;
   function pass(t,p,r){gl.uniform3f(U.org,p.x,0,p.z);gl.uniform3fv(U.dims,p.dims);gl.uniform2f(U.lay,p.y0,p.f);gl.bindTexture(gl.TEXTURE_3D,p.tex);for(const i of r){gl.bindVertexArray(p.runs[i].va);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,p.runs[i].n)}}
   function frame(){
-    if(!alive||filming)return;
+    if(!alive)return;
     const now=performance.now(),go=now-moving<120;
     if(go&&now-prev<250){pace+=(now-prev-pace)*.2;if(pace>30&&soft>.5){soft=Math.max(.5,soft-.12);pace=20}else if(pace<14&&soft<1)soft=Math.min(1,soft+.04)}prev=now;
     if(go&&soft<1){clearTimeout(rest);rest=setTimeout(draw,170)}
@@ -181,7 +180,7 @@ function Viewer(cv){
     gl.viewport(0,0,W,H);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);shown=0;if(!scene)return;
     const c=aim();gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.useProgram(back);gl.uniform4f(B.lens,lens[0],lens[1],0,0);gl.uniformMatrix3fv(B.turn,false,[...c.rt,...c.up,...c.f]);gl.bindVertexArray(none);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
     gl.useProgram(pr);gl.enable(gl.DEPTH_TEST);gl.activeTexture(gl.TEXTURE0);gl.uniform1i(U.lit,0);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
-    gl.uniformMatrix4fv(U.m,false,PV);gl.uniform3fv(U.eye,eye);gl.uniform1f(U.far,dist+Math.hypot(...size)/2);gl.uniform1f(U.cut,cut);gl.uniform4f(U.band,0,2,0,0);gl.uniform1f(U.flatly,0);gl.uniform4f(U.zone,0,0,size[0],size[2]);
+    gl.uniformMatrix4fv(U.m,false,PV);gl.uniform3fv(U.eye,eye);gl.uniform1f(U.far,dist+Math.hypot(...size)/2);gl.uniform1f(U.cut,cut);gl.uniform1f(U.flatly,0);gl.uniform4f(U.zone,0,0,size[0],size[2]);
     const l=tiles.map((t,i)=>{const p=t.lod.some(Boolean)?pickLod(t):old.length===tiles.length&&old[i].lod.some(Boolean)?pickLod(old[i]):null;return[t,p,near(t)]}).filter(a=>a[1]&&a[1].n&&seen(a[0])).sort((a,b)=>a[2]-b[2]);
     if(!l.length&&old.length&&old.length!==tiles.length)for(const t of old){const p=pickLod(t);if(p&&p.n&&seen(t))l.push([t,p,near(t)])}
     const [ex,ey,ez]=eye;gl.enable(gl.BLEND);
@@ -189,29 +188,7 @@ function Viewer(cv){
     for(const [t,p] of l.reverse())if(p.runs[6].n)pass(t,p,[6]);
     if(mark){gl.uniform3f(U.org,mark.at[0]-1,mark.at[1]-1,mark.at[2]-1);gl.bindVertexArray(mark.runs[0].va);gl.disable(gl.DEPTH_TEST);gl.uniform1f(U.flatly,.35);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,mark.n);gl.enable(gl.DEPTH_TEST);gl.uniform1f(U.flatly,1);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,mark.n)}
   }
-  // film draws a build going up, a layer at a time, while the camera goes round it. Each layer comes from the engine with
-  // its top closed over, so nothing looks hollow, and its blocks drop in from one corner to the other.
-  let filming=false;
-  async function film(o){
-    const s=scene,big=s.w*s.d,lod=big>420*420?2:big>210*210?1:0,from=Math.max(1,Math.min(s.h-1,(s.ground||0)+1)),n=Math.max(1,Math.min(44,s.h-from)),at=i=>i>=n?0:Math.round(from+(s.h-from)*i/n),grow=Math.round(o.fps*Math.max(4,Math.min(8,2.5+n*.16))),hold=Math.round(o.fps*3),all=grow+hold;
-    const keep={yaw,pitch,dist,look:[...look]},made=new Map();filming=true;
-    const layer=i=>{if(!made.has(i))made.set(i,(async()=>{const l=[];let k=0;const list=[...tiles];await Promise.all(Array.from({length:lanes},async()=>{while(k<list.length&&filming){const t=list[k++];l.push([t,part(await s.get(t.x,t.z,lod,at(i)))])}}));return l})());return made.get(i)};
-    const lose=async i=>{const p=made.get(i);if(p){made.delete(i);(await p).forEach(([,q])=>bin(q))}};
-    const old=[cv.width,cv.height];let ground=[];
-    try{for(let f=0;f<all;f++){
-      if(o.off())return;const p=Math.min(n,f/grow*n),i=Math.min(n,Math.floor(p)),ph=p-i,A=await layer(i),up1=i<n?await layer(i+1):null;if(i+2<=n)layer(i+2);if(i>0)await lose(i-1);
-      cv.width=o.w;cv.height=o.h;const up=smooth(p/n),tall=o.h>o.w;look=[size[0]/2,Math.min(size[1],from+(size[1]-from)*(.12+.3*up)),size[2]/2];yaw=.55+f/all*2.3;pitch=.62-.2*up;
-      const fit=Math.hypot(size[0],size[2]),hy=(size[1]-from)*(.35+.65*up);dist=Math.max(tall?fit*1.14:o.w>o.h?fit*1.02:fit*.98,hy*(tall?1.1:1.9))*(1.08-.12*Math.min(1,f/all))+4;const c=aim();
-      gl.viewport(0,0,o.w,o.h);gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.useProgram(back);gl.uniform4f(B.lens,lens[0],lens[1],0,0);gl.uniformMatrix3fv(B.turn,false,[...c.rt,...c.up,...c.f]);gl.bindVertexArray(none);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
-      gl.useProgram(pr);gl.enable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.activeTexture(gl.TEXTURE0);gl.uniform1i(U.lit,0);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.uniformMatrix4fv(U.m,false,PV);gl.uniform3fv(U.eye,eye);gl.uniform1f(U.far,dist+Math.hypot(...size)/2);gl.uniform1f(U.cut,1e4);gl.uniform1f(U.flatly,0);gl.uniform4f(U.zone,0,0,size[0],size[2]);
-      const [ex,ey,ez]=eye,go=(l,runs)=>{for(const[t,q]of l)if(q.n&&seen(t)){const g=[ex>t.x1,ex<t.x2,ey>0,ey<size[1],ez>t.z1,ez<t.z2,true],r=runs.filter(i=>g[i]&&q.runs[i].n);if(r.length)pass(t,q,r)}},sort=l=>[...l].sort((a,b)=>near(a[0])-near(b[0]));
-      const la=sort(A),lb=up1&&ph>0?sort(up1):[],zone=()=>gl.uniform4f(U.band,at(i)||s.h,ph,1/size[0]/2,1/size[2]/2),off=()=>gl.uniform4f(U.band,0,2,0,0);
-      off();go(la,[0,1,2,3,4,5]);if(lb.length){zone();go(lb,[0,1,2,3,4,5])}off();go(la.reverse(),[6]);if(lb.length){zone();go(lb.reverse(),[6]);off()}
-      gl.finish();await o.frame(cv,f+1,all)}
-    }finally{filming=false;for(const i of [...made.keys()])await lose(i);({yaw,pitch,dist,look}=keep);cv.width=old[0];cv.height=old[1];aim();draw()}
-  }
-  const smooth=x=>x*x*(3-2*x);
-  function draw(){if(filming)return;if(!spin)spin=requestAnimationFrame(()=>{spin=0;frame()});if(performance.now()-planned>140)plan();else{clearTimeout(clock);clock=setTimeout(()=>{aim();plan()},150)}}
+  function draw(){if(!spin)spin=requestAnimationFrame(()=>{spin=0;frame()});if(performance.now()-planned>140)plan();else{clearTimeout(clock);clock=setTimeout(()=>{aim();plan()},150)}}
 
   // ---- the frame round the chosen block, thicker from far away so it can still be seen
   function setMark(p){
@@ -246,7 +223,7 @@ function Viewer(cv){
   cv.addEventListener('contextmenu',e=>e.preventDefault());
   new ResizeObserver(draw).observe(cv);
   cv.addEventListener('webglcontextlost',e=>{e.preventDefault();alive=false;if(cv.onlost)cv.onlost()});
-  const api={open,load,home,film,draw,frame,ontap:null,mark:setMark,go,slice,turn(a,b){yaw=a;if(b!=null)pitch=b;aim();draw()},zoom(k){dist*=k;aim();draw()},clear(){gen++;busy=0;wipe(tiles);wipe(old);tiles=old=[];scene=null;draw()},
+  const api={open,load,home,draw,frame,ontap:null,mark:setMark,go,slice,turn(a,b){yaw=a;if(b!=null)pitch=b;aim();draw()},zoom(k){dist*=k;aim();draw()},clear(){gen++;busy=0;wipe(tiles);wipe(old);tiles=old=[];scene=null;draw()},
     free(){gen++;clearTimeout(cutter);clearTimeout(rest);const x=gl.getExtension('WEBGL_lose_context');alive=false;clearTimeout(clock);if(x)x.loseContext()},get size(){return size},get whole(){return!!(scene&&scene.whole)},get empty(){return!tiles.some(t=>t.lod.some(p=>p&&p.n))},get dist(){return dist},get soft(){return soft},
     get state(){return{shown,tiles:tiles.map(t=>[t.x,t.z,t.want,t.lod.map(p=>p?p.n:0)]),busy,settled:!busy&&tiles.every(t=>t.lod[t.want])}}};
   return api;

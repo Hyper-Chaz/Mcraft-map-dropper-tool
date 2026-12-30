@@ -4,7 +4,7 @@
 
 **Put castles, downloaded maps and your own designs into a Minecraft Bedrock world on your console, from an Android phone.**
 
-<p align="center"><a href="https://github.com/Hyper-Chaz/Mcraft-map-dropper-tool/raw/main/download/MapDrop.apk"><img src="docs/download.png" width="300" alt="Download MapDrop for Android"></a><br>Version 0.16.0, for Android 8 or newer</p>
+<p align="center"><a href="https://github.com/Hyper-Chaz/Mcraft-map-dropper-tool/raw/main/download/MapDrop.apk"><img src="docs/download.png" width="300" alt="Download MapDrop for Android"></a><br>Version 0.16.1, for Android 8 or newer</p>
 
 Open a world on the console, and MapDrop joins it over your home Wi-Fi as a guest called **Brickie**. Brickie then builds whatever you've put on the map, block by block. No Realm, no server and no second account.
 
@@ -19,11 +19,8 @@ Open a world on the console, and MapDrop joins it over your home Wi-Fi as a gues
 - **Players:** see everyone's character in 3D, what they wear and hold, their level and what's in their backpack. Give, take away, enchant, teleport or heal, for one player or everyone.
 - **Normal, hilly worlds:** each build sits on the ground where you put it. MapDrop warns you about steep or wet spots and can find flatter ground nearby.
 - **Turn a photo into blocks,** as a wall or a floor.
-- **Make a video of a build going up,** ready to share.
 - **Backup and restore** everything in one file, and a notice when there's a new version.
 - **A brighter look** with five tabs, pictures of your builds and faces on the map.
-
-<p align="center"><img src="docs/replay.jpg" width="900" alt="Four moments from a video of a castle going up, layer by layer"></p>
 
 **0.15: maps that land smoothly**
 
@@ -94,7 +91,7 @@ The newest parts have only been tested on a simulated console, so keep a copy of
 - **Shows your players:** their character, armour, level, position and what they carry. Give, take, enchant, teleport, heal and more with a tap.
 - **Runs commands:** time, weather, rules and mobs, or type your own. Give kits, save places to teleport to, and keep commands as buttons.
 - **Works in flat and normal worlds:** it measures the ground where each build goes.
-- **Turns pictures into blocks and builds into videos.**
+- **Turns pictures into blocks.**
 - **Keeps a backup:** one file with everything in MapDrop, to put back on this phone or a new one.
 - **Design with AI:** describe a build and see it take shape, with your own Claude, OpenAI or Gemini key. You can also copy the prompt into any AI chat.
 - **Look before you build:** a 3D view you can fly into, layer plans with coordinates, and an exact materials list.

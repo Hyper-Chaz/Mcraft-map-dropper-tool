@@ -1,5 +1,9 @@
 # Changes
 
+## 0.16.1
+
+- **Make a video has been taken out.** It drew its own picture of a build instead of showing your game, so it wasn't worth keeping.
+
 ## 0.16.0
 
 - **Players has a screen of its own.** See everyone in your world, with their character in 3D wearing the armour and holding what they have. It shows their level, what's enchanted and where they are. Look in their backpack and ender chest, then give things, take them away, enchant, teleport, heal or send a message, for one player or for everyone.
