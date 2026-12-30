@@ -26,29 +26,31 @@ function Extra({el,btn,svg,hd,J,q,T,sheet,shut,I,esc,state,world,poll,fault,cnam
 
   // ---- a newer MapDrop
   function newsSheet(){
-    const n=W().news;if(!n)return;sheet(`MapDrop ${n.version} is out`,n.notes&&n.notes.length?el('ul','',n.notes.map(t=>el('li','',t))):null,n.plays?el('p','say',`It plays Minecraft ${n.plays}.`):null,
-      btn('go','Download it',()=>openWeb(n.apk)),el('p','say','Your browser downloads the app. Open the file when it\'s done and tap Update. Your builds and library stay as they are.'),btn('plain','Not now',async()=>{await later();shut()}));
+    const n=W().news;if(!n)return;sheet('Update available',el('p','vers',el('span','','MapDrop version installed: '),el('b','',ver())),el('p','vers',el('span','','Latest version available: '),el('b','new',n.version)),
+      n.notes&&n.notes.length?el('div','',el('h2','grp',"What's new"),el('ul','',n.notes.map(t=>el('li','',t)))):null,
+      btn('go','Download update',()=>openWeb(n.apk)),el('p','say','Your browser downloads the app. Open the file when it\'s done and tap Update. Your builds and library stay as they are.'),btn('plain','Not now',async()=>{await later();shut()}));
   }
-  const newsCard=()=>{const n=W()&&W().news;return n&&!n.later?btn('newsbox',[svg(I.news),el('span','',el('b','',`MapDrop ${n.version} is out`),el('small','',(n.notes||[])[0]||'Tap to see what\'s new.')),svg('M9 5l7 7-7 7')],newsSheet):null};
+  const upd=n=>`MapDrop v${n.version} update available`;
+  const newsCard=()=>{const n=W()&&W().news;return n&&!n.later?btn('newsbox',[svg(I.news),el('span','',el('b','',upd(n)),el('small','',(n.notes||[])[0]||'Tap to see what\'s new.')),svg('M9 5l7 7-7 7')],newsSheet):null};
   // strip is the same news in one line, for the Live Map, where the app opens.
   function strip(){
     const n=W().news&&!W().news.later&&!W().on?W().news:null,x=$('w-news'),k=n?n.version:'';if(x.dataset.k===k)return;x.dataset.k=k;x.hidden=!n;
-    x.replaceChildren(...n?[btn('nw',[svg(I.news),el('span','',`MapDrop ${n.version} is out`),el('b','','See it')],newsSheet),btn('nx',svg('M6 6l12 12M18 6L6 18'),later,'Not now')]:[]);
+    x.replaceChildren(...n?[btn('nw',[svg(I.news),el('span','',upd(n)),svg('M9 5l7 7-7 7')],newsSheet),btn('nx',svg('M6 6l12 12M18 6L6 18'),later,'Not now')]:[]);
   }
   const later=async()=>{const n=W().news;if(n)await raw('/w/conf',{Later:n.version});await poll()};
   // look asks for news when the app is opened or come back to. The engine leaves it out if it asked a moment ago.
   const look=()=>fetch('/w/news',{method:'POST',headers:hd}).then(r=>r.json()).then(r=>{if(r.news)poll()}).catch(()=>{});
   // updates looks right now, because the player asked.
   async function updates(){
-    const out=el('div','gap',el('p','','Looking for a newer version.')),mine=()=>`You have MapDrop ${ver()}.`;sheet('Check for updates',out);
+    const out=el('div','gap',el('p','','Checking for an update.'));sheet('Check for updates',out);
     const r=await fetch('/w/news?now=1',{method:'POST',headers:hd}).then(r=>r.json()).catch(()=>({error:"MapDrop couldn't check. See that this phone is online, then try again."}));await poll();if(!out.isConnected)return;
-    if(r.error)out.replaceChildren(el('p','',r.error),btn('go','Try again',updates));else if(r.news)newsSheet();else out.replaceChildren(el('p','',mine()+' That\'s the newest there is.'),btn('go','Done',shut));
+    if(r.error)out.replaceChildren(el('p','',r.error),btn('go','Try again',updates));else if(r.news)newsSheet();else out.replaceChildren(el('p','','No update available. You are running the latest official version of MapDrop.'),btn('go','Done',shut));
   }
   // behind explains a console that has moved to a newer Minecraft than this app plays.
   function behind(h){
     const out=el('div','gap'),say=(...k)=>out.replaceChildren(...k.filter(Boolean)),see=async b=>{if(b){b.disabled=true;b.textContent='Checking'}const r=await fetch('/w/news?now=1',{method:'POST',headers:hd}).then(r=>r.json()).catch(()=>({error:"MapDrop couldn't check."}));await poll();
       if(r.error)say(el('p','say',r.error),btn('plain','Check again',e=>see(e.currentTarget)));
-      else if(r.news)say(el('p','',`MapDrop ${r.news.version} is out${r.news.plays?`, and it plays Minecraft ${r.news.plays}`:''}.`),btn('go','Get it',newsSheet));
+      else if(r.news)say(el('p','',`${upd(r.news)}${r.news.plays?`. It plays Minecraft ${r.news.plays}`:''}.`),btn('go','See the update',newsSheet));
       else say(el('p','',`There isn't a MapDrop for Minecraft ${h.version} yet. It usually follows a few days after Minecraft updates. Your builds are safe until then.`),btn('plain','Check again',e=>see(e.currentTarget)))};
     say(btn('go','See if there\'s a newer MapDrop',e=>see(e.currentTarget)));return el('div','warnbox',el('p','',h.problem),out);
   }

@@ -1,9 +1,7 @@
 {
- "version": "0.16.2",
+ "version": "0.16.3",
  "minecraft": "1.26.70",
  "notes": [
-  "New versions show up when you open MapDrop.",
-  "The notice is on the Live Map too.",
-  "There's a Check for updates button in More."
+  "Update messages are clearer."
  ]
 }

@@ -1,5 +1,9 @@
 # Changes
 
+## 0.16.3
+
+- **Update messages are clearer.** They show the version you have, with the latest one in green, and the button says Download update.
+
 ## 0.16.2
 
 - **New versions show up when you open MapDrop.** It used to look twice a day at most, and only when it started fresh. Now it looks each time you open it or come back to it, though not more than once in ten minutes.
