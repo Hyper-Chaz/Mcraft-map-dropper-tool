@@ -1,5 +1,10 @@
 # Changes
 
+## 0.16.6
+
+- **Looking in a bag shouldn't make Brickie leave any more.** He used to ask 96 long questions at once. Now they're short, and he starts slowly and speeds up as the answers come back.
+- **If a console still drops him, MapDrop says so.** Join again and he asks one thing at a time, which takes about a minute. If that fails too, he stops trying, and Copy a report has the details.
+
 ## 0.16.5
 
 - **This one tries out Update Now.** It's the same as 0.16.4 inside, released so that updating from inside the app could be tried for the first time.

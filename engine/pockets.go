@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -41,45 +42,73 @@ type asker struct {
 	bot  *Bot
 	name string
 	note func()
-	hush func(bool) // remembers that the chat has to be put back
-	lv   int        // the player's level, where that came with the rest
-	loud bool       // this console doesn't say why a command came to nothing, so ask in a way that works out when the answer's yes
+	hush func(bool)  // remembers that the chat has to be put back
+	lv   int         // the player's level, where that came with the rest
+	shy  bool        // the console dropped the builder during a look, so go slowly and ask one thing at a time
+	pace float64     // how many questions to have waiting for an answer
+	held atomic.Bool // the game said it had too much to do
+	long atomic.Int64
+	loud bool // this console doesn't say why a command came to nothing, so ask in a way that works out when the answer's yes
 }
 
-// all asks several things at once. Each answer is 1 for yes, 0 for no, or -1 if the game didn't understand or answer.
+// longest is the longest command a player can type. Anything longer isn't something the game sends, and the first version of
+// this, with questions twice that length, had the Xbox drop the builder.
+const (
+	longest = 512
+	usual   = 240 // what questions are kept to
+)
+
+// all asks several things, a few at a time to begin with and more as the answers keep up, just as building does. Each
+// answer is 1 for yes, 0 for no, or -1 if the game didn't understand or answer.
 func (q *asker) all(ctx context.Context, what []string) ([]int8, error) {
 	out := make([]int8, len(what))
-	var wg sync.WaitGroup
 	var mu sync.Mutex
 	var bad error
-	gate := make(chan struct{}, 96)
+	free := sync.NewCond(&mu)
+	flying := 0
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
+	defer context.AfterFunc(ctx, func() { mu.Lock(); free.Broadcast(); mu.Unlock() })()
+	top := 48.
+	if q.shy {
+		top = 6
+	}
+	if q.pace == 0 {
+		q.pace = min(8, top)
+	}
+	mu.Lock()
 	for i, w := range what {
-		select {
-		case gate <- struct{}{}:
-		case <-ctx.Done():
+		for flying >= int(q.pace) && ctx.Err() == nil {
+			free.Wait()
 		}
 		if ctx.Err() != nil {
 			break
 		}
-		wg.Add(1)
+		flying++
 		go func() {
-			defer func() { <-gate; wg.Done() }()
 			v, err := q.one(ctx, w)
 			mu.Lock()
 			defer mu.Unlock()
+			flying--
 			if err != nil && bad == nil {
 				bad = err
 				stop()
 			}
-			out[i] = v
+			if out[i] = v; q.held.Swap(false) {
+				q.pace = max(2, q.pace*.7)
+			} else {
+				q.pace = min(top, q.pace+.5)
+			}
 			if q.note != nil {
 				q.note()
 			}
+			free.Broadcast()
 		}()
 	}
-	wg.Wait()
+	for flying > 0 {
+		free.Wait()
+	}
+	mu.Unlock()
 	if bad == nil {
 		bad = ctx.Err()
 	}
@@ -89,13 +118,21 @@ func (q *asker) all(ctx context.Context, what []string) ([]int8, error) {
 // one asks whether the player matches. The block test after it can't come true, so the command never succeeds: if the
 // player matches, the reply is about the block, and if not, it's about the player.
 func (q *asker) one(ctx context.Context, what string) (int8, error) {
+	return q.put(ctx, q.line(what))
+}
+
+func (q *asker) line(what string) string {
 	if q.loud {
-		return q.put(ctx, fmt.Sprintf(`/testfor @a[name="%s",%s]`, strings.ReplaceAll(q.name, `"`, ""), what))
+		return fmt.Sprintf(`/testfor @a[name="%s",%s]`, strings.ReplaceAll(q.name, `"`, ""), what)
 	}
-	return q.put(ctx, fmt.Sprintf(`/execute if entity @a[name="%s",%s] run testforblock ~ ~ ~ barrier`, strings.ReplaceAll(q.name, `"`, ""), what))
+	return fmt.Sprintf(`/execute if entity @a[name="%s",%s] run testforblock ~ ~ ~ barrier`, strings.ReplaceAll(q.name, `"`, ""), what)
 }
 
 func (q *asker) put(ctx context.Context, cmd string) (int8, error) {
+	if len(cmd) > longest {
+		return -1, nil
+	}
+	q.long.Store(max(q.long.Load(), int64(len(cmd))))
 	for try := 0; ; try++ {
 		r, err := q.bot.Do(ctx, cmd, 8*time.Second)
 		if errors.Is(err, errNoReply) {
@@ -112,6 +149,7 @@ func (q *asker) put(ctx context.Context, cmd string) (int8, error) {
 		case v == vStop:
 			return -1, stopReason(r, q.bot.Name())
 		case v == vSlow && try < 30:
+			q.held.Store(true)
 			time.Sleep(60 * time.Millisecond)
 			continue
 		case strings.Contains(r.message, "syntax"), strings.Contains(r.message, "invalid"), strings.Contains(r.message, "notFound"), strings.Contains(r.message, "tooBig"):
@@ -324,6 +362,15 @@ func (s *studio) lookIn(name string, ender bool, item string) error {
 	case name == "":
 		return errors.New("Pick a player first.")
 	}
+	s.mu.Lock()
+	if s.conf.ShyIn != version { // a newer MapDrop may have put it right
+		s.conf.Shy, s.conf.ShyIn = 0, version
+	}
+	shy := s.conf.Shy
+	s.mu.Unlock()
+	if shy > 1 {
+		return errors.New("Brickie was dropped twice while looking, so MapDrop has stopped trying in this version.\nTap Copy report in More and paste it into the chat.")
+	}
 	l := bot.live
 	l.folk.mu.Lock()
 	defer l.folk.mu.Unlock()
@@ -340,7 +387,7 @@ func (s *studio) lookIn(name string, ender bool, item string) error {
 		if item == "" {
 			ids = l.itemIDs()
 		}
-		q := &asker{bot: bot, name: name, hush: s.hush, lv: -1}
+		q := &asker{bot: bot, name: name, hush: s.hush, lv: -1, shy: shy > 0}
 		step := func(stage string, of int) {
 			l.folk.mu.Lock()
 			p.bag.stage, p.bag.done, p.bag.of = stage, 0, of
@@ -355,6 +402,18 @@ func (s *studio) lookIn(name string, ender bool, item string) error {
 		}
 		items, err := q.find(ctx, ids, ender, step)
 		joinTrace.see(fmt.Sprintf("looked at what a player carries: %d stacks from %d questions about %d things in %.1f s, %v", len(items), asked, len(ids), time.Since(began).Seconds(), err))
+		if err != nil && bot.Err() != nil && !bot.bye.Load() { // dropped part way
+			l.folk.mu.Lock()
+			why := fmt.Sprintf("Dropped while looking in a bag, MapDrop %s, %s: %q %d of %d, %d questions asked, longest %d characters, %.0f at a time, careful %v, after %.1f s. The reason given was: %v", version, time.Now().Format("2 Jan 15:04"),
+				p.bag.stage, p.bag.done, p.bag.of, asked, q.long.Load(), q.pace, q.shy, time.Since(began).Seconds(), bot.Err())
+			l.folk.mu.Unlock()
+			joinTrace.see(why)
+			s.mu.Lock()
+			s.conf.Shy, s.conf.ShyWhy, s.shyNew = s.conf.Shy+1, why, true
+			s.saveConf()
+			s.mu.Unlock()
+			err = errors.New("The console dropped Brickie while he was looking. Join again and try once more: he'll go more slowly.")
+		}
 		l.folk.mu.Lock()
 		defer l.folk.mu.Unlock()
 		p.bag.busy = false
@@ -394,6 +453,11 @@ func pocketOrder(id string) int {
 	return slices.IndexFunc(pocketsAll, func(p pocket) bool { return p.id == id })
 }
 
+// noneOf asks for having none of a thing in a place.
+func noneOf(id string, p pocket) string {
+	return fmt.Sprintf("{item=%s,location=%s,quantity=0}", id, p.loc)
+}
+
 var errMum = errors.New("This console won't say what players are carrying.\nTap Copy report in More and paste it into the chat.")
 
 // find does the looking.
@@ -425,15 +489,18 @@ func (q *asker) find(ctx context.Context, ids []string, ender bool, step func(st
 		return nil, errors.New("The game can't find that player just now. If they've died or are still loading in, try again in a moment.")
 	}
 	// Can this console be asked about several things at once? Having none of something and having some can't both be so.
-	r, err := q.all(ctx, []string{"hasitem={item=dirt,location=slot.hotbar,quantity=0}", "hasitem={item=dirt,location=slot.hotbar,quantity=1..}",
-		"hasitem=[{item=dirt,location=slot.hotbar,quantity=0},{item=stone,location=slot.hotbar,quantity=0}]", "hasitem={item=stone,location=slot.hotbar,quantity=1..}"})
+	try := []string{"hasitem={item=dirt,location=slot.hotbar,quantity=0}", "hasitem={item=dirt,location=slot.hotbar,quantity=1..}", "hasitem={item=stone,location=slot.hotbar,quantity=1..}"}
+	if !q.shy {
+		try = append(try, "hasitem=[{item=dirt,location=slot.hotbar,quantity=0},{item=stone,location=slot.hotbar,quantity=0}]")
+	}
+	r, err := q.all(ctx, try)
 	if err != nil {
 		return nil, err
 	}
 	if r[1] < 0 {
 		return nil, errMum
 	}
-	none := r[0] >= 0 && r[1] >= 0 && r[0] != r[1] && r[2] >= 0 && (r[2] == 1) == (r[1] == 0 && r[3] == 0)
+	none := !q.shy && r[0] >= 0 && r[1] >= 0 && r[0] != r[1] && r[3] >= 0 && (r[3] == 1) == (r[1] == 0 && r[2] == 0)
 	type have struct {
 		p  pocket
 		id string
@@ -447,9 +514,9 @@ func (q *asker) find(ctx context.Context, ids []string, ender bool, step func(st
 		var gs []group
 		for _, p := range places {
 			for i := 0; i < len(ids); {
-				j, n := i, 0
-				for j < len(ids) && j-i < 14 && n < 900 {
-					n += len(ids[j]) + 45
+				j, n := i, len(q.line("hasitem=[]"))
+				for j < len(ids) && (j == i || n+len(noneOf(ids[j], p))+1 <= usual) {
+					n += len(noneOf(ids[j], p)) + 1
 					j++
 				}
 				gs = append(gs, group{p, ids[i:j]})
@@ -462,7 +529,7 @@ func (q *asker) find(ctx context.Context, ids []string, ender bool, step func(st
 			for i, g := range gs {
 				var l []string
 				for _, id := range g.ids {
-					l = append(l, fmt.Sprintf("{item=%s,location=%s,quantity=0}", id, g.p.loc))
+					l = append(l, noneOf(id, g.p))
 				}
 				what[i] = "hasitem=[" + strings.Join(l, ",") + "]"
 			}

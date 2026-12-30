@@ -218,11 +218,14 @@ type seenPlayer struct {
 
 // TestPlayers lists the players, with what they wear, and reads what one of them carries.
 func TestPlayers(t *testing.T) {
-	for _, way := range []string{"", "plain", "curt"} {
+	for _, way := range []string{"", "plain", "curt", "strict"} {
 		t.Run("a console that's "+way, func(t *testing.T) {
 			h := startHost(t)
 			h.flatten(40)
 			h.land, h.asks, h.plain, h.curt = true, "feet", way == "plain", way == "curt"
+			if way == "strict" { // drops anyone who sends what a player's game wouldn't
+				h.touchy = func(c string, n int) bool { return len(c) > 256 || n > 60 }
+			}
 			h.player = [3]float32{10.5, -60, 10.5}
 			s := testStudio(t, h)
 			var p seenPlayer
@@ -409,4 +412,76 @@ func TestIcons(t *testing.T) {
 	if len(fitting("dirt")) != 0 {
 		t.Error("dirt can be enchanted")
 	}
+}
+
+// TestDropped has a console that drops the builder when he looks in a bag. He should go more carefully the next time, and
+// give up after that, until there's a newer MapDrop.
+func TestDropped(t *testing.T) {
+	h := startHost(t)
+	h.flatten(40)
+	h.land, h.asks = true, "feet"
+	h.player = [3]float32{10.5, -60, 10.5}
+	h.touchy = func(c string, _ int) bool { return strings.Contains(c, "hasitem=[") }
+	s := testStudio(t, h)
+	time.Sleep(500 * time.Millisecond)
+	if err := s.lookIn("Player One", false, ""); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; s.a.bot.Err() == nil || !s.dropped(); i++ {
+		if i > 200 {
+			t.Fatal("not dropped")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if s.conf.Shy != 1 || !strings.Contains(s.conf.ShyWhy, "longest") {
+		t.Fatal(s.conf.Shy, s.conf.ShyWhy)
+	}
+	t.Log(s.conf.ShyWhy)
+}
+
+func (s *studio) dropped() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.conf.Shy > 0
+}
+
+// TestCareful looks in a bag after the builder has been dropped for it once, on a console that would drop him again for
+// asking about several things at once or quickly. After twice, he leaves it alone until there's a newer MapDrop.
+func TestCareful(t *testing.T) {
+	h := startHost(t)
+	h.flatten(40)
+	h.land, h.asks = true, "feet"
+	h.player = [3]float32{10.5, -60, 10.5}
+	h.touchy = func(c string, n int) bool { return strings.Contains(c, "hasitem=[") || n > 20 }
+	s := testStudio(t, h)
+	s.conf.Shy, s.conf.ShyIn = 1, version
+	time.Sleep(500 * time.Millisecond)
+	if err := s.lookIn("Player One", false, ""); err != nil {
+		t.Fatal(err)
+	}
+	began := time.Now()
+	var l struct{ Players []seenPlayer }
+	for {
+		time.Sleep(50 * time.Millisecond)
+		if s.getJSON(t, "/w/players?name=Player+One", &l); len(l.Players) != 1 {
+			t.Fatal("dropped again: ", s.conf.ShyWhy)
+		}
+		if !l.Players[0].Bag.Busy {
+			break
+		}
+	}
+	n := len(h.bag["slot.hotbar"]) + len(h.bag["slot.inventory"])
+	if b := l.Players[0].Bag; b.Error != "" || len(b.Items) != n {
+		t.Error(b.Error, len(b.Items), "stacks, not", n)
+	}
+	t.Logf("%.0f s", time.Since(began).Seconds())
+	s.conf.Shy = 2
+	if err := s.lookIn("Player One", false, ""); err == nil {
+		t.Error("tried a third time")
+	}
+	s.conf.ShyIn = "0.1"
+	if err := s.lookIn("Player One", false, "dirt"); err != nil {
+		t.Error("a newer MapDrop still won't try:", err)
+	}
+	time.Sleep(time.Second)
 }

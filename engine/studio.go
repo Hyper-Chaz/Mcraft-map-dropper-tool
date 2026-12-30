@@ -264,6 +264,9 @@ func (s *studio) state() map[string]any {
 	out["me"] = s.conf.Me
 	out["news"], out["noNews"], out["backed"] = s.news(), s.conf.NoNews, s.conf.Backed
 	_, err := os.Stat(filepath.Join(s.beforeDir(), "worlds.json"))
+	if s.shyNew {
+		out["dropped"] = s.conf.Shy
+	}
 	out["swap"] = err == nil // what was here before a backup was put back is still kept
 	saves, both := s.shotList()
 	undos, redos := []*Shot{}, []*Shot{}

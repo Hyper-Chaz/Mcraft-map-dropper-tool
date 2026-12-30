@@ -1,11 +1,12 @@
 {
- "version": "0.16.5",
+ "version": "0.16.6",
  "minecraft": "1.26.70",
  "notes": [
-  "This one tries out Update Now."
+  "Looking in a bag shouldn't make Brickie leave any more.",
+  "If a console still drops him, MapDrop says so."
  ],
  "apk": {
-  "size": 10539982,
-  "sha256": "845b40fe7be68fa2312499956f7df15fce9071af225fa460dd8e65afae29eb69"
+  "size": 10544078,
+  "sha256": "8462997738cf7f5c0d8fc8d6c833c20f26ffa768095211c449f03fb64f753a81"
  }
 }

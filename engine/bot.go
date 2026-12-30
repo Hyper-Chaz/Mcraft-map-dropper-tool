@@ -91,6 +91,7 @@ type Bot struct {
 	live    *live                                // the land and players the console shows the builder
 	hand    atomic.Pointer[hands]                // set only while signs, beds and pots are done by hand, at the end of a build
 	able    atomic.Pointer[protocol.AbilityData] // what the console lets the builder do
+	bye     atomic.Bool                          // he left because he was asked to
 	awake   atomic.Bool                          // the console knows his loading screen has closed
 }
 
@@ -215,6 +216,7 @@ func joinOnce(ctx context.Context, f *Finder, h Host, src oauth2.TokenSource, w 
 }
 
 func (b *Bot) Close() {
+	b.bye.Store(true)
 	b.cancel()
 	_ = b.conn.Close()
 }

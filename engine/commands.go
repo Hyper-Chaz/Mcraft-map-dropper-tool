@@ -503,8 +503,8 @@ func (s *studio) command(ctx context.Context, lines []string) ([]said, error) {
 		if c == "" || c == "/" {
 			return nil, errors.New("There's nothing to send.")
 		}
-		if len(c) > 2000 {
-			return nil, errors.New("That command is too long.")
+		if len(c) > longest {
+			return nil, errors.New("That command is too long. Minecraft takes up to 512 characters.")
 		}
 		if !strings.HasPrefix(c, "/") {
 			c = "/" + c

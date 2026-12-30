@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 	"time"
 )
@@ -21,6 +22,9 @@ func TestServe(t *testing.T) {
 	if os.Getenv("LAND") != "" { // a flat world whose land can be seen
 		h.flatten(200)
 		h.land, h.player = true, [3]float32{40.5, -60, 30.5}
+	}
+	if os.Getenv("TOUCHY") != "" { // drops the builder for asking about several things at once
+		h.touchy = func(c string, _ int) bool { return strings.Contains(c, "hasitem=[") }
 	}
 	if os.Getenv("HILLS") != "" { // an ordinary world
 		h.hills(t, 125)

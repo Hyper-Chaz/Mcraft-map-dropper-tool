@@ -421,6 +421,9 @@ func (s *studio) playersGet(w http.ResponseWriter, r *http.Request) {
 			_ = json.NewEncoder(w).Encode(map[string]any{"joined": false})
 			return
 		}
+		s.mu.Lock()
+		s.shyNew = false
+		s.mu.Unlock()
 		go s.learn()
 		_ = json.NewEncoder(w).Encode(map[string]any{"joined": true, "players": l.roster(q.Get("name"))})
 	case "/w/player/fits":

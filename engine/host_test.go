@@ -64,8 +64,11 @@ type fakeXbox struct {
 	bag     map[string]map[int]carried // what Player One carries, by place and slot
 	level   int
 	mode    string
-	hushed  bool // replies to commands are kept out of the chat
-	plain   bool // can't be asked about having none of something
+	since   time.Time
+	burst   int
+	touchy  func(cmd string, waiting int) bool // whether to drop the builder over a command, given how many came at once
+	hushed  bool                               // replies to commands are kept out of the chat
+	plain   bool                               // can't be asked about having none of something
 	quizzed int
 	sent    []string // everything from the Commands screen
 	land    bool     // shows guests the land, as a real console does
@@ -257,6 +260,13 @@ func (h *fakeXbox) serve(c *minecraft.Conn) {
 			continue
 		}
 		h.mu.Lock()
+		if now := time.Now(); now.Sub(h.since) > 50*time.Millisecond {
+			h.since, h.burst = now, 0
+		}
+		if h.burst++; h.touchy != nil && h.touchy(r.CommandLine, h.burst) {
+			h.mu.Unlock()
+			return
+		}
 		l := h.says(r.CommandLine)
 		if l == nil {
 			l = h.whereIs(r.CommandLine)
