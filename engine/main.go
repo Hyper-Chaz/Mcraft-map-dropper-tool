@@ -154,12 +154,6 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if b != nil {
 			_, _ = io.WriteString(w, b.live.report()+"\n\n")
 		}
-		a.studio.mu.Lock()
-		why := a.studio.conf.ShyWhy
-		a.studio.mu.Unlock()
-		if why != "" {
-			_, _ = io.WriteString(w, why+"\n\n")
-		}
 		_, _ = io.WriteString(w, a.boxReport())
 		_, _ = io.WriteString(w, joinTrace.String())
 		return

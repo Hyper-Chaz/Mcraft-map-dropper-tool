@@ -2,10 +2,13 @@ package main
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
 )
 
 // TestServe keeps the simulated Xbox open, for trying the app by hand.
@@ -25,6 +28,30 @@ func TestServe(t *testing.T) {
 	}
 	if os.Getenv("TOUCHY") != "" { // drops the builder for asking about several things at once
 		h.touchy = func(c string, _ int) bool { return strings.Contains(c, "hasitem=[") }
+	}
+	if os.Getenv("WALK") != "" { // a player who strides about, far enough to go out of sight
+		h.asks, h.sight = "feet", 60
+		go func() {
+			was := h.guest
+			for i := 0; ; i++ {
+				time.Sleep(50 * time.Millisecond)
+				h.mu.Lock()
+				if h.guest != was {
+					was, h.away = h.guest, false
+				}
+				a := float64(i) / 20 * 5 / 90
+				h.player = [3]float32{90*float32(math.Sin(a)) + 20, -60, 90*float32(1-math.Cos(a)) + 10}
+				if h.guest != nil && !h.away {
+					if d := math.Hypot(float64(h.player[0]), float64(h.player[2])); d > 60 {
+						h.away = true
+						_ = h.guest.WritePacket(&packet.RemoveActor{EntityUniqueID: 7})
+					} else {
+						_ = h.guest.WritePacket(&packet.MovePlayer{EntityRuntimeID: 7, Position: [3]float32{h.player[0], h.player[1] + 1.62, h.player[2]}})
+					}
+				}
+				h.mu.Unlock()
+			}
+		}()
 	}
 	if os.Getenv("HILLS") != "" { // an ordinary world
 		h.hills(t, 125)

@@ -67,6 +67,8 @@ type fakeXbox struct {
 	since   time.Time
 	burst   int
 	touchy  func(cmd string, waiting int) bool // whether to drop the builder over a command, given how many came at once
+	sight   float32                            // how far off the builder can see a player, if that's being tested
+	nowhere bool                               // won't say where a player is
 	hushed  bool                               // replies to commands are kept out of the chat
 	plain   bool                               // can't be asked about having none of something
 	quizzed int
@@ -429,6 +431,14 @@ func (h *fakeXbox) command(s string) (uint32, string) {
 			fmt.Sscanf(s, "/tp @s %f %f %f", &p[0], &p[1], &p[2])
 		}
 		h.went = append(h.went, s)
+		if d := math.Hypot(float64(p[0]-h.player[0]), float64(p[2]-h.player[2])); h.sight > 0 && (d > float64(h.sight)) != h.away {
+			if h.away = !h.away; h.away {
+				_ = h.guest.WritePacket(&packet.RemoveActor{EntityUniqueID: 7})
+			} else {
+				_ = h.guest.WritePacket(&packet.AddPlayer{UUID: uuid.New(), Username: "Player One", EntityRuntimeID: 7, Position: h.player, AbilityData: protocol.AbilityData{EntityUniqueID: 7}})
+				h.dress(h.guest)
+			}
+		}
 		_ = h.guest.WritePacket(&packet.MovePlayer{EntityRuntimeID: 1, Position: [3]float32{p[0], p[1] + 1.62, p[2]}, Mode: packet.MoveModeTeleport})
 		g := h.guest
 		go h.around(g, int32(math.Floor(float64(p[0]))), int32(math.Floor(float64(p[2]))), 6)

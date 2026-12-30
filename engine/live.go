@@ -185,6 +185,7 @@ type live struct {
 	ids    map[uuid.UUID]int64 // each player's number. The game gives only this when they leave
 	looked time.Time           // when the app last showed the map
 	names  map[int64]string
+	rides  map[int64]int64 // what each player is riding
 	held   int
 	off    bool              // the player switched live data off
 	focus  map[[2]int32]bool // land that's being read whatever held and off say
@@ -431,12 +432,35 @@ func (l *live) see(pk packet.Packet) {
 	case *packet.AddPlayer:
 		l.mu.Lock()
 		l.met(k.EntityRuntimeID, k.AbilityData.EntityUniqueID, k.Username, k.Position)
+		for _, e := range k.EntityLinks {
+			l.rode(e)
+		}
 		l.mu.Unlock()
 	case *packet.MovePlayer:
 		l.mu.Lock()
 		if p := l.people[k.EntityRuntimeID]; p != nil {
 			p.Pos, p.at = k.Position.Sub(mgl32.Vec3{0, 1.62, 0}), time.Now()
 		}
+		l.mu.Unlock()
+	case *packet.MoveActorAbsolute:
+		l.mu.Lock()
+		if p := l.people[k.EntityRuntimeID]; p != nil {
+			p.Pos, p.at = k.Position, time.Now()
+		}
+		l.mu.Unlock()
+	case *packet.MoveActorDelta:
+		l.mu.Lock()
+		if p := l.people[k.EntityRuntimeID]; p != nil {
+			for i, o := range []protocol.Optional[float32]{k.PositionX, k.PositionY, k.PositionZ} {
+				if v, ok := o.Value(); ok {
+					p.Pos[i], p.at = v, time.Now()
+				}
+			}
+		}
+		l.mu.Unlock()
+	case *packet.SetActorLink:
+		l.mu.Lock()
+		l.rode(k.EntityLink)
 		l.mu.Unlock()
 	case *packet.RemoveActor:
 		l.mu.Lock()

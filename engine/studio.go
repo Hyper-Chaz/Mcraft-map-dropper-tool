@@ -264,9 +264,7 @@ func (s *studio) state() map[string]any {
 	out["me"] = s.conf.Me
 	out["news"], out["noNews"], out["backed"] = s.news(), s.conf.NoNews, s.conf.Backed
 	_, err := os.Stat(filepath.Join(s.beforeDir(), "worlds.json"))
-	if s.shyNew {
-		out["dropped"] = s.conf.Shy
-	}
+	out["dropped"] = s.lost
 	out["swap"] = err == nil // what was here before a backup was put back is still kept
 	saves, both := s.shotList()
 	undos, redos := []*Shot{}, []*Shot{}
@@ -303,6 +301,12 @@ func (s *studio) get(w http.ResponseWriter, r *http.Request) bool {
 	switch r.URL.Path {
 	case "/w/state":
 		_ = json.NewEncoder(w).Encode(s.state())
+	case "/w/where": // where everyone is, and nothing else
+		v := map[string]any{}
+		if l := s.a.land(); l != nil && s.liveOn() {
+			v = l.pins()
+		}
+		_ = json.NewEncoder(w).Encode(v)
 	case "/w/catalog":
 		_ = json.NewEncoder(w).Encode(map[string]any{"presets": presets, "biomes": biomeList(), "version": version})
 	case "/w/scene", "/w/tile", "/w/top.png", "/w/close.png", "/w/pick", "/w/at", "/w/layer.png", "/w/materials", "/w/estimate", "/w/deep", "/w/slice.png":

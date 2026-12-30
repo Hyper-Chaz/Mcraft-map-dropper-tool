@@ -65,6 +65,22 @@ function landOf(l,x,z,v){
   return e.img;
 }
 const landPiece=(l,x,z,v)=>picture(near,l.id+':'+x+','+z+':'+v,'/w/close.png?'+q({t:T,live:l.id,ox:x*PIECE,oz:z*PIECE,w:PIECE,d:PIECE,x:0,z:0,v}),40);
+// Pins slide to where a player is now, rather than jumping there each time the game says.
+const seats=new Map(),calm=matchMedia('(prefers-reduced-motion:reduce)');let sliding=0;
+const seat=(n,x,z)=>{const s=seats.get(n);return s?[s.x,s.z]:[x,z]};
+function settle(l){
+  const t0=performance.now(),now=new Set(),put=(n,x,z)=>{now.add(n);const s=seats.get(n);if(s&&s.tx===x&&s.tz===z)return;
+    if(!s||calm.matches||Math.hypot(s.tx-x,s.tz-z)>48)seats.set(n,{x,z,tx:x,tz:z,t:t0,d:0});else Object.assign(s,{fx:s.x,fz:s.z,tx:x,tz:z,d:Math.max(150,Math.min(800,1.1*(t0-s.t))),t:t0})}; // a slide lasts as long as the last wait did, so they keep an even pace
+  put('',l.me[0],l.me[2]);for(const p of l.players)if(p.x!=null)put(p.name,p.x,p.z);for(const n of seats.keys())if(!now.has(n))seats.delete(n);
+  const go=()=>{const t=performance.now();let more=false;for(const s of seats.values())if(s.d){const k=Math.min(1,(t-s.t)/s.d);s.x=s.fx+(s.tx-s.fx)*k;s.z=s.fz+(s.tz-s.fz)*k;if(k<1)more=true;else s.d=0}mapKey='';paintMap();sliding=more&&tabNow==='world'&&!document.hidden?requestAnimationFrame(go):0};
+  if(!sliding&&[...seats.values()].some(s=>s.d))sliding=requestAnimationFrame(go);
+}
+// follow asks where everyone is several times a second, while the Live Map is showing.
+async function follow(){
+  let wait=1000;if(tabNow==='world'&&!document.hidden&&lit()){wait=W.on?500:180;
+    try{const r=await fetch('/w/where',{headers:hd}).then(r=>r.json()),l=lit();if(l&&r.id===l.id){const m=new Map(r.players.map(p=>[p.name,p]));l.me=r.me;for(const p of l.players){const q=m.get(p.name);if(q){p.x=q.x;p.y=q.y;p.z=q.z;if(q.old)p.old=true;else delete p.old}}settle(l);paintMap()}}catch(e){}}
+  setTimeout(follow,wait);
+}
 const faces=new Map(),faceImg=p=>picture(faces,p.name+'/'+(p.ver||0),'/w/player/face.png?'+q({t:T,name:p.name,v:p.ver||0}),60);let pinAt=[];
 // goes offers to send Brickie, or bring a player, to a block.
 const them=()=>(W.live&&W.live.players||[]).map(p=>p.name);
@@ -100,7 +116,7 @@ function fit(one){
 }
 function paintMap(){
   if(tabNow!=='world'||!W||!cv.width)return;
-  const items=W.world.items,L0=lit(),key=J([cam,sel,man,items,ghost,W.on,W.part,W.world.todo,cv.width,spot,L0,Ar.key()]);if(key===mapKey)return;mapKey=key;
+  const items=W.world.items,L0=lit(),key=J([cam,sel,man,items,ghost,W.on,W.part,W.world.todo,cv.width,spot,L0,[...seats],Ar.key()]);if(key===mapKey)return;mapKey=key;
   const r=devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight,snap=v=>Math.round(v*r)/r,X=x=>(x-cam.x)*cam.k+w/2,Z=z=>(z-cam.z)*cam.k+h/2,close=cam.k>=CLOSE;
   g.setTransform(r,0,0,r,0,0);g.imageSmoothingEnabled=cam.k*r<16;g.fillStyle=close?turf(X,Z):'#41683f';g.fillRect(0,0,w,h);
   const [x0,z0]=toW(0,0),[x1,z1]=toW(w,h),st=cam.k>1.6?16:cam.k>.4?64:256;
@@ -135,9 +151,9 @@ function paintMap(){
   g.font='600 13px sans-serif-condensed,"Roboto Condensed",sans-serif';g.textAlign='center';g.textBaseline='top';
   for(const it of items){const p=ghost&&ghost.id===it.id?ghost:it,pw=it.w*cam.k;if(pw<26&&it.id!==sel||close&&it.id!==sel)continue;label(pw<90&&it.name.length>16&&it.id!==sel?it.name.slice(0,14)+'…':it.name,X(p.x)+pw/2,Z(p.z)+it.d*cam.k+4,'rgba(20,38,44,.86)','#e6f0ee')}
   if(L0){ // Brickie, then everyone else, each with their own face
-    const inView=(a,b)=>a>-60&&b>-60&&a<w+60&&b<h+60,b0=[X(L0.me[0]),Z(L0.me[2])];
+    const inView=(a,b)=>a>-60&&b>-60&&a<w+60&&b<h+60,me0=seat('',L0.me[0],L0.me[2]),b0=[X(me0[0]),Z(me0[1])];
     if(inView(...b0)){const[a,b]=b0,d=5;g.fillStyle='#10222a';g.fillRect(a-17,b-12,34,24);[[-14,-9,12],[0,-9,14],[-14,1,7],[-5,1,12],[9,1,5]].forEach(([x,y,n],i)=>{g.fillStyle=i&1?'#e8a93c':'#ffc94d';g.fillRect(a+x,b+y,n-1,8)});label('Brickie',a,b+15,'rgba(16,34,42,.88)','#ffc94d')}
-    pinAt=[];for(const p of L0.players)if(p.x!=null){const a=X(p.x),b=Z(p.z);if(!inView(a,b))continue;const on=p.name===man,R=on?21:17,f=faceImg(p);pinAt.push([p.name,a,b-R-7]);
+    pinAt=[];for(const p of L0.players)if(p.x!=null){const[px,pz]=seat(p.name,p.x,p.z),a=X(px),b=Z(pz);if(!inView(a,b))continue;const on=p.name===man,R=on?21:17,f=faceImg(p);pinAt.push([p.name,a,b-R-7]);
       g.fillStyle=on?'#ffc94d':p.old?'#7d9698':'#fff';g.beginPath();g.moveTo(a-6,b-9);g.lineTo(a+6,b-9);g.lineTo(a,b);g.fill();g.fillRect(a-R,b-2*R-7,2*R,2*R);g.fillStyle='#10222a';g.fillRect(a-R+2.5,b-2*R-4.5,2*R-5,2*R-5);
       if(f.ok){g.imageSmoothingEnabled=false;g.globalAlpha=p.old?.45:1;g.drawImage(f,a-R+3.5,b-2*R-3.5,2*R-7,2*R-7);g.globalAlpha=1}
       label(p.old?p.name+', last seen here':p.name,a,b+4,on?'#ffc94d':'rgba(16,34,42,.88)',on?'#1c1a08':p.old?'#aec7c8':'#eef6f3')}}
@@ -643,7 +659,7 @@ function courses(){
 
 // ---- keeping up to date
 let polling=null,was=false;
-function poll(){return polling||(polling=(async()=>{try{const s=await fetch('/w/state',{headers:hd}).then(r=>r.json());W=s;paintNames();Xt.strip();
+function poll(){return polling||(polling=(async()=>{try{const s=await fetch('/w/state',{headers:hd}).then(r=>r.json());W=s;if(lit())settle(W.live);paintNames();Xt.strip();
     if(A&&A.running&&(s.on||was)){A.running(s.on,s.on&&s.part?Math.floor(100*s.part.share):0)}was=s.on;
     if(tabNow==='world'||tabNow==='builds')render();else if(tabNow==='more')more();else if(tabNow==='library')library();else if(tabNow==='design')design();else if(tabNow==='cmd'||tabNow==='player'){paintCons();document.querySelectorAll('#t-cmd .faults,#t-player .faults').forEach(showFault);await cmds.tick()}
     for(const e of document.querySelectorAll('#sheet .faults'))showFault(e)}catch(e){dockKey=topKey=listKey=moreKey='';if(!/fetch/i.test(e.message))console.error('MapDrop screen: '+e.message)}polling=null})())}
@@ -652,6 +668,7 @@ function poll(){return polling||(polling=(async()=>{try{const s=await fetch('/w/
   cat=await fetch('/w/catalog',{headers:hd}).then(r=>r.json());await poll();
   $('p-back').append(svg(I.back));$('p-back').onclick=()=>tab('cmd');$('d-back').append(svg(I.back));$('d-back').onclick=()=>tab('library');for(const b of $('c-seg').children)b.onclick=()=>cmds.setPane(b.dataset.k);for(const b of $('p-seg').children)b.onclick=()=>cmds.setView(b.dataset.k);
   courses();tab('world');Xt.look();window.seen=()=>{Xt.back();Xt.look();poll()};window.noInstall=()=>Xt.back('This phone has no installer that MapDrop can use.');document.addEventListener('visibilitychange',()=>{if(!document.hidden)seen()});
-  (async function loop(){await poll();setTimeout(loop,W&&W.live&&!W.on&&tabNow==='world'&&W.live.players.some(p=>p.x!=null)||cmds.busy?500:W&&(W.on||W.ai.on)?700:1100)})();
+  follow();
+  (async function loop(){await poll();setTimeout(loop,W&&W.live&&!W.on&&tabNow==='world'&&W.live.players.some(p=>p.x!=null)||cmds.busy||W&&W.live&&(tabNow==='cmd'||tabNow==='player')?500:W&&(W.on||W.ai.on)?700:1100)})();
 })();
 })();

@@ -42,73 +42,46 @@ type asker struct {
 	bot  *Bot
 	name string
 	note func()
-	hush func(bool)  // remembers that the chat has to be put back
-	lv   int         // the player's level, where that came with the rest
-	shy  bool        // the console dropped the builder during a look, so go slowly and ask one thing at a time
-	pace float64     // how many questions to have waiting for an answer
-	held atomic.Bool // the game said it had too much to do
-	long atomic.Int64
-	loud bool // this console doesn't say why a command came to nothing, so ask in a way that works out when the answer's yes
+	hush func(bool)   // remembers that the chat has to be put back
+	lv   int          // the player's level, where that came with the rest
+	long atomic.Int64 // the longest question, for the report
+	loud bool         // this console doesn't say why a command came to nothing, so ask in a way that works out when the answer's yes
 }
 
-// longest is the longest command a player can type. Anything longer isn't something the game sends, and the first version of
-// this, with questions twice that length, had the Xbox drop the builder.
-const (
-	longest = 512
-	usual   = 240 // what questions are kept to
-)
-
-// all asks several things, a few at a time to begin with and more as the answers keep up, just as building does. Each
-// answer is 1 for yes, 0 for no, or -1 if the game didn't understand or answer.
+// all asks several things at once. Each answer is 1 for yes, 0 for no, or -1 if the game didn't understand or answer.
 func (q *asker) all(ctx context.Context, what []string) ([]int8, error) {
 	out := make([]int8, len(what))
+	var wg sync.WaitGroup
 	var mu sync.Mutex
 	var bad error
-	free := sync.NewCond(&mu)
-	flying := 0
+	gate := make(chan struct{}, 96)
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
-	defer context.AfterFunc(ctx, func() { mu.Lock(); free.Broadcast(); mu.Unlock() })()
-	top := 48.
-	if q.shy {
-		top = 6
-	}
-	if q.pace == 0 {
-		q.pace = min(8, top)
-	}
-	mu.Lock()
 	for i, w := range what {
-		for flying >= int(q.pace) && ctx.Err() == nil {
-			free.Wait()
+		select {
+		case gate <- struct{}{}:
+		case <-ctx.Done():
 		}
 		if ctx.Err() != nil {
 			break
 		}
-		flying++
+		wg.Add(1)
 		go func() {
+			defer func() { <-gate; wg.Done() }()
 			v, err := q.one(ctx, w)
 			mu.Lock()
 			defer mu.Unlock()
-			flying--
 			if err != nil && bad == nil {
 				bad = err
 				stop()
 			}
-			if out[i] = v; q.held.Swap(false) {
-				q.pace = max(2, q.pace*.7)
-			} else {
-				q.pace = min(top, q.pace+.5)
-			}
+			out[i] = v
 			if q.note != nil {
 				q.note()
 			}
-			free.Broadcast()
 		}()
 	}
-	for flying > 0 {
-		free.Wait()
-	}
-	mu.Unlock()
+	wg.Wait()
 	if bad == nil {
 		bad = ctx.Err()
 	}
@@ -129,9 +102,6 @@ func (q *asker) line(what string) string {
 }
 
 func (q *asker) put(ctx context.Context, cmd string) (int8, error) {
-	if len(cmd) > longest {
-		return -1, nil
-	}
 	q.long.Store(max(q.long.Load(), int64(len(cmd))))
 	for try := 0; ; try++ {
 		r, err := q.bot.Do(ctx, cmd, 8*time.Second)
@@ -149,7 +119,6 @@ func (q *asker) put(ctx context.Context, cmd string) (int8, error) {
 		case v == vStop:
 			return -1, stopReason(r, q.bot.Name())
 		case v == vSlow && try < 30:
-			q.held.Store(true)
 			time.Sleep(60 * time.Millisecond)
 			continue
 		case strings.Contains(r.message, "syntax"), strings.Contains(r.message, "invalid"), strings.Contains(r.message, "notFound"), strings.Contains(r.message, "tooBig"):
@@ -362,15 +331,6 @@ func (s *studio) lookIn(name string, ender bool, item string) error {
 	case name == "":
 		return errors.New("Pick a player first.")
 	}
-	s.mu.Lock()
-	if s.conf.ShyIn != version { // a newer MapDrop may have put it right
-		s.conf.Shy, s.conf.ShyIn = 0, version
-	}
-	shy := s.conf.Shy
-	s.mu.Unlock()
-	if shy > 1 {
-		return errors.New("Brickie was dropped twice while looking, so MapDrop has stopped trying in this version.\nTap Copy report in More and paste it into the chat.")
-	}
 	l := bot.live
 	l.folk.mu.Lock()
 	defer l.folk.mu.Unlock()
@@ -387,7 +347,7 @@ func (s *studio) lookIn(name string, ender bool, item string) error {
 		if item == "" {
 			ids = l.itemIDs()
 		}
-		q := &asker{bot: bot, name: name, hush: s.hush, lv: -1, shy: shy > 0}
+		q := &asker{bot: bot, name: name, hush: s.hush, lv: -1}
 		step := func(stage string, of int) {
 			l.folk.mu.Lock()
 			p.bag.stage, p.bag.done, p.bag.of = stage, 0, of
@@ -400,25 +360,28 @@ func (s *studio) lookIn(name string, ender bool, item string) error {
 			p.bag.done++
 			l.folk.mu.Unlock()
 		}
-		items, err := q.find(ctx, ids, ender, step)
-		joinTrace.see(fmt.Sprintf("looked at what a player carries: %d stacks from %d questions about %d things in %.1f s, %v", len(items), asked, len(ids), time.Since(began).Seconds(), err))
-		if err != nil && bot.Err() != nil && !bot.bye.Load() { // dropped part way
-			l.folk.mu.Lock()
-			why := fmt.Sprintf("Dropped while looking in a bag, MapDrop %s, %s: %q %d of %d, %d questions asked, longest %d characters, %.0f at a time, careful %v, after %.1f s. The reason given was: %v", version, time.Now().Format("2 Jan 15:04"),
-				p.bag.stage, p.bag.done, p.bag.of, asked, q.long.Load(), q.pace, q.shy, time.Since(began).Seconds(), bot.Err())
-			l.folk.mu.Unlock()
-			joinTrace.see(why)
-			s.mu.Lock()
-			s.conf.Shy, s.conf.ShyWhy, s.shyNew = s.conf.Shy+1, why, true
-			s.saveConf()
-			s.mu.Unlock()
-			err = errors.New("The console dropped Brickie while he was looking. Join again and try once more: he'll go more slowly.")
+		seen := make(chan bool, 1)
+		if item == "" { // someone far off is visited while the questions are asked, for what can't be asked about
+			go func() { seen <- a.peek(ctx, bot, name) }()
+		} else {
+			seen <- false
 		}
+		items, on, err := q.find(ctx, ids, ender, step)
+		if err == nil && len(seen) == 0 {
+			step("Seeing what's enchanted", 0)
+		}
+		visited := <-seen // he's back where he was
+		joinTrace.see(fmt.Sprintf("looked at what a player carries: %d stacks from %d questions about %d things in %.1f s, %v", len(items), asked, len(ids), time.Since(began).Seconds(), err))
 		l.folk.mu.Lock()
 		defer l.folk.mu.Unlock()
 		p.bag.busy = false
-		if err == nil {
-			l.folk.look, l.folk.lookAt = fmt.Sprintf("%d stacks from %d questions, longest %d characters, in %.1f s, loud %v", len(items), asked, q.long.Load(), time.Since(began).Seconds(), q.loud), time.Now()
+		how := "finished"
+		if err != nil {
+			how = "stopped: " + err.Error()
+		}
+		l.folk.look, l.folk.lookAt = fmt.Sprintf("%d stacks from %d questions, longest %d characters, in %.1f s, loud %v, visited %v, %s", len(items), asked, q.long.Load(), time.Since(began).Seconds(), q.loud, visited, how), time.Now()
+		if on != nil && !visited {
+			p.wearing(on, true)
 		}
 		if q.lv >= 0 {
 			p.level = q.lv
@@ -456,117 +419,54 @@ func pocketOrder(id string) int {
 	return slices.IndexFunc(pocketsAll, func(p pocket) bool { return p.id == id })
 }
 
-// noneOf asks for having none of a thing in a place.
-func noneOf(id string, p pocket) string {
-	return fmt.Sprintf("{item=%s,location=%s,quantity=0}", id, p.loc)
-}
-
 var errMum = errors.New("This console won't say what players are carrying.\nTap Copy report in More and paste it into the chat.")
 
-// find does the looking.
-func (q *asker) find(ctx context.Context, ids []string, ender bool, step func(string, int)) ([]gear, error) {
-	places := pocketsAll[:2]
-	if ender {
-		places = pocketsAll
-	}
-	if v, err := q.one(ctx, "lm=0"); err != nil {
-		return nil, err
-	} else if v != 1 {
-		done := q.aloud(ctx)
-		defer done()
-		if v, err = q.one(ctx, "lm=0"); err != nil {
-			return nil, err
+// wornAt is where a player wears and holds things, in the order they're kept in.
+var wornAt = [wearAll]string{"slot.armor.head", "slot.armor.chest", "slot.armor.legs", "slot.armor.feet", "slot.weapon.mainhand", "slot.weapon.offhand"}
+
+// wearable picks out what can go in one of those places. What's in the main hand is one of the things in the hotbar, so
+// that's left until those are known.
+func wearable(ids []string, place int) (out []string) {
+	for _, id := range ids {
+		ok := false
+		switch place {
+		case wearHead:
+			ok = strings.HasSuffix(id, "_helmet") || strings.HasSuffix(id, "_head") || strings.HasSuffix(id, "_skull") || id == "skull" || id == "carved_pumpkin"
+		case wearChest:
+			ok = strings.HasSuffix(id, "_chestplate") || id == "elytra"
+		case wearLegs:
+			ok = strings.HasSuffix(id, "_leggings")
+		case wearFeet:
+			ok = strings.HasSuffix(id, "_boots")
+		case wearOff:
+			ok = slices.Contains([]string{"shield", "totem_of_undying", "filled_map", "arrow", "firework_rocket", "nautilus_shell"}, id)
 		}
-		if v == 1 {
-			joinTrace.see("asking quietly about what a player carries doesn't work here, so asking the other way")
-			if n, ok := q.level(ctx); ok {
-				q.lv = n
-			}
-		} else if v < 0 {
-			return nil, errMum
+		if ok {
+			out = append(out, id)
 		}
 	}
-	if v, err := q.one(ctx, "lm=0"); err != nil {
-		return nil, err
-	} else if v != 1 {
-		return nil, errors.New("The game can't find that player just now. If they've died or are still loading in, try again in a moment.")
-	}
-	// Can this console be asked about several things at once? Having none of something and having some can't both be so.
-	try := []string{"hasitem={item=dirt,location=slot.hotbar,quantity=0}", "hasitem={item=dirt,location=slot.hotbar,quantity=1..}", "hasitem={item=stone,location=slot.hotbar,quantity=1..}"}
-	if !q.shy {
-		try = append(try, "hasitem=[{item=dirt,location=slot.hotbar,quantity=0},{item=stone,location=slot.hotbar,quantity=0}]")
-	}
-	r, err := q.all(ctx, try)
-	if err != nil {
-		return nil, err
-	}
-	if r[1] < 0 {
-		return nil, errMum
-	}
-	none := !q.shy && r[0] >= 0 && r[1] >= 0 && r[0] != r[1] && r[3] >= 0 && (r[3] == 1) == (r[1] == 0 && r[2] == 0)
-	type have struct {
-		p  pocket
-		id string
-	}
-	var got []have
-	if none && len(ids) > 1 {
-		type group struct {
-			p   pocket
-			ids []string
-		}
-		var gs []group
-		for _, p := range places {
-			for i := 0; i < len(ids); {
-				j, n := i, len(q.line("hasitem=[]"))
-				for j < len(ids) && (j == i || n+len(noneOf(ids[j], p))+1 <= usual) {
-					n += len(noneOf(ids[j], p)) + 1
-					j++
-				}
-				gs = append(gs, group{p, ids[i:j]})
-				i = j
-			}
-		}
-		for len(gs) > 0 {
-			step("Looking for what they have", len(gs))
-			what := make([]string, len(gs))
-			for i, g := range gs {
-				var l []string
-				for _, id := range g.ids {
-					l = append(l, noneOf(id, g.p))
-				}
-				what[i] = "hasitem=[" + strings.Join(l, ",") + "]"
-			}
-			r, err := q.all(ctx, what)
-			if err != nil {
-				return nil, err
-			}
-			var next []group
-			for i, g := range gs {
-				switch {
-				case r[i] == 1: // none of these
-				case len(g.ids) == 1:
-					if r[i] == 0 {
-						got = append(got, have{g.p, g.ids[0]})
-					}
-				default: // some of them, or one has a name this console doesn't take
-					m := max(1, len(g.ids)/4)
-					for k := 0; k < len(g.ids); k += m {
-						next = append(next, group{g.p, g.ids[k:min(len(g.ids), k+m)]})
-					}
-				}
-			}
-			gs = next
-		}
-	} else {
+	return
+}
+
+// have is a thing a player has some of in one place.
+type have struct {
+	p  pocket
+	id string
+}
+
+// batch asks which of many things are in which places: many to a question where the console allows that, narrowing down
+// from there.
+func (q *asker) batch(ctx context.Context, want []group, many bool, stage string, step func(string, int)) (got []have, err error) {
+	if !many {
 		var all []have
 		var what []string
-		for _, p := range places {
-			for _, id := range ids {
-				all = append(all, have{p, id})
-				what = append(what, fmt.Sprintf("hasitem={item=%s,location=%s}", id, p.loc))
+		for _, g := range want {
+			for _, id := range g.ids {
+				all = append(all, have{g.p, id})
+				what = append(what, fmt.Sprintf("hasitem={item=%s,location=%s}", id, g.p.loc))
 			}
 		}
-		step("Looking for what they have", len(what))
+		step(stage, len(what))
 		r, err := q.all(ctx, what)
 		if err != nil {
 			return nil, err
@@ -576,8 +476,152 @@ func (q *asker) find(ctx context.Context, ids []string, ender bool, step func(st
 				got = append(got, all[i])
 			}
 		}
+		return got, nil
 	}
-	// Which places?
+	var gs []group
+	for _, g := range want {
+		for i := 0; i < len(g.ids); {
+			j, n := i, 0
+			for j < len(g.ids) && j-i < 14 && n < 900 {
+				n += len(g.ids[j]) + 45
+				j++
+			}
+			gs = append(gs, group{g.p, g.ids[i:j]})
+			i = j
+		}
+	}
+	for len(gs) > 0 {
+		step(stage, len(gs))
+		what := make([]string, len(gs))
+		for i, g := range gs {
+			var l []string
+			for _, id := range g.ids {
+				l = append(l, fmt.Sprintf("{item=%s,location=%s,quantity=0}", id, g.p.loc))
+			}
+			what[i] = "hasitem=[" + strings.Join(l, ",") + "]"
+		}
+		r, err := q.all(ctx, what)
+		if err != nil {
+			return nil, err
+		}
+		var next []group
+		for i, g := range gs {
+			switch {
+			case r[i] == 1: // none of these
+			case len(g.ids) == 1:
+				if r[i] == 0 {
+					got = append(got, have{g.p, g.ids[0]})
+				}
+			default: // some of them, or one has a name this console doesn't take
+				m := max(1, len(g.ids)/4)
+				for k := 0; k < len(g.ids); k += m {
+					next = append(next, group{g.p, g.ids[k:min(len(g.ids), k+m)]})
+				}
+			}
+		}
+		gs = next
+	}
+	return got, nil
+}
+
+// group is some things to ask about in one place.
+type group struct {
+	p   pocket
+	ids []string
+}
+
+// canMany finds out whether this console can be asked about several things at once. r is its answers to manyTest. Having
+// none of something and having some can't both be so.
+func canMany(r []int8) bool {
+	return r[0] >= 0 && r[1] >= 0 && r[0] != r[1] && r[2] >= 0 && (r[2] == 1) == (r[1] == 0 && r[3] == 0)
+}
+
+var manyTest = []string{"hasitem={item=dirt,location=slot.hotbar,quantity=0}", "hasitem={item=dirt,location=slot.hotbar,quantity=1..}",
+	"hasitem=[{item=dirt,location=slot.hotbar,quantity=0},{item=stone,location=slot.hotbar,quantity=0}]", "hasitem={item=stone,location=slot.hotbar,quantity=1..}"}
+
+// outfit is what a player wears and holds, as far as asking can tell, which doesn't include enchantments.
+type outfit struct {
+	id   [wearAll]string
+	slot int // which of the nine is held, or -1
+}
+
+// armour asks what a player has on and in their other hand. It takes a few questions, wherever they are.
+func (q *asker) armour(ctx context.Context, ids []string, many bool, step func(string, int)) (o outfit, err error) {
+	o.slot = -1
+	var want []group
+	for i, loc := range wornAt {
+		if l := wearable(ids, i); len(l) > 0 {
+			want = append(want, group{pocket{fmt.Sprint(i), loc, 1}, l})
+		}
+	}
+	got, err := q.batch(ctx, want, many, "Seeing what they wear", step)
+	for _, h := range got {
+		o.id[h.p.id[0]-'0'] = h.id
+	}
+	return o, err
+}
+
+// find does the looking. With only one thing to look for, what they wear is left out.
+func (q *asker) find(ctx context.Context, ids []string, ender bool, step func(string, int)) ([]gear, *outfit, error) {
+	places := pocketsAll[:2]
+	if ender {
+		places = pocketsAll
+	}
+	r, err := q.all(ctx, append([]string{"lm=0"}, manyTest...))
+	if err != nil {
+		return nil, nil, err
+	}
+	if r[0] != 1 {
+		done := q.aloud(ctx)
+		defer done()
+		v, err := q.one(ctx, "lm=0")
+		switch {
+		case err != nil:
+			return nil, nil, err
+		case v < 0:
+			return nil, nil, errMum
+		case v != 1:
+			return nil, nil, errors.New("The game can't find that player just now. If they've died or are still loading in, try again in a moment.")
+		}
+		joinTrace.see("asking quietly about what a player carries doesn't work here, so asking the other way")
+		if n, ok := q.level(ctx); ok {
+			q.lv = n
+		}
+		if r, err = q.all(ctx, append([]string{"lm=0"}, manyTest...)); err != nil {
+			return nil, nil, err
+		}
+	}
+	if r = r[1:]; r[1] < 0 {
+		return nil, nil, errMum
+	}
+	many := canMany(r)
+	// What do they have, and what do they wear? The two are asked together, as neither needs the other.
+	var want []group
+	for _, p := range places {
+		want = append(want, group{p, ids})
+	}
+	var on *outfit
+	if len(ids) > 1 {
+		on = &outfit{slot: -1}
+		for i, loc := range wornAt {
+			if l := wearable(ids, i); len(l) > 0 {
+				want = append(want, group{pocket{fmt.Sprint(i), loc, 1}, l})
+			}
+		}
+	}
+	all, err := q.batch(ctx, want, many && len(ids) > 1, "Looking for what they have", step)
+	if err != nil {
+		return nil, nil, err
+	}
+	var got []have
+	for _, h := range all {
+		if h.p.id[0] <= '9' {
+			on.id[h.p.id[0]-'0'] = h.id
+		} else {
+			got = append(got, h)
+		}
+	}
+	// Which places? And which of what's in the hotbar is in their hand?
 	type cell struct {
 		have
 		slot, lo, hi int
@@ -590,13 +634,27 @@ func (q *asker) find(ctx context.Context, ids []string, ender bool, step func(st
 			what = append(what, fmt.Sprintf("hasitem={item=%s,location=%s,slot=%d}", h.id, h.p.loc, n))
 		}
 	}
+	n := len(what)
+	if on != nil {
+		for _, h := range got {
+			if h.p.id == "hotbar" {
+				cells = append(cells, cell{have: h, slot: -1})
+				what = append(what, fmt.Sprintf("hasitem={item=%s,location=%s}", h.id, wornAt[wearHand]))
+			}
+		}
+	}
 	step("Seeing which slots", len(what))
 	if r, err = q.all(ctx, what); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	n := 0
+	for i := n; i < len(r); i++ {
+		if r[i] == 1 {
+			on.id[wearHand] = cells[i].id
+		}
+	}
+	keep := cells[:0]
 	taken := map[string]bool{}
-	for i, v := range r {
+	for i, v := range r[:n] {
 		c := cells[i]
 		if k := fmt.Sprint(c.p.id, c.slot); v == 1 && !taken[k] {
 			taken[k] = true
@@ -604,50 +662,54 @@ func (q *asker) find(ctx context.Context, ids []string, ender bool, step func(st
 			if single(c.id) {
 				c.hi = 2
 			}
-			cells[n] = c
-			n++
+			keep = append(keep, c)
 		}
 	}
-	cells = cells[:n]
-	// And how many? A full stack is the likeliest, and then one, so those are tried first.
-	for round := 0; ; round++ {
-		var at []int
-		var mid []int
-		what = what[:0]
+	cells = keep
+	// And how many? Asking for several amounts at once takes two goes, where halving would take seven.
+	for round := range 2 {
+		var at, mark []int
+		what = nil
 		for i, c := range cells {
-			if c.hi-c.lo < 2 {
-				continue
+			var l []int
+			if round == 0 && c.hi == 65 {
+				l = []int{2, 9, 17, 25, 33, 41, 49, 57, 64}
+			} else if round == 1 {
+				for m := c.lo + 1; m < c.hi; m++ {
+					l = append(l, m)
+				}
 			}
-			m := (c.lo + c.hi) / 2
-			switch {
-			case round == 0:
-				m = 64
-			case round == 1 && c.lo == 1:
-				m = 2
-			case round == 2 && c.lo == 2 && c.hi == 64:
-				m = 17
+			for _, m := range l {
+				at, mark = append(at, i), append(mark, m)
+				what = append(what, fmt.Sprintf("hasitem={item=%s,location=%s,slot=%d,quantity=%d..}", c.id, c.p.loc, c.slot, m))
 			}
-			at, mid = append(at, i), append(mid, m)
-			what = append(what, fmt.Sprintf("hasitem={item=%s,location=%s,slot=%d,quantity=%d..}", c.id, c.p.loc, c.slot, m))
 		}
 		if len(what) == 0 {
-			break
+			continue
 		}
 		step("Counting", len(what))
 		if r, err = q.all(ctx, what); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		for j, i := range at {
 			if r[j] == 1 {
-				cells[i].lo = mid[j]
+				cells[i].lo = max(cells[i].lo, mark[j])
 			} else {
-				cells[i].hi = mid[j]
+				cells[i].hi = min(cells[i].hi, mark[j])
 			}
 		}
 	}
 	out := []gear{}
+	held := 0
 	for _, c := range cells {
 		out = append(out, gear{ID: c.id, Name: title(c.id), N: c.lo, Where: c.p.id, Slot: c.slot})
+		if on != nil && c.p.id == "hotbar" && c.id == on.id[wearHand] {
+			on.slot = c.slot
+			held++
+		}
 	}
-	return out, nil
+	if held > 1 { // several stacks of it, so there's no telling which
+		on.slot = -1
+	}
+	return out, on, nil
 }

@@ -40,6 +40,7 @@ type gear struct {
 	Label string `json:"label,omitempty"` // a name given to it on an anvil
 	Where string `json:"where,omitempty"` // which part of what they carry it's in
 	Slot  int    `json:"slot"`
+	Far   bool   `json:"far,omitempty"` // it was asked about from a distance, so there's no knowing if it's enchanted
 	dye   uint32
 }
 
@@ -68,6 +69,7 @@ type body struct {
 	wear     [wearAll]*gear
 	wearVer  int
 	seen     time.Time // when what they wear was last told
+	dressed  time.Time // when the console last showed their armour
 	slot     int       // which of the nine they're holding, -1 if not known
 	health   float32
 	hearts   float32 // the most they can have, 0 if health has never been told
@@ -89,6 +91,9 @@ type bodies struct {
 	mu     sync.Mutex
 	by     map[string]*body
 	items  map[int32]string // the game's numbers for items
+	away   sync.Mutex       // held while the builder is visiting a player
+	outfit []string         // everything that can be worn, once that's been worked out
+	many   int              // whether the console can be asked about several things at once: 1 yes, 2 no, 0 not known
 	look   string           // how the last finished look in a bag went
 	lookAt time.Time
 	told   map[string]bool // kinds of reply that are in the report already
@@ -220,7 +225,7 @@ func (l *live) meet(pk packet.Packet) {
 			defer f.mu.Unlock()
 			p := f.get(n)
 			p.wear[wearHead], p.wear[wearChest], p.wear[wearLegs], p.wear[wearFeet] = l.gearOf(k.Helmet), l.gearOf(k.Chestplate), l.gearOf(k.Leggings), l.gearOf(k.Boots)
-			p.seen = time.Now()
+			p.seen, p.dressed = time.Now(), time.Now()
 			p.wearVer++
 		}
 	case *packet.MobEquipment:
@@ -356,10 +361,15 @@ func (s *studio) learn() {
 	type want struct {
 		name       string
 		mode, seek bool
+		far        bool
 	}
 	var l2 []want
 	l.mu.Lock()
 	who := l.whereabouts()
+	near := map[string]bool{}
+	for _, p := range l.people {
+		near[p.Name] = true
+	}
 	l.mu.Unlock()
 	l.folk.mu.Lock()
 	for _, w := range who {
@@ -368,7 +378,7 @@ func (s *studio) learn() {
 			continue
 		}
 		p.asking = true
-		l2 = append(l2, want{w.Name, p.mode < 0 || time.Since(p.modeAt) > 30*time.Second, w.at.IsZero() || time.Since(w.at) > staleAfter})
+		l2 = append(l2, want{w.Name, p.mode < 0 || time.Since(p.modeAt) > 30*time.Second, w.at.IsZero() || time.Since(w.at) > staleAfter, !near[w.Name]})
 	}
 	l.folk.mu.Unlock()
 	for _, w := range l2 {
@@ -387,8 +397,15 @@ func (s *studio) learn() {
 			if w.seek {
 				place = q.dimension(ctx)
 			}
+			var on *outfit
+			if w.far && lok { // the console doesn't show what they wear, so ask
+				on = l.wornBy(ctx, q)
+			}
 			l.folk.mu.Lock()
 			p := l.folk.get(w.name)
+			if on != nil {
+				p.wearing(on, false)
+			}
 			p.asking, p.asked = false, time.Now()
 			if lok {
 				p.level = lv
@@ -424,7 +441,7 @@ func (s *studio) playersGet(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.mu.Lock()
-		s.shyNew = false
+		s.lost = false
 		s.mu.Unlock()
 		go s.learn()
 		_ = json.NewEncoder(w).Encode(map[string]any{"joined": true, "players": l.roster(q.Get("name"))})
@@ -489,4 +506,34 @@ func (s *studio) playersPost(w http.ResponseWriter, r *http.Request) {
 		v["error"] = friendly(err)
 	}
 	_ = json.NewEncoder(w).Encode(v)
+}
+
+// wornBy asks what a player out of sight has on, apart from what's in their hand. It gives nil if the console won't say.
+func (l *live) wornBy(ctx context.Context, q *asker) *outfit {
+	l.folk.mu.Lock()
+	ids, many := l.folk.outfit, l.folk.many
+	l.folk.mu.Unlock()
+	if ids == nil {
+		all := l.itemIDs()
+		for i := range wornAt {
+			ids = append(ids, wearable(all, i)...)
+		}
+	}
+	if many == 0 {
+		r, err := q.all(ctx, manyTest)
+		if err != nil || r[1] < 0 {
+			return nil
+		}
+		if many = 2; canMany(r) {
+			many = 1
+		}
+	}
+	l.folk.mu.Lock()
+	l.folk.outfit, l.folk.many = ids, many
+	l.folk.mu.Unlock()
+	o, err := q.armour(ctx, ids, many == 1, func(string, int) {})
+	if err != nil {
+		return nil
+	}
+	return &o
 }

@@ -68,6 +68,8 @@ func (h *fakeXbox) dress(c *minecraft.Conn) {
 			"slot.hotbar":     {0: {"diamond_axe", 1}, 1: {"iron_sword", 1}, 2: {"torch", 37}, 4: {"bread", 12}, 8: {"oak_planks", 64}},
 			"slot.inventory":  {0: {"cobblestone", 64}, 1: {"cobblestone", 64}, 2: {"cobblestone", 9}, 7: {"diamond", 23}, 13: {"golden_apple", 2}, 26: {"water_bucket", 1}},
 			"slot.enderchest": {5: {"emerald", 41}},
+
+			"slot.armor.head": {0: {"iron_helmet", 1}}, "slot.armor.chest": {0: {"diamond_chestplate", 1}}, "slot.armor.feet": {0: {"diamond_boots", 1}}, "slot.weapon.mainhand": {0: {"diamond_axe", 1}},
 		}
 	}
 	_ = c.WritePacket(&packet.PlayerList{Entries: []protocol.PlayerListEntry{{UUID: oneID, EntityUniqueID: 7, Username: "Player One", BuildPlatform: 13, Host: true, Skin: testSkin()}}})
@@ -218,14 +220,11 @@ type seenPlayer struct {
 
 // TestPlayers lists the players, with what they wear, and reads what one of them carries.
 func TestPlayers(t *testing.T) {
-	for _, way := range []string{"", "plain", "curt", "strict"} {
+	for _, way := range []string{"", "plain", "curt"} {
 		t.Run("a console that's "+way, func(t *testing.T) {
 			h := startHost(t)
 			h.flatten(40)
 			h.land, h.asks, h.plain, h.curt = true, "feet", way == "plain", way == "curt"
-			if way == "strict" { // drops anyone who sends what a player's game wouldn't
-				h.touchy = func(c string, n int) bool { return len(c) > 256 || n > 60 }
-			}
 			h.player = [3]float32{10.5, -60, 10.5}
 			s := testStudio(t, h)
 			var p seenPlayer
@@ -274,8 +273,10 @@ func TestPlayers(t *testing.T) {
 			same := func() {
 				t.Helper()
 				n := 0
-				for _, l := range h.bag {
-					n += len(l)
+				for k, l := range h.bag {
+					if !strings.HasPrefix(k, "slot.armor") && !strings.HasPrefix(k, "slot.weapon") {
+						n += len(l)
+					}
 				}
 				if len(p.Bag.Items) != n {
 					t.Errorf("found %d stacks, not %d: %+v", len(p.Bag.Items), n, p.Bag.Items)
@@ -414,74 +415,110 @@ func TestIcons(t *testing.T) {
 	}
 }
 
-// TestDropped has a console that drops the builder when he looks in a bag. He should go more carefully the next time, and
-// give up after that, until there's a newer MapDrop.
-func TestDropped(t *testing.T) {
+// TestFarOff looks at a player who's out of the builder's sight: what they wear can be asked about from anywhere, and he
+// pops over for the enchantments, then goes back.
+func TestFarOff(t *testing.T) {
 	h := startHost(t)
 	h.flatten(40)
-	h.land, h.asks = true, "feet"
-	h.player = [3]float32{10.5, -60, 10.5}
-	h.touchy = func(c string, _ int) bool { return strings.Contains(c, "hasitem=[") }
+	h.land, h.asks, h.sight = true, "feet", 60
+	h.player = [3]float32{400.5, -60, 10.5}
 	s := testStudio(t, h)
-	time.Sleep(500 * time.Millisecond)
-	if err := s.lookIn("Player One", false, ""); err != nil {
-		t.Fatal(err)
+	l := s.a.bot.live
+	for i := 0; i < 100 && !l.near("Player One"); i++ {
+		time.Sleep(50 * time.Millisecond)
 	}
-	for i := 0; s.a.bot.Err() == nil || !s.dropped(); i++ {
-		if i > 200 {
-			t.Fatal("not dropped")
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	if s.conf.Shy != 1 || !strings.Contains(s.conf.ShyWhy, "longest") {
-		t.Fatal(s.conf.Shy, s.conf.ShyWhy)
-	}
-	t.Log(s.conf.ShyWhy)
-}
-
-func (s *studio) dropped() bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.conf.Shy > 0
-}
-
-// TestCareful looks in a bag after the builder has been dropped for it once, on a console that would drop him again for
-// asking about several things at once or quickly. After twice, he leaves it alone until there's a newer MapDrop.
-func TestCareful(t *testing.T) {
-	h := startHost(t)
-	h.flatten(40)
-	h.land, h.asks = true, "feet"
-	h.player = [3]float32{10.5, -60, 10.5}
-	h.touchy = func(c string, n int) bool { return strings.Contains(c, "hasitem=[") || n > 20 }
-	s := testStudio(t, h)
-	s.conf.Shy, s.conf.ShyIn = 1, version
-	time.Sleep(500 * time.Millisecond)
-	if err := s.lookIn("Player One", false, ""); err != nil {
-		t.Fatal(err)
+	h.mu.Lock()
+	h.away = true
+	_ = h.guest.WritePacket(&packet.RemoveActor{EntityUniqueID: 7})
+	h.mu.Unlock()
+	time.Sleep(300 * time.Millisecond)
+	l.folk.mu.Lock() // nothing is remembered from when they were near
+	delete(l.folk.by, "Player One")
+	l.folk.mu.Unlock()
+	from := l.where()
+	var v struct{ Players []seenPlayer }
+	get := func() seenPlayer {
+		v.Players = nil
+		s.getJSON(t, "/w/players?name=Player+One", &v)
+		return v.Players[0]
 	}
 	began := time.Now()
-	var l struct{ Players []seenPlayer }
-	for {
+	for get().Wear[wearChest] == nil {
+		if time.Since(began) > 8*time.Second {
+			t.Fatalf("never learnt what they wear: %+v", get())
+		}
 		time.Sleep(50 * time.Millisecond)
-		if s.getJSON(t, "/w/players?name=Player+One", &l); len(l.Players) != 1 {
-			t.Fatal("dropped again: ", s.conf.ShyWhy)
+	}
+	p := get()
+	if p.Near || !p.Wear[wearChest].Far || p.Wear[wearChest].ID != "diamond_chestplate" || p.Wear[wearLegs] != nil || p.Wear[wearHead].ID != "iron_helmet" || p.Wear[wearChest].Ench != nil {
+		t.Errorf("from afar: %+v", p)
+	}
+	t.Logf("armour from afar after %.1f s", time.Since(began).Seconds())
+	if err := s.lookIn("Player One", true, ""); err != nil {
+		t.Fatal(err)
+	}
+	began = time.Now()
+	for get().Bag.Busy {
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Logf("everything in %.1f s", time.Since(began).Seconds())
+	p = get()
+	if c := p.Wear[wearChest]; c == nil || c.Far || len(c.Ench) != 2 || p.Wear[wearHand] == nil || len(p.Wear[wearHand].Ench) != 2 || p.Bag.Error != "" || len(p.Bag.Items) != 12 {
+		t.Errorf("after a visit: %d %q %+v %+v", len(p.Bag.Items), p.Bag.Error, c, p.Wear[wearHand])
+	}
+	time.Sleep(300 * time.Millisecond)
+	from[1] = 101.62 // the console hadn't said how high he came in
+	if d := l.where().Sub(from); d.Len() > 1 {
+		t.Error("he didn't go back:", l.where(), from)
+	}
+	// Off to somewhere he can't see: he stays put, and what's known is still right.
+	h.mu.Lock()
+	h.nowhere = true
+	h.mu.Unlock()
+	if err := s.lookIn("Player One", true, ""); err != nil {
+		t.Fatal(err)
+	}
+	for get().Bag.Busy {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if p = get(); p.Wear[wearHand] == nil || p.Wear[wearHand].ID != "diamond_axe" || len(p.Bag.Items) != 12 {
+		t.Errorf("without a visit: %+v", p)
+	}
+}
+
+// TestRiding has a player get in a minecart. The console then only says where the cart is.
+func TestRiding(t *testing.T) {
+	h := startHost(t)
+	h.flatten(40)
+	h.land = true
+	h.player = [3]float32{10.5, -60, 10.5}
+	s := testStudio(t, h)
+	at := func() (x float32) {
+		for _, p := range s.a.bot.live.pins()["players"].([]map[string]any) {
+			if p["name"] == "Player One" {
+				x = p["x"].(float32)
+			}
 		}
-		if !l.Players[0].Bag.Busy {
-			break
-		}
+		return
 	}
-	n := len(h.bag["slot.hotbar"]) + len(h.bag["slot.inventory"])
-	if b := l.Players[0].Bag; b.Error != "" || len(b.Items) != n {
-		t.Error(b.Error, len(b.Items), "stacks, not", n)
+	for i := 0; i < 100 && !s.a.bot.live.near("Player One"); i++ {
+		time.Sleep(50 * time.Millisecond)
 	}
-	t.Logf("%.0f s", time.Since(began).Seconds())
-	s.conf.Shy = 2
-	if err := s.lookIn("Player One", false, ""); err == nil {
-		t.Error("tried a third time")
+	g := h.guest
+	_ = g.WritePacket(&packet.AddActor{EntityUniqueID: 900, EntityRuntimeID: 900, EntityType: "minecraft:minecart", Position: [3]float32{12, -60, 10}})
+	_ = g.WritePacket(&packet.SetActorLink{EntityLink: protocol.EntityLink{RiddenEntityUniqueID: 900, RiderEntityUniqueID: 7, Type: protocol.EntityLinkRider}})
+	for i := range 10 {
+		_ = g.WritePacket(&packet.MoveActorDelta{EntityRuntimeID: 900, PositionX: protocol.Option(float32(20 + 8*i))})
+		time.Sleep(60 * time.Millisecond)
 	}
-	s.conf.ShyIn = "0.1"
-	if err := s.lookIn("Player One", false, "dirt"); err != nil {
-		t.Error("a newer MapDrop still won't try:", err)
+	time.Sleep(150 * time.Millisecond)
+	if at() != 92 {
+		t.Error("riding, but still at", at())
 	}
-	time.Sleep(time.Second)
+	_ = g.WritePacket(&packet.SetActorLink{EntityLink: protocol.EntityLink{RiddenEntityUniqueID: 900, RiderEntityUniqueID: 7, Type: protocol.EntityLinkRemove}})
+	_ = g.WritePacket(&packet.MoveActorDelta{EntityRuntimeID: 900, PositionX: protocol.Option(float32(300))})
+	time.Sleep(200 * time.Millisecond)
+	if at() != 92 {
+		t.Error("got off, but went on to", at())
+	}
 }

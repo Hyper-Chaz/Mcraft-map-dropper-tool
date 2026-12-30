@@ -3,24 +3,28 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/go-gl/mathgl/mgl32"
+	"github.com/sandertv/gophertunnel/minecraft/protocol"
 )
 
 // The console only tells the builder where players are while they're near enough for him to see. Farther off, it says
 // they've gone and nothing more until one of them comes back into range. So the builder asks after anyone he can't see.
 
 const (
-	staleAfter = 7 * time.Second // a place heard about longer ago than this is only where they were last seen
-	askEvery   = 2 * time.Second
-	stillAfter = 6 * time.Second  // someone in sight who hasn't moved for this long is checked on now and then
-	calmAsk    = 10 * time.Second // how seldom someone who stays put is asked about
-	loudAsk    = time.Minute      // the same, if asking shows up in the players' chat
+	staleAfter = 7 * time.Second         // a place heard about longer ago than this is only where they were last seen
+	askEvery   = 400 * time.Millisecond  // how often someone on the move is asked about
+	stillAfter = 1500 * time.Millisecond // someone in sight who hasn't moved for this long is checked on
+	calmAsk    = 2 * time.Second         // how seldom someone who stays put is asked about
+	loudAsk    = time.Minute             // the same, if asking shows up in the players' chat
 )
 
 type person struct {
@@ -93,117 +97,195 @@ func (l *live) whereabouts() []person {
 	return out
 }
 
-// follow asks the game where players out of the builder's sight are, while someone is looking at the app.
+// follow asks the game where players are, while someone is looking at the app: anyone out of the builder's sight, and now
+// and then those in sight who don't seem to have moved, as the console can stop telling him about them. Everyone is asked
+// about at the same time, so one slow answer doesn't hold up the rest.
 func (l *live) follow(ctx context.Context, bot *Bot) {
-	wait, told := askEvery, map[string]bool{}
 	type turn struct {
-		next time.Time
-		gap  time.Duration
-		pos  mgl32.Vec3
+		next   time.Time
+		gap    time.Duration
+		pos    mgl32.Vec3
+		asking bool
 	}
-	turns := map[string]*turn{} // someone who stays put is asked about less and less
-	// Players who are Operators see the replies to commands that work, and one line every few seconds buries their chat. So
-	// ask in a way that comes to nothing: a player can't be standing in a barrier, and the game says no and where.
-	quiet, misses := true, 0
+	var mu sync.Mutex // for everything below, which the answers change
+	turns := map[string]*turn{}
+	told := map[string]bool{}
+	// Players who are Operators see the replies to commands that work, and one line after another buries their chat. So ask
+	// in a way that comes to nothing: a player can't be standing in a barrier, and the game says no and where.
+	quiet, misses, rest := true, 0, time.Time{}
 	tell := func(k, s string) { // once each, for the report
 		if !told[k] {
 			told[k] = true
 			joinTrace.see(s)
 		}
 	}
-	for n := 0; ; n++ {
+	ask := func(name string, t *turn, slow bool) {
+		mu.Lock()
+		what := map[bool]string{true: "barrier", false: "air"}[quiet]
+		was, asked := quiet, time.Now()
+		mu.Unlock()
+		// Checking the block at their feet changes nothing, and its reply says where that is. rm keeps it to this dimension.
+		r, err := bot.Do(ctx, fmt.Sprintf(`/execute at @a[name="%s",rm=0] run testforblock ~ ~ ~ %s`, strings.ReplaceAll(name, `"`, ""), what), 2*time.Second)
+		pos, ok := feet(r)
+		mu.Lock()
+		defer mu.Unlock()
+		t.asking = false
+		tell("one"+strconv.FormatBool(ok), fmt.Sprintf("asked where a player is: %q, found %v, %v", r.message, ok, err))
+		if err != nil && !errors.Is(err, errNoReply) || err == nil && judge(r) == vStop { // not an Operator, so leave it a while
+			rest = time.Now().Add(15 * time.Second)
+			return
+		}
+		if was && quiet && !ok && err == nil && judge(r) != vSlow && !strings.HasSuffix(r.message, "noTargetMatch") {
+			if misses++; misses >= 2 { // this console doesn't say where
+				quiet = false
+				tell("loud", fmt.Sprintf("asking quietly gave %q %q, so asking the other way", r.message, r.params))
+			}
+		}
+		most, least := calmAsk, askEvery
+		if !quiet {
+			most, least = loudAsk, 2*time.Second
+		}
+		if slow { // a build is going on, and it comes first
+			least = time.Second
+		}
+		if d := t.pos.Sub(pos); !ok || d.Dot(d) < .3 {
+			t.gap = min(max(t.gap, least)*3/2, most)
+		} else {
+			t.gap = least
+		}
+		t.next = time.Now().Add(t.gap)
+		if ok {
+			t.pos = pos
+			l.mu.Lock()
+			l.found(name, pos, asked)
+			l.mu.Unlock()
+		}
+	}
+	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(wait):
+		case <-time.After(100 * time.Millisecond):
 		}
-		wait = askEvery
 		l.mu.Lock()
 		var who []string
-		if l.held == 0 && !l.off && l.focus == nil && time.Since(l.looked) < 4*time.Second {
+		slow := l.held > 0 || l.focus != nil
+		if !l.off && time.Since(l.looked) < 4*time.Second {
 			near := map[string]*person{}
 			for _, p := range l.people {
 				near[p.Name] = p
 			}
 			for _, p := range l.whereabouts() {
-				if t := turns[p.Name]; t != nil && time.Now().Before(t.next) {
-					continue
-				}
-				if q := near[p.Name]; q == nil || n%4 == 0 && time.Since(q.at) > stillAfter {
+				if q := near[p.Name]; q == nil || time.Since(q.at) > stillAfter {
 					who = append(who, p.Name)
 				}
 			}
 		}
 		all, dim := l.can("querytarget"), l.dim
 		l.mu.Unlock()
-		if len(who) == 0 {
+		mu.Lock()
+		now := time.Now()
+		if now.Before(rest) || len(who) == 0 {
+			mu.Unlock()
 			continue
 		}
-		who = who[:min(len(who), 8)]
-		if all {
-			r, err := bot.Do(ctx, fmt.Sprintf(`/querytarget @a[name=!"%s"]`, bot.Name()), 5*time.Second)
-			got := targets(r)
-			tell("all", fmt.Sprintf("asked where players are: %q, %d found, %v", r.message, len(got), err))
-			if len(got) > 0 {
-				l.mu.Lock()
-				for u, t := range got {
-					if t.dim == dim {
-						l.found(l.names[u], t.pos)
-					}
-				}
-				l.mu.Unlock()
-				continue
+		var due []string
+		for _, n := range who[:min(len(who), 16)] {
+			t := turns[n]
+			if t == nil {
+				t = &turn{}
+				turns[n] = t
+			}
+			if !t.asking && !now.Before(t.next) {
+				due = append(due, n)
 			}
 		}
-		for _, name := range who {
-			// Checking the block at their feet changes nothing, and its reply says where that is. rm keeps it to this dimension.
-			ask := func(what string) (result, error) {
-				return bot.Do(ctx, fmt.Sprintf(`/execute at @a[name="%s",rm=0] run testforblock ~ ~ ~ %s`, strings.ReplaceAll(name, `"`, ""), what), 5*time.Second)
+		if !all {
+			for _, n := range due {
+				t := turns[n]
+				t.asking = true
+				go ask(n, t, slow)
 			}
-			what := map[bool]string{true: "barrier", false: "air"}[quiet]
-			r, err := ask(what)
-			pos, ok := feet(r)
-			if quiet && !ok && err == nil && judge(r) != vStop && !strings.HasSuffix(r.message, "noTargetMatch") {
-				if misses++; misses >= 2 { // this console doesn't say where
-					quiet = false
-					tell("loud", fmt.Sprintf("asking quietly gave %q %q, so asking the other way", r.message, r.params))
+		}
+		mu.Unlock()
+		if all && len(due) > 0 {
+			asked := time.Now()
+			r, err := bot.Do(ctx, fmt.Sprintf(`/querytarget @a[name=!"%s"]`, bot.Name()), 2*time.Second)
+			got := targets(r)
+			mu.Lock()
+			tell("all", fmt.Sprintf("asked where players are: %q, %d found, %v", r.message, len(got), err))
+			for _, n := range due {
+				if t := turns[n]; len(got) > 0 {
+					t.next = time.Now().Add(map[bool]time.Duration{true: time.Second, false: askEvery}[slow])
+				} else {
+					t.asking = true
+					go ask(n, t, slow)
 				}
 			}
-			t := turns[name]
-			if t == nil {
-				t = &turn{gap: askEvery}
-				turns[name] = t
+			mu.Unlock()
+			l.mu.Lock()
+			for u, t := range got {
+				if t.dim == dim {
+					l.found(l.names[u], t.pos, asked)
+				}
 			}
-			if d := t.pos.Sub(pos); ok && d.Dot(d) < 2 {
-				t.gap = min(t.gap*2, map[bool]time.Duration{true: calmAsk, false: loudAsk}[quiet])
-			} else {
-				t.gap = askEvery
-			}
-			if ok {
-				t.pos = pos
-			}
-			t.next = time.Now().Add(t.gap - askEvery/2)
-			tell("one"+strconv.FormatBool(ok), fmt.Sprintf("asked where a player is: %q, found %v, %v", r.message, ok, err))
-			if err != nil || judge(r) == vStop { // not an Operator, or not answering, so leave it a while
-				wait = 15 * time.Second
-				break
-			}
-			if ok {
-				l.mu.Lock()
-				l.found(name, pos)
-				l.mu.Unlock()
+			l.mu.Unlock()
+		}
+	}
+}
+
+// rode notes a player getting on or off something. A console says where a horse, a boat or a minecart goes, but not where
+// its rider does.
+func (l *live) rode(k protocol.EntityLink) {
+	if l.rides == nil {
+		l.rides = map[int64]int64{}
+	}
+	if k.Type == protocol.EntityLinkRemove {
+		delete(l.rides, k.RiderEntityUniqueID)
+	} else {
+		l.rides[k.RiderEntityUniqueID] = k.RiddenEntityUniqueID
+	}
+}
+
+// carried moves whoever is riding something to where it is now.
+func (l *live) carried(unique int64, pos mgl32.Vec3) {
+	for rider, r := range l.rides {
+		if r != unique {
+			continue
+		}
+		for _, p := range l.people {
+			if p.unique == rider {
+				p.Pos, p.at = pos, time.Now()
 			}
 		}
 	}
 }
 
+// pins lists the players and the builder, for moving their pins on the map. It's asked for several times a second.
+func (l *live) pins() map[string]any {
+	me := l.where()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.looked = time.Now()
+	out := []map[string]any{}
+	for _, p := range l.whereabouts() {
+		if !p.at.IsZero() {
+			out = append(out, map[string]any{"name": p.Name, "x": p.Pos[0], "y": p.Pos[1], "z": p.Pos[2], "old": time.Since(p.at) > staleAfter})
+		}
+	}
+	return map[string]any{"id": l.id, "me": [3]float32{me[0], me[1] - 1.62, me[2]}, "players": out}
+}
+
 // found is told where the game says a player is.
-func (l *live) found(name string, pos mgl32.Vec3) {
-	if name == "" {
-		return
+func (l *live) found(name string, pos mgl32.Vec3, asked time.Time) {
+	if !slices.ContainsFunc(l.whereabouts(), func(p person) bool { return p.Name == name }) {
+		return // they've left since
 	}
 	for _, p := range l.people {
 		if p.Name == name {
+			if p.at.After(asked) { // the console has said since
+				return
+			}
 			if d := p.Pos.Sub(pos); d[0]*d[0]+d[2]*d[2] > 9 { // it's stopped being told about them
 				p.Pos = pos
 			}

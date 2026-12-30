@@ -138,15 +138,12 @@ func (a *app) watchOver(b *Bot) {
 	look, ago := b.live.lastLook()
 	s := fmt.Sprintf("The console dropped Brickie after %.0f s, while %s. The reason given was: %v\n%d commands in the last few seconds and %d in the 10 before, longest %d, %d without an answer.", time.Since(since).Seconds(), doing, err, n, was, long, waiting)
 	if look != "" {
-		s += fmt.Sprintf("\nHe finished looking in a bag %.0f s before: %s", ago.Seconds(), look)
+		s += fmt.Sprintf("\nHe last looked in a bag %.0f s before: %s", ago.Seconds(), look)
 	}
 	a.box(s + "\nThe last ones were:\n" + strings.Join(l, "\n"))
-	if look != "" && ago < 20*time.Second { // it came just after a look, so be careful with the next one
+	if look != "" && ago < 20*time.Second { // the Players screen says so
 		a.studio.mu.Lock()
-		if c := &a.studio.conf; !a.studio.shyNew {
-			c.Shy, c.ShyIn, a.studio.shyNew = c.Shy+1, version, true
-			a.studio.saveConf()
-		}
+		a.studio.lost = true
 		a.studio.mu.Unlock()
 	}
 }

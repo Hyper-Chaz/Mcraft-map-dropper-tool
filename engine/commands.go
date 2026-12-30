@@ -65,6 +65,9 @@ func (l *live) watch(pk packet.Packet) {
 		name(k.EntityMetadata, t)
 		l.mu.Lock()
 		g.things[k.EntityRuntimeID] = t
+		for _, e := range k.EntityLinks {
+			l.rode(e)
+		}
 		l.mu.Unlock()
 	case *packet.AddItemActor:
 		l.mu.Lock()
@@ -82,6 +85,7 @@ func (l *live) watch(pk packet.Packet) {
 		l.mu.Lock()
 		if t := g.things[k.EntityRuntimeID]; t != nil {
 			t.Pos = k.Position
+			l.carried(t.unique, t.Pos)
 		}
 		l.mu.Unlock()
 	case *packet.MoveActorDelta:
@@ -92,6 +96,7 @@ func (l *live) watch(pk packet.Packet) {
 					t.Pos[i] = v
 				}
 			}
+			l.carried(t.unique, t.Pos)
 		}
 		l.mu.Unlock()
 	case *packet.SetActorData:
@@ -503,8 +508,8 @@ func (s *studio) command(ctx context.Context, lines []string) ([]said, error) {
 		if c == "" || c == "/" {
 			return nil, errors.New("There's nothing to send.")
 		}
-		if len(c) > longest {
-			return nil, errors.New("That command is too long. Minecraft takes up to 512 characters.")
+		if len(c) > 2000 {
+			return nil, errors.New("That command is too long.")
 		}
 		if !strings.HasPrefix(c, "/") {
 			c = "/" + c

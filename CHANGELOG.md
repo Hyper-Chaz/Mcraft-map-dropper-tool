@@ -1,5 +1,13 @@
 # Changes
 
+## 0.16.8
+
+- **Looking in a bag is fast again, and shows more.** One tap now reads the hotbar, backpack, ender chest, armour and both hands. The slow way of asking from the last two versions is gone.
+- **Brickie doesn't have to be near a player any more.** What they wear, hold and carry can be read from anywhere. For enchantments, health and effects he pops over to them, looks from above, and goes back to where he was. He won't do that during a build.
+- **Players move smoothly on the Live Map.** Their pins update several times a second and glide along, instead of jumping every few seconds. Someone far from Brickie is checked on about twice a second while they're on the move.
+- **Pins follow players who are riding.** A pin used to stay where the player got into a minecart, boat or onto a horse.
+- **Pins keep moving during a build.** They used to stop for players out of Brickie's sight until the build had finished.
+
 ## 0.16.7
 
 - **Copy a report now says why Brickie left.** If he leaves without being asked to, MapDrop writes down the reason the console gave, what he was doing, and whether it was MapDrop itself that stopped. It's kept even if you join again or close the app, and leaves out players' names and messages.

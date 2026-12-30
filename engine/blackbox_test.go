@@ -34,7 +34,7 @@ func TestBlackBox(t *testing.T) {
 	}
 	r := s.a.boxReport()
 	t.Log("\n" + r)
-	for _, w := range []string{"The console dropped Brickie", "finished looking in a bag", "hasitem", "/tell ..."} {
+	for _, w := range []string{"The console dropped Brickie", "last looked in a bag", "hasitem", "/tell ..."} {
 		if !strings.Contains(r, w) {
 			t.Error("doesn't say:", w)
 		}
@@ -43,8 +43,8 @@ func TestBlackBox(t *testing.T) {
 		t.Error("gives away names or messages")
 	}
 	time.Sleep(100 * time.Millisecond)
-	if s.conf.Shy != 1 {
-		t.Error("won't be careful next time")
+	if !s.lost {
+		t.Error("the Players screen won't say so")
 	}
 	if _, err := os.Stat(s.a.boxFile("inside.json")); err == nil {
 		t.Error("still thinks he's in the world")

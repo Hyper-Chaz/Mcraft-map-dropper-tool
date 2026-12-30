@@ -287,7 +287,7 @@ type studio struct {
 	prog      Progress
 	on        bool // a world build is running
 	busy      atomic.Bool
-	shyNew    bool      // the builder has just been dropped for looking in a bag, and the player hasn't joined again since
+	lost      bool      // the console dropped the builder during a look in a bag or just after, and he hasn't joined again since
 	unhushed  time.Time // when the chat was last put back after a look was cut short
 	done      string
 	ask       []string // names of builds that would land on something
@@ -347,9 +347,6 @@ type config struct {
 	Later     string             `json:"later,omitempty"`  // a version the player has said not now to
 	NoNews    bool               `json:"noNews,omitempty"` // don't look for new versions
 	Backed    int64              `json:"backed,omitempty"` // when the last backup was made
-	Shy       int                `json:"shy,omitempty"`    // how many times the console dropped the builder while he looked in a bag
-	ShyIn     string             `json:"shyIn,omitempty"`  // the version of MapDrop that was
-	ShyWhy    string             `json:"shyWhy,omitempty"` // what was going on, for the report
 	Hushed    bool               `json:"hushed,omitempty"` // the game was told to keep command replies out of the chat, and that has to be put back
 }
 

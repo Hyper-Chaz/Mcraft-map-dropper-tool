@@ -27,6 +27,8 @@ func (h *fakeXbox) whereIs(s string) []protocol.CommandOutputMessage {
 	switch {
 	case h.asks == "all" && strings.HasPrefix(s, "/querytarget "):
 		return []protocol.CommandOutputMessage{{Success: true, Message: "commands.querytarget.success", Parameters: []string{fmt.Sprintf(`[{"dimension":0,"position":{"x":%f,"y":%f,"z":%f},"uniqueId":"7","yRot":12.5}]`, p[0], p[1]+1.62, p[2])}}}
+	case h.nowhere && !strings.Contains(s, "hasitem"):
+		return []protocol.CommandOutputMessage{{Message: "commands.generic.noTargetMatch"}}
 	case h.asks == "feet" && strings.Contains(s, `name="Player One"`):
 		f := func(v float32) string { return fmt.Sprint(int(math.Floor(float64(v)))) }
 		if strings.HasSuffix(s, " barrier") {
