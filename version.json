@@ -1,15 +1,14 @@
 {
- "version": "0.16.8",
+ "version": "0.16.9",
  "minecraft": "1.26.70",
  "notes": [
-  "Looking in a bag is fast again, and shows more.",
-  "Brickie doesn't have to be near a player any more.",
-  "Players move smoothly on the Live Map.",
-  "Pins follow players who are riding.",
-  "Pins keep moving during a build."
+  "Thin builds are easy to move.",
+  "Arrows nudge a build one block at a time.",
+  "Pictures show which side is the front.",
+  "The bar shows X and Z while a build is being moved."
  ],
  "apk": {
-  "size": 10564558,
-  "sha256": "ce4c97484c0b1edd0303c91a586ab6e3c2ec986ce413bfee1c1b646ef2c1d280"
+  "size": 10568654,
+  "sha256": "fff517575725b8096a0f5280d298844698fead79f41a7ab591458cfeef33869b"
  }
 }

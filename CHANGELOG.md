@@ -1,5 +1,12 @@
 # Changes
 
+## 0.16.9
+
+- **Thin builds are easy to move.** A picture on a wall is one block thick, so it was almost impossible to get hold of without zooming right in. Now it can be picked by tapping near it, and it has a yellow handle to drag by, however far out the map is.
+- **Arrows nudge a build one block at a time.** They're on the Live Map whenever a build is picked. Hold one down and it goes faster.
+- **Pictures show which side is the front.** A green arrow points out of the side where the picture reads the right way round.
+- **The bar shows X and Z while a build is being moved.**
+
 ## 0.16.8
 
 - **Looking in a bag is fast again, and shows more.** One tap now reads the hotbar, backpack, ender chest, armour and both hands. The slow way of asking from the last two versions is gone.

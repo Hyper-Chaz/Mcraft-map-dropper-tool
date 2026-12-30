@@ -4,7 +4,7 @@ const $=id=>document.getElementById(id),A=window.Android,T=new URLSearchParams(l
 const el=(tag,cls,...kids)=>{const e=document.createElement(tag);if(cls)e.className=cls;for(const k of kids.flat())if(k!=null&&k!==false)e.append(k);return e};
 const btn=(cls,text,f,label)=>{const b=el('button',cls);b.type='button';if(typeof text==='string')b.textContent=text;else b.append(...[].concat(text));b.onclick=f;if(label)b.setAttribute('aria-label',label);return b};
 const svg=d=>{const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('aria-hidden','true');const p=document.createElementNS(s.namespaceURI,'path');p.setAttribute('d',d);s.append(p);return s};
-const I={turn:'M20 11a8 8 0 1 0-2.3 6M20 4v7h-7',cube:'M12 3 4 7.5v9L12 21l8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9',fit:'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',bin:'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13',grow:'M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5',move:'M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3',plus:'M12 5v14M5 12h14',world:'M3 7l6-3 6 3 6-3v13l-6 3-6-3-6 3zM9 4v13M15 7v13',lib:'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',design:'M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3',drop:'M12 3v12M7 10l5 5 5-5M4 20h16',one:'M4 9V4h16v5M4 15v5h16v-5M12 8v8M9 13l3 3 3-3',minus:'M5 12h14',file:'M6 3h8l4 4v14H6zM14 3v4h4',again:'M4 11a8 8 0 1 1 2.3 6M4 4v7h7',save:'M12 4v11M7 11l5 5 5-5M5 20h14',builds:'M4 20V9l5-3v14M9 20V4l6 3v13M15 20V10l5 3v7M3 20h18',more:'M4 7h16M4 12h16M4 17h16',folk:'M8.500 3h7v7h-7zM4 21v-4l3-3h10l3 3v4',back:'M15 5l-7 7 7 7',gear:'M4 7h9M17 7h3M4 17h3M11 17h9M15 4v6M9 14v6',pin:'M12 21s6.5-6 6.5-11a6.5 6.5 0 0 0-13 0c0 5 6.5 11 6.5 11zM12 12.2a2.3 2.3 0 1 0 0-4.6 2.3 2.3 0 0 0 0 4.6z',me:'M12 11.5a3.8 3.8 0 1 0 0-7.6 3.8 3.8 0 0 0 0 7.6zM4.5 20.5c.7-4 3.7-6 7.5-6s6.800 2 7.500 6',put:'M12 3v9M8 8.500l4 4 4-4M4 14v6h16v-6',edit:'M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3',link:'M5 8h14v9H5zM9 21h6M12 17v4',plans:'M4 6h16M4 12h16M4 18h10',set:'M4 7h9M17 7h3M4 17h3M11 17h9M15 4v6M9 14v6',user:'M12 11.500a3.800 3.800 0 1 0 0-7.600 3.800 3.800 0 0 0 0 7.600zM4.500 20.500c.7-4 3.700-6 7.500-6s6.800 2 7.500 6',report:'M6 3h9l4 4v14H6zM9 11h7M9 15h7',help:'M9 9a3 3 0 1 1 4.200 2.700c-.8.4-1.200 1-1.200 1.800v.5M12 17.500h.01'};
+const I={turn:'M20 11a8 8 0 1 0-2.3 6M20 4v7h-7',cube:'M12 3 4 7.5v9L12 21l8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9',up:'M12 20V4M5 11l7-7 7 7',fit:'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',bin:'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13',grow:'M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5',move:'M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3',plus:'M12 5v14M5 12h14',world:'M3 7l6-3 6 3 6-3v13l-6 3-6-3-6 3zM9 4v13M15 7v13',lib:'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',design:'M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3',drop:'M12 3v12M7 10l5 5 5-5M4 20h16',one:'M4 9V4h16v5M4 15v5h16v-5M12 8v8M9 13l3 3 3-3',minus:'M5 12h14',file:'M6 3h8l4 4v14H6zM14 3v4h4',again:'M4 11a8 8 0 1 1 2.3 6M4 4v7h7',save:'M12 4v11M7 11l5 5 5-5M5 20h14',builds:'M4 20V9l5-3v14M9 20V4l6 3v13M15 20V10l5 3v7M3 20h18',more:'M4 7h16M4 12h16M4 17h16',folk:'M8.500 3h7v7h-7zM4 21v-4l3-3h10l3 3v4',back:'M15 5l-7 7 7 7',gear:'M4 7h9M17 7h3M4 17h3M11 17h9M15 4v6M9 14v6',pin:'M12 21s6.5-6 6.5-11a6.5 6.5 0 0 0-13 0c0 5 6.5 11 6.5 11zM12 12.2a2.3 2.3 0 1 0 0-4.6 2.3 2.3 0 0 0 0 4.6z',me:'M12 11.5a3.8 3.8 0 1 0 0-7.6 3.8 3.8 0 0 0 0 7.6zM4.5 20.5c.7-4 3.7-6 7.5-6s6.800 2 7.500 6',put:'M12 3v9M8 8.500l4 4 4-4M4 14v6h16v-6',edit:'M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3',link:'M5 8h14v9H5zM9 21h6M12 17v4',plans:'M4 6h16M4 12h16M4 18h10',set:'M4 7h9M17 7h3M4 17h3M11 17h9M15 4v6M9 14v6',user:'M12 11.500a3.800 3.800 0 1 0 0-7.600 3.800 3.800 0 0 0 0 7.600zM4.500 20.500c.7-4 3.700-6 7.500-6s6.800 2 7.500 6',report:'M6 3h9l4 4v14H6zM9 11h7M9 15h7',help:'M9 9a3 3 0 1 1 4.200 2.700c-.8.4-1.200 1-1.200 1.800v.5M12 17.500h.01'};
 const esc=n=>Number(n).toLocaleString('en-GB'),J=JSON.stringify,hd={'X-Token':T};
 const post=async(p,b,raw)=>{let r;try{r=await fetch(p,{method:'POST',headers:hd,body:raw?b:b===undefined?undefined:J(b)}).then(x=>x.json())}catch(e){r={error:'MapDrop stopped answering. Close the app and open it again.'}}if(r.error)fault(r.error);await poll();return r};
 let W=null,D=null,cat=null,tabNow='world',sel=0,note='',wantFor='',adding=null;
@@ -149,7 +149,7 @@ function paintMap(){
   if(cam.k>=9)lines(16,'rgba(8,20,16,.38)');
   const label=(t,x,y,f,c)=>{const tw=g.measureText(t).width;g.fillStyle=f;g.fillRect(x-tw/2-6,y,tw+12,19);g.fillStyle=c;g.fillText(t,x,y+3)};
   g.font='600 13px sans-serif-condensed,"Roboto Condensed",sans-serif';g.textAlign='center';g.textBaseline='top';
-  for(const it of items){const p=ghost&&ghost.id===it.id?ghost:it,pw=it.w*cam.k;if(pw<26&&it.id!==sel||close&&it.id!==sel)continue;label(pw<90&&it.name.length>16&&it.id!==sel?it.name.slice(0,14)+'…':it.name,X(p.x)+pw/2,Z(p.z)+it.d*cam.k+4,'rgba(20,38,44,.86)','#e6f0ee')}
+  for(const it of items){const p=ghost&&ghost.id===it.id?ghost:it,pw=it.w*cam.k;if(pw<26&&it.id!==sel||close&&it.id!==sel||it.id===sel&&!W.on&&(frontOf(it)||Math.min(it.w,it.d)*cam.k<FINGER))continue;label(pw<90&&it.name.length>16&&it.id!==sel?it.name.slice(0,14)+'…':it.name,X(p.x)+pw/2,Z(p.z)+it.d*cam.k+4,'rgba(20,38,44,.86)','#e6f0ee')}
   if(L0){ // Brickie, then everyone else, each with their own face
     const inView=(a,b)=>a>-60&&b>-60&&a<w+60&&b<h+60,me0=seat('',L0.me[0],L0.me[2]),b0=[X(me0[0]),Z(me0[1])];
     if(inView(...b0)){const[a,b]=b0,d=5;g.fillStyle='#10222a';g.fillRect(a-17,b-12,34,24);[[-14,-9,12],[0,-9,14],[-14,1,7],[-5,1,12],[9,1,5]].forEach(([x,y,n],i)=>{g.fillStyle=i&1?'#e8a93c':'#ffc94d';g.fillRect(a+x,b+y,n-1,8)});label('Brickie',a,b+15,'rgba(16,34,42,.88)','#ffc94d')}
@@ -157,12 +157,52 @@ function paintMap(){
       g.fillStyle=on?'#ffc94d':p.old?'#7d9698':'#fff';g.beginPath();g.moveTo(a-6,b-9);g.lineTo(a+6,b-9);g.lineTo(a,b);g.fill();g.fillRect(a-R,b-2*R-7,2*R,2*R);g.fillStyle='#10222a';g.fillRect(a-R+2.5,b-2*R-4.5,2*R-5,2*R-5);
       if(f.ok){g.imageSmoothingEnabled=false;g.globalAlpha=p.old?.45:1;g.drawImage(f,a-R+3.5,b-2*R-3.5,2*R-7,2*R-7);g.globalAlpha=1}
       label(p.old?p.name+', last seen here':p.name,a,b+4,on?'#ffc94d':'rgba(16,34,42,.88)',on?'#1c1a08':p.old?'#aec7c8':'#eef6f3')}}
+  gripAt=null;const picked=!W.on&&!Ar.on()&&items.find(i=>i.id===sel);if(picked)handles(picked,ghost&&ghost.id===sel?ghost:picked,X,Z,w,h,label);
   if(spot){const sx=X(spot.x),sz=Z(spot.z);g.lineWidth=5;g.strokeStyle='rgba(20,38,44,.8)';g.strokeRect(sx,sz,cam.k,cam.k);g.lineWidth=2.5;g.strokeStyle='#f4c553';g.strokeRect(sx,sz,cam.k,cam.k)}
   Ar.pins(g,X,Z,w,h,label);Ar.draw(g,X,Z);
   if(cam.k>=3&&(items.length||L0)){ // rulers along two edges: X along the bottom, Z down the side
     const n=[1,2,4,8,16,32].find(n=>n*cam.k>=44)||64,L=34,B=22;g.fillStyle='rgba(20,38,44,.86)';g.fillRect(0,0,L,h);g.fillRect(L,h-B,w-L,B);g.fillStyle='#bcd0d0';g.font='600 12px sans-serif-condensed,"Roboto Condensed",sans-serif';g.textBaseline='middle';
     for(let i=Math.ceil(x0/n)*n;i<x1;i+=n){const p=X(i+(n>1?0:.5));if(p>L+12&&p<w-12)g.fillText(i,p,h-B/2)}g.textAlign='right';for(let i=Math.ceil(z0/n)*n;i<z1;i+=n){const p=Z(i+(n>1?0:.5));if(p>66&&p<h-B-6)g.fillText(i,L-5,p)}
     g.fillStyle='#f4c553';g.textAlign='center';g.fillText('Z',L/2,h-B/2)}
+}
+// A finger covers about this many pixels, so anything thinner gets a handle beside it to drag by, however far out the map is.
+const FINGER=44;let gripAt=null;
+// frontOf says which way a picture on a wall faces, as steps along X and Z.
+const frontOf=it=>{const e=it.src.kind==='lib'&&(W.library||[]).find(e=>e.id===it.src.id);return e&&e.from==='Picture'&&e.d===1&&e.h>1?[[0,1],[-1,0],[0,-1],[1,0]][it.rot&3]:null};
+function handles(it,p,X,Z,w,h,label){
+  const a=X(p.x),b=Z(p.z),c=a+it.w*cam.k,d=b+it.d*cam.k,wide=c-a>=d-b,lo=46,hi=w-84,x1=Math.max(a,lo),x2=Math.min(c,hi),z1=Math.max(b,20),z2=Math.min(d,h-30);if(c<0||a>w||d<0||b>h)return;
+  const mx=Math.max(lo,Math.min(hi,(x1+x2)/2)),mz=Math.max(20,Math.min(h-30,(z1+z2)/2)),f=frontOf(it),tri=(...l)=>{g.beginPath();l.forEach(([x,z],i)=>i?g.lineTo(x,z):g.moveTo(x,z));g.closePath();g.lineWidth=4;g.strokeStyle='#14262c';g.stroke();g.fillStyle='#8fe07a';g.fill()};
+  if(f){const[u,v]=f; // an arrow out of the side that shows the picture the right way round
+    if(v){const z=v>0?d:b;tri([mx-9,z+v*5],[mx+9,z+v*5],[mx,z+v*16]);label('Front',mx,v>0?z+19:z-38,'rgba(20,38,44,.9)','#8fe07a')}
+    else{const x=u>0?c:a;tri([x+u*5,mz-9],[x+u*5,mz+9],[x+u*16,mz]);label('Front',x+u*42,mz-9,'rgba(20,38,44,.9)','#8fe07a')}}
+  if(Math.min(c-a,d-b)>=FINGER)return;
+  let x=mx,z=mz,s; // behind a picture, or in front of its label if there's no room there
+  if(wide){s=f&&f[1]<0?1:-1;if(s<0?b-42<84:d+42>h-28)s=-s;const o=f&&f[1]===s?64:42;z=s<0?b-o:d+o}else{s=f&&f[0]>0?-1:1;if(s<0?a-42<lo:c+42>hi+20)s=-s;const o=f&&f[0]===s?92:42;x=s<0?a-o:c+o}
+  g.lineWidth=5;g.strokeStyle='#14262c';g.beginPath();g.moveTo(x,z);g.lineTo(wide?x:s<0?a:c,wide?(s<0?b:d):z);g.stroke();g.lineWidth=2.5;g.strokeStyle='#f4c553';g.stroke();
+  const box=(n,q,col)=>{g.fillStyle=col;g.fillRect(x-n,z-n+q,2*n,2*n-2*q);g.fillRect(x-n+q,z-n,2*n-2*q,2*n)};box(22,5,'#14262c');box(19,4,'#f4c553');
+  g.save();g.translate(x-12,z-12);g.lineWidth=2.2;g.lineCap=g.lineJoin='round';g.strokeStyle='#14262c';g.stroke(new Path2D(I.move));g.restore();gripAt={x,z};
+}
+const onGrip=(x,z)=>!!gripAt&&Math.abs(x-gripAt.x)<30&&Math.abs(z-gripAt.z)<30;
+// about gives how far a finger is from a build on the map, with thin ones counted as wide as a finger.
+const about=(it,x,z)=>{const a=PX(it.x),b=PZ(it.z),c=a+it.w*cam.k,d=b+it.d*cam.k,u=Math.max(0,(FINGER-(c-a))/2),v=Math.max(0,(FINGER-(d-b))/2);return x>=a-u&&x<=c+u&&z>=b-v&&z<=d+v?Math.hypot(Math.max(a-x,0,x-c),Math.max(b-z,0,z-d)):Infinity};
+const thinAt=(x,z)=>W.world.items.filter(i=>!i.terrain&&(i.status!=='built'||!lit())&&Math.min(i.w,i.d)*cam.k<FINGER).map(i=>[about(i,x,z),i]).filter(e=>e[0]<Infinity).sort((a,b)=>a[0]-b[0]).map(e=>e[1])[0];
+// place puts a build where it's been dragged or nudged to.
+let later=0,placing=Promise.resolve();
+function place(){
+  clearTimeout(later);later=0;const p=ghost,i=p&&W.world.items.find(i=>i.id===p.id);dockKey='';$('tb-say').style.minHeight='';if(!i||i.x===p.x&&i.z===p.z){if(ghost===p)ghost=null;paintMap();render();return placing}
+  i.x=p.x;i.z=p.z;return placing=placing.then(()=>post('/w/set',{ID:p.id,X:p.x,Z:p.z})).then(()=>{if(ghost===p)ghost=null;dockKey='';paintMap();render()});
+}
+// saidAt shows where it is while it's on the move. The bar keeps its height, as the map would shift under the finger if it didn't.
+const saidAt=()=>{if(!ghost)return;const t=$('tb-say');if(!t.style.minHeight)t.style.minHeight=t.offsetHeight+'px';t.textContent=`X ${ghost.x}, Z ${ghost.z}`};
+function nudge(dx,dz,n){
+  const it=W&&!W.on&&W.world.items.find(i=>i.id===sel);if(!it)return;const p=ghost&&ghost.id===it.id?ghost:it,seen=v=>{const x=PX(v.x+it.w/2),z=PZ(v.z+it.d/2);return x>40&&x<cv.clientWidth-80&&z>40&&z<cv.clientHeight-40},was=seen(p);
+  ghost={id:it.id,x:p.x+dx*n,z:p.z+dz*n};if(!was||!seen(ghost)){cam.x+=dx*n;cam.z+=dz*n}
+  paintMap();saidAt();clearTimeout(later);later=setTimeout(place,450);
+}
+for(const [n,dx,dz] of [['north',0,-1],['west',-1,0],['east',1,0],['south',0,1]]){ // a tap is one block, and holding on goes faster and faster
+  let on=0,up=0;const b=btn('n-'+n,svg(I.up),()=>{if(performance.now()-up>600)nudge(dx,dz,1)},'Move it '+n),end=()=>{if(on){clearInterval(on);on=0;up=performance.now()}};
+  b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);const t0=performance.now();up=t0;end();nudge(dx,dz,1);on=setInterval(()=>{const t=performance.now()-t0;up=performance.now();if(t>380)nudge(dx,dz,t<1700?1:t<3300?4:16)},70)};
+  b.onpointerup=b.onpointercancel=b.onlostpointercapture=end;b.oncontextmenu=e=>e.preventDefault();$('nudge').append(b);
 }
 const zoomAt=(k,p)=>{p=p||[cv.clientWidth/2,cv.clientHeight/2];const [bx,bz]=toW(...p);cam.k=Math.max(.12,Math.min(ZMAX,cam.k*k));const [ax,az]=toW(...p);cam.x+=bx-ax;cam.z+=bz-az;paintMap()};
 function glide(k,p){const still=matchMedia('(prefers-reduced-motion:reduce)').matches;let n=still?1:9;const f=k**(1/n),go=()=>{zoomAt(f,p);if(--n>0)requestAnimationFrame(go)};go()}
@@ -180,17 +220,17 @@ const hit=(x,z)=>{const l=[...W.world.items].reverse();return l.find(i=>!i.terra
 const pts=new Map(),mid=()=>{const a=[...pts.values()];return a.length>1?[(a[0][0]+a[1][0])/2,(a[0][1]+a[1][1])/2,Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1])]:[...a[0],0]};
 const at=e=>{const b=cv.getBoundingClientRect();return[e.clientX-b.left,e.clientY-b.top]};
 const PX=x=>(x-cam.x)*cam.k+cv.clientWidth/2,PZ=z=>(z-cam.z)*cam.k+cv.clientHeight/2;
-cv.onpointerdown=e=>{if(!W)return;cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,at(e));const m=mid(),[x,z]=toW(m[0],m[1]);if(Ar.on()){drag={m,moved:pts.size>1?99:0,item:null,x,z,area:pts.size===1&&Ar.grab(m[0],m[1],PX,PZ,x,z)};if(pts.size>1)Ar.drop();return}const it=W.world.items.find(i=>i.id===sel);
-  drag={m,moved:0,item:!W.on&&pts.size===1&&it&&x>=it.x&&z>=it.z&&x<it.x+it.w&&z<it.z+it.d?it:null,x,z};if(pts.size>1){drag.item=null;ghost=null;drag.moved=99}};
+cv.onpointerdown=e=>{if(!W)return;cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,at(e));const m=mid(),[x,z]=toW(m[0],m[1]);if(Ar.on()){drag={m,moved:pts.size>1?99:0,item:null,x,z,area:pts.size===1&&Ar.grab(m[0],m[1],PX,PZ,x,z)};if(pts.size>1)Ar.drop();return}if(later)place();const it=W.world.items.find(i=>i.id===sel);
+  drag={m,moved:0,item:!W.on&&pts.size===1&&it&&(onGrip(m[0],m[1])||about(it,m[0],m[1])<Infinity)?it:null,grip:onGrip(m[0],m[1]),x,z};if(pts.size>1){drag.item=null;ghost=null;drag.moved=99}};
 cv.onpointermove=e=>{if(!pts.has(e.pointerId)||!drag)return;pts.set(e.pointerId,at(e));const m=mid(),dx=m[0]-drag.m[0],dy=m[1]-drag.m[1];drag.moved+=Math.abs(dx)+Math.abs(dy);if(drag.moved<7)return;
   if(drag.area){Ar.pull(...toW(m[0],m[1]));paintMap();return}
-  if(drag.item){const [x,z]=toW(m[0],m[1]);ghost={id:drag.item.id,x:Math.round(drag.item.x+x-drag.x),z:Math.round(drag.item.z+z-drag.z)};paintMap();return}
+  if(drag.item){const [x,z]=toW(m[0],m[1]);ghost={id:drag.item.id,x:Math.round(drag.item.x+x-drag.x),z:Math.round(drag.item.z+z-drag.z)};paintMap();saidAt();return}
   if(m[2]&&drag.m[2]){zoomAt(m[2]/drag.m[2],m)}
   cam.x-=dx/cam.k;cam.z-=dy/cam.k;drag.m=m;paintMap()};
 const lift=async e=>{if(!pts.delete(e.pointerId)||!drag)return;const d=drag;if(pts.size){drag={...d,m:mid(),item:null,area:false,moved:99};return}drag=null;
   if(Ar.on()){Ar.drop();mapKey='';paintMap();render();return}
-  if(ghost){const p=ghost;const i=W.world.items.find(i=>i.id===p.id);if(i&&(i.x!==p.x||i.z!==p.z)){i.x=p.x;i.z=p.z;await post('/w/set',{ID:p.id,X:p.x,Z:p.z})}ghost=null;paintMap();render();return}
-  if(d.moved<7&&e.type==='pointerup'){const [x,z]=toW(d.m[0],d.m[1]),i=hit(x,z),t=performance.now(),twice=t-lastTap<320;lastTap=twice?0:t;if(twice&&!W.on){if(sel){sel=0;render()}glide(cam.k<CLOSE?Math.max(2.5,Math.min(7,9/cam.k)):2.2,[d.m[0],d.m[1]]);return}
+  if(d.item&&ghost){await place();return}if(d.grip&&d.moved<7)return;
+  if(d.moved<7&&e.type==='pointerup'){const [x,z]=toW(d.m[0],d.m[1]),i=thinAt(d.m[0],d.m[1])||hit(x,z),t=performance.now(),twice=t-lastTap<320;lastTap=twice?0:t;if(twice&&!W.on){if(sel){sel=0;render()}glide(cam.k<CLOSE?Math.max(2.5,Math.min(7,9/cam.k)):2.2,[d.m[0],d.m[1]]);return}
     const who=pinAt.filter(p=>Math.abs(p[1]-d.m[0])<26&&Math.abs(p[2]-d.m[1])<30).sort((a,b)=>Math.hypot(a[1]-d.m[0],a[2]-d.m[1])-Math.hypot(b[1]-d.m[0],b[2]-d.m[1]))[0];if(who&&lit()&&!W.on){sel=0;asks++;spot=null;man=who[0];render();return}man='';
     const pl=Ar.placeNear(d.m[0],d.m[1],PX,PZ);if(pl){sel=0;tellSpot(pl.x+.5,pl.z+.5);return}
     if(i&&(i.status!=='built'||!lit())&&!W.on){asks++;spot=null;sel=i.id;render();return}sel=0;tellSpot(x,z)}};
@@ -233,6 +273,7 @@ let ans={};const answer=o=>{ans={...ans,...o};note='';return post('/w/build',ans
 const choose=l=>{const s=el('div','two');for(const [t,on,f] of l){const b=btn('plain pickb',t,f);b.setAttribute('aria-pressed',String(!!on));s.append(b)}return s};
 const opt=(main,t,sub,f)=>btn('opt'+(main?' main':''),[el('b','',t),el('small','',sub)],f),begun=()=>W.world.items.some(i=>i.built)||W.world.gone;
 function build(over,trust,ok){
+  if(ghost){place().then(()=>build(over,trust,ok));return}
   if(mism()&&over!=='yes'){sheet('Is this the right world?',el('p','',`This map was built in "${W.world.host}", but you've joined "${S.host.world}".`),
     opt(1,'Build it all here',`Starts from the first step in "${S.host.world}".`,()=>afresh(true,true)),opt(0,'It\'s the same world, renamed','Carries on from where it stopped.',()=>{shut();build('yes',true)}),opt(0,'Start an empty map for this world','Keeps this map for the other world.',async()=>{shut();await post('/w/world',{Do:'new',Name:S.host.world});sel=0;tab('library')}));return}
   const l=W.world.todo||[];if(ok!==true&&over!==true&&!W.world.paused&&(l.length>1||l.some(t=>t.do==='old'||t.do==='out'))){planSheet(over,trust);return}
@@ -262,7 +303,7 @@ function render(){
   if(spot&&lit()&&spot.on!==W.live.id&&inLive(W.live,spot.x,spot.z)){tellSpot(spot.x,spot.z);return} // its land has only just arrived
   const b=$('blank'),j=S&&S.joined,L=W.liveOn,t=!L?'What goes in this world?':j?'Reading the land round Brickie':'Your world shows up here',sw=$('livesw');sw.setAttribute('aria-checked',String(!!L));
   b.hidden=!!(W.world.items.length||lit()||spot);if(!b.hidden&&b.dataset.k!==t){b.dataset.k=t;b.textContent='';b.append(el('span','big',t),el('p','',!L?'Tap a tile, then Build here. Add as many maps as you like, then turn them, move them or change how deep they sit.':j?'This takes a few seconds.':`Join your ${cname()} to see it live. Or switch Live off to plan on an empty map.`))}
-  $('who').hidden=$('areab').hidden=!lit();$('undob').hidden=W.on||!((W.undos||[]).length+(W.redos||[]).length);dropEdits();if(Ar.on()&&!lit())Ar.stop();$('areab').setAttribute('aria-pressed',String(Ar.on()));paintMap();document.querySelectorAll('#t-world .faults').forEach(showFault);tilebar();
+  $('who').hidden=$('areab').hidden=!lit();$('undob').hidden=W.on||!((W.undos||[]).length+(W.redos||[]).length);dropEdits();if(Ar.on()&&!lit())Ar.stop();$('areab').setAttribute('aria-pressed',String(Ar.on()));$('nudge').hidden=!sel||W.on||Ar.on()||!!decision();paintMap();document.querySelectorAll('#t-world .faults').forEach(showFault);tilebar();
 }
 const goBtn=(a,c)=>{const g=btn('go'+(a.stop?' stop':'')+(c||''),a.t,a.f||(()=>{}));g.disabled=!a.f;return g};
 const act4=(ic,l,f,c)=>{const b=btn(c||'',[svg(I[ic]),el('span','',l)],f||(()=>{}));b.disabled=!f;return b};
@@ -277,14 +318,14 @@ function tilebar(){
   $('tb-meter').hidden=!on;$('tb-meter').firstChild.style.width=h.sh+'%';x.hidden=true;
   if(on&&!spot){n.textContent=h.t;say.textContent=h.sh+'% done'+(h.left?', '+h.left:'')}
   else if(pm){n.textContent=pm.name;say.textContent=pm.x==null?"Out of Brickie's sight.":`${pm.old?'Last seen at ':''}X ${Math.floor(pm.x)}, Y ${Math.floor(pm.y)}, Z ${Math.floor(pm.z)}`;x.hidden=false;x.textContent='Close';x.onclick=()=>{man='';render()}}
-  else if(it){n.textContent=it.name;say.textContent=it.status==='moved'?'Your world stays as it is until you tap Change.':`${stat[it.status]}. ${it.w} by ${it.d}. Drag it to move it.`;x.hidden=it.status==='moved';x.textContent='Done';x.onclick=()=>{sel=0;render()};const hitting=it.status==='built'?[]:crossing(it).filter(o=>!inside(it,o));if(hitting.length){say.textContent=`It runs into ${hitting[0].name}, shown in red.`;x.hidden=false;x.textContent='Move it clear';x.onclick=()=>moveClear(it)}}
+  else if(it){n.textContent=it.name;say.textContent=it.status==='moved'?'Your world stays as it is until you tap Change.':`${stat[it.status]}. ${it.w} by ${it.d}. Drag it, or nudge it with the arrows.`;x.hidden=it.status==='moved';x.textContent='Done';x.onclick=()=>{sel=0;render()};const hitting=it.status==='built'?[]:crossing(it).filter(o=>!inside(it,o));if(hitting.length){say.textContent=`It runs into ${hitting[0].name}, shown in red.`;x.hidden=false;x.textContent='Move it clear';x.onclick=()=>moveClear(it)}}
   else if(spot){n.textContent=spot.name||'Looking';say.textContent=`X ${spot.x}, ${spot.y==null?'':`Y ${spot.y}, `}Z ${spot.z}${own?`, in ${own.name}`:''}`;const pl=W.places.find(p=>p.x===spot.x&&p.z===spot.z);if(pl)n.textContent=pl.name;if(pl&&!on){x.hidden=false;x.textContent='Edit place';x.onclick=()=>Ar.place(pl)}else if(own&&!on){x.hidden=false;x.textContent='Edit build';x.onclick=()=>editSheet(own.id)}}
   else if(W.did){n.textContent=W.did.undo?'Done':'Stopped';say.textContent=W.did.text}
   else if(W.finished){n.textContent='Finished';say.textContent='If it isn\'t what you wanted, tap Undo on the right.'}
   else if((W.world.todo||[]).some(t=>t.do==='new')&&j){const k=W.world.todo.filter(t=>t.do==='new');n.textContent=k.length===1?k[0].name+' isn\'t built yet':k.length+' builds aren\'t built yet';say.textContent='Tap '+(k.length===1?'it':'one')+' on the map to build it, or use the Builds tab.'}
   else{n.textContent=!W.liveOn?'Planning without your world':!j?'See your world here':'Tap anywhere on the map';say.textContent=!W.liveOn?(W.world.items.length?'Tap a build to change it. Switch Live on to see your world.':'Add what you like, then join your world to build it.'):!j?`Open it on your ${cname()}, then join it from here.`:!l||!l.got?'Reading the land round Brickie.':!l.proof?`On the ${cname()}, pause and set Brickie to Operator.`:`Brickie can see ${esc(b[2]-b[0]+1)} by ${esc(b[3]-b[1]+1)} blocks${l.waiting?', and is still reading':''}.`}
   const acts=$('tb-acts'),go=$('tb-go');acts.hidden=!it&&!spot&&!j;
-  if(it&&!on)acts.replaceChildren(act4('turn','Turn',()=>post('/w/set',{ID:it.id,Rot:it.rot+1})),act4('cube','3D view',()=>openFull({item:it.id,v:Date.now()},{title:it.name})),act4('edit','Edit',()=>editSheet(it.id)),act4('bin','Remove',()=>removeIt(it),'bad'));
+  if(it&&!on)acts.replaceChildren(act4('turn','Turn',()=>(ghost?place():placing).then(()=>post('/w/set',{ID:it.id,Rot:it.rot+1}))),act4('cube','3D view',()=>openFull({item:it.id,v:Date.now()},{title:it.name})),act4('edit','Edit',()=>editSheet(it.id)),act4('bin','Remove',()=>removeIt(it),'bad'));
   else if(pm&&!on){const free=!busy,mine=myself()===pm.name,say1=(b,t)=>{const s=b.querySelector('span'),o=s.textContent;s.textContent=t;setTimeout(()=>{s.textContent=o},1800)},tp=async(b,a,c)=>{b.disabled=true;const r=await fetch('/w/cmd',{method:'POST',headers:hd,body:J({Lines:[`/tp "${a}" "${c}"`]})}).then(r=>r.json()).catch(()=>({error:'MapDrop stopped answering.'}));b.disabled=false;const bad=r.error||(r.said||[]).find(x=>x.state==='bad');if(bad)fault(r.error||bad.text);else say1(b,'Done')},withMe=(b,f)=>{const m=myself();if(m)f(m);else sheet('Which player are you?',...them().map((n,i)=>opt(!i,n,'',async()=>{shut();await setMe(n);f(n)})))};
     acts.replaceChildren(act4('pin',mine?'This is you':'Go there',free&&!mine&&(e=>{const b=e.currentTarget;withMe(b,m=>tp(b,m,pm.name))})),act4('me','Bring here',free&&!mine&&(e=>{const b=e.currentTarget;withMe(b,m=>tp(b,pm.name,m))})),act4('brick','Send Brickie',free&&(e=>travel(e.currentTarget,'tome',0,0,0,pm.name))),act4('give','Give',free&&(()=>cmds.giveTo(pm.name))))}
   else{const p=spot,can=j&&!on&&!busy&&p&&p.y!=null;

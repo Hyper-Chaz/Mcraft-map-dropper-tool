@@ -424,3 +424,8 @@ body{--ac:var(--mist)}body[data-t=world]{--ac:#8fe079}body[data-t=builds]{--ac:#
 #map:has(#w-news:not([hidden])) .mside{bottom:78px}
 @container (max-height:500px){#map:has(#w-news:not([hidden])) .mtools.zoom button:not(#fit){display:none}}@container (max-height:390px){#map:has(#w-news:not([hidden])) .mtools.zoom{display:none}}
 #sheet h2 .new{color:#5cff5c;font-weight:inherit}
+#nudge{position:absolute;left:12px;bottom:14px;z-index:2;display:grid;grid-template-columns:repeat(3,44px);grid-template-rows:repeat(3,44px);pointer-events:none}#nudge[hidden],#t-world:has(>.faults:not(:empty)) #nudge{display:none}
+#nudge button{pointer-events:auto;background:var(--deep);color:inherit;display:grid;place-items:center;touch-action:none;user-select:none;-webkit-user-select:none;box-shadow:var(--up),var(--dn)}#nudge button:active{background:var(--edge)}
+#nudge svg{width:22px;height:22px;fill:none;stroke:#f4c553;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+#nudge .n-north{grid-area:1/2}#nudge .n-west{grid-area:2/1}#nudge .n-east{grid-area:2/3}#nudge .n-south{grid-area:3/2}#nudge .n-west svg{transform:rotate(-90deg)}#nudge .n-east svg{transform:rotate(90deg)}#nudge .n-south svg{transform:rotate(180deg)}
+#map:has(#w-news:not([hidden])) #nudge{bottom:78px}@container (max-height:300px){#nudge{display:none}}
