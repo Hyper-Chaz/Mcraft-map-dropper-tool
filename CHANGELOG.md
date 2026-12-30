@@ -1,5 +1,14 @@
 # Changes
 
+## 0.17.0
+
+- **Draw a road, river, wall, railway or roller coaster with your finger.** Tap Draw on the Live Map, pick a kind and a style, and draw. MapDrop smooths the line, shows how it fits your land on the map and in 3D, and builds it when you say so.
+- **Roads and railways follow the hills.** They get gentle slopes, bridges over water and dips, and tunnels through high ground.
+- **Walls come with towers, a walk along the top and a gateway.** There are three castle styles, a timber stockade and a garden wall.
+- **Roller coasters have a lift hill, drops and a station.** Join the ends of the line to make a circuit. A cart is waiting on the rails, with a button to set off.
+- **You're warned if a line runs through something you've built.** Undo puts back everything a line changed, trees included.
+- **The Live Map shows finished changes straight away,** even in places Brickie has moved on from.
+
 ## 0.16.9
 
 - **Thin builds are easy to move.** A picture on a wall is one block thick, so it was almost impossible to get hold of without zooming right in. Now it can be picked by tapping near it, and it has a yellow handle to drag by, however far out the map is.

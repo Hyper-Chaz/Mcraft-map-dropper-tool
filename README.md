@@ -4,13 +4,21 @@
 
 **Put castles, downloaded maps and your own designs into a Minecraft Bedrock world on your console, from an Android phone.**
 
-<p align="center"><a href="https://github.com/Hyper-Chaz/Mcraft-map-dropper-tool/raw/main/download/MapDrop.apk"><img src="docs/download.png" width="300" alt="Download MapDrop for Android"></a><br>Version 0.16.9, for Android 8 or newer</p>
+<p align="center"><a href="https://github.com/Hyper-Chaz/Mcraft-map-dropper-tool/raw/main/download/MapDrop.apk"><img src="docs/download.png" width="300" alt="Download MapDrop for Android"></a><br>Version 0.17.0, for Android 8 or newer</p>
 
 Open a world on the console, and MapDrop joins it over your home Wi-Fi as a guest called **Brickie**. Brickie then builds whatever you've put on the map, block by block. No Realm, no server and no second account.
 
 <p align="center"><img src="docs/screens.png" width="900" alt="The Live Map, the Library, finished builds with their pictures, and a photo turned into blocks"></p>
 
 ## What's new
+
+**0.17: draw it**
+
+<p align="center"><img src="docs/draw.jpg" width="900" alt="Four lines drawn on natural land: a red roller coaster, a cobbled road on a viaduct with a tunnel, a castle wall with towers, and a river"></p>
+
+- **Draw a line on the Live Map with your finger** and it becomes a road, a river, a wall, a railway or a roller coaster.
+- **It fits the land.** Bends are smoothed, slopes kept gentle, and bridges and tunnels go in where they're needed. See it on the map and in 3D before Brickie builds it.
+- **Every line can be undone,** trees and all.
 
 **0.16: players, hills and a new look**
 

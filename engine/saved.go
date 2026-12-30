@@ -481,13 +481,16 @@ func (l *live) look(ctx context.Context, bot *Bot, b Box, afresh bool, say func(
 }
 
 // volume copies the land in a box out, in world coordinates, along with its signs, beds and pots.
-func (l *live) volume(b Box) (*Volume, []Extra) {
+func (l *live) volume(b Box) (*Volume, []Extra) { return l.volumeOf(b, nil) }
+
+// volumeOf is volume for only some of the chunks in a box.
+func (l *live) volumeOf(b Box, some map[[2]int32]bool) (*Volume, []Extra) {
 	v := newVolume()
 	known := map[uint32]uint16{}
 	l.mu.Lock()
 	for cx := b.X1 >> 4; cx <= b.X2>>4; cx++ {
 		for cz := b.Z1 >> 4; cz <= b.Z2>>4; cz++ {
-			if col := l.cols[[2]int32{cx, cz}]; col != nil {
+			if col := l.cols[[2]int32{cx, cz}]; col != nil && (some == nil || some[[2]int32{cx, cz}]) {
 				l.fill(v, [2]int32{cx, cz}, col, 0, 0, known)
 			}
 		}
@@ -502,7 +505,7 @@ func (l *live) volume(b Box) (*Volume, []Extra) {
 	m := l.model(ox, oz, b.X2-ox+16, b.Z2-oz+16)
 	var ex []Extra
 	for _, e := range m.ext(0, 0, m.W-1, m.D-1) {
-		if e.X, e.Y, e.Z = e.X+ox, e.Y-64, e.Z+oz; b.has(e.X, e.Z) {
+		if e.X, e.Y, e.Z = e.X+ox, e.Y-64, e.Z+oz; b.has(e.X, e.Z) && (some == nil || some[[2]int32{e.X >> 4, e.Z >> 4}]) {
 			ex = append(ex, e)
 		}
 	}

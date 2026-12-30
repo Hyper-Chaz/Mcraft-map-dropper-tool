@@ -308,6 +308,7 @@ type studio struct {
 	ai        aiJob
 	guess     sync.Mutex
 	guesses   map[string]int // build steps already worked out
+	sketch    *sketch
 	draft     *draft
 	last      string // the library entry made from the file that's still here
 	lastName  string

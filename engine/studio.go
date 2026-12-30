@@ -372,6 +372,9 @@ func (s *studio) subject(r *http.Request) (m *Model, grass bool, off *[3]int32, 
 			err = errors.New("There's no design to show.")
 		}
 		return m, true, nil, err
+	case q.Get("draw") != "":
+		m, off, err = s.sketched(q.Get("draw"), q.Get("bare") != "")
+		return m, false, off, err
 	case q.Get("live") != "":
 		l := s.a.land()
 		if l == nil {
@@ -1443,6 +1446,9 @@ func (s *studio) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	case "/w/area":
 		s.areaPost(w, r)
+		return
+	case "/w/draw":
+		s.drawPost(w, r)
 		return
 	case "/w/place", "/w/button":
 		s.placesPost(w, r)

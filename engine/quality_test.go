@@ -115,7 +115,7 @@ func inspect(m *Model) (bad []string) {
 					}
 				case l.Shape == shLiquid:
 					for _, q := range d4 {
-						if s := at(x+q[0], y, z+q[1]); s.Shape == shNone || s.Shape == shPlant || s.Shape == shCarpet {
+						if s := at(x+q[0], y, z+q[1]); s.Shape == shNone || s.Shape == shPlant && s.Name != "seagrass" || s.Shape == shCarpet {
 							k := y - 1
 							for ; k > 0 && at(x+q[0], k, z+q[1]).Shape == shNone; k-- {
 							}

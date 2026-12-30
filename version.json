@@ -1,14 +1,16 @@
 {
- "version": "0.16.9",
+ "version": "0.17.0",
  "minecraft": "1.26.70",
  "notes": [
-  "Thin builds are easy to move.",
-  "Arrows nudge a build one block at a time.",
-  "Pictures show which side is the front.",
-  "The bar shows X and Z while a build is being moved."
+  "Draw a road, river, wall, railway or roller coaster with your finger.",
+  "Roads and railways follow the hills.",
+  "Walls come with towers, a walk along the top and a gateway.",
+  "Roller coasters have a lift hill, drops and a station.",
+  "You're warned if a line runs through something you've built.",
+  "The Live Map shows finished changes straight away."
  ],
  "apk": {
-  "size": 10568654,
-  "sha256": "fff517575725b8096a0f5280d298844698fead79f41a7ab591458cfeef33869b"
+  "size": 10683342,
+  "sha256": "dd327c46b24f6826b37e5cf13883de75ff7e9b16e9636bcc76280b769af8e1a7"
  }
 }

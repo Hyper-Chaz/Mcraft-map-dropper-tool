@@ -35,6 +35,8 @@ type Shot struct {
 	Why   string `json:"why,omitempty"`
 	Set   string `json:"set,omitempty"`  // the change it was kept for, where that took several
 	Plan  bool   `json:"plan,omitempty"` // that change was a build, so the plan goes back too
+
+	Carts [][3]int32 `json:"carts,omitempty"` // minecarts it left standing on the rails
 }
 
 const (
@@ -281,6 +283,11 @@ func (s *studio) changeIn(ctx context.Context, bot *Bot, w *World, why, set stri
 	if err != nil {
 		return d, 0, err
 	}
+	return s.apply(ctx, bot, w, why, set, b, steady, have, ex, make)
+}
+
+// apply is the rest of a change, once what's there has been read.
+func (s *studio) apply(ctx context.Context, bot *Bot, w *World, why, set string, b Box, steady bool, have *Volume, ex []Extra, make func(have *Volume, ex []Extra) (*Volume, []Extra, error)) (d did, n int, err error) {
 	s.phase("Working out what to change")
 	to, sx, err := make(have, ex)
 	if err != nil {
@@ -377,6 +384,7 @@ func (s *studio) changeIn(ctx context.Context, bot *Bot, w *World, why, set stri
 		}
 		return have.States[have.At(x, y, z)]
 	})
+	bot.live.repaint(todo)
 	if err == nil && left > 0 {
 		d.Text = fmt.Sprintf("The game refused %d of the blocks. ", left)
 	}
@@ -656,20 +664,26 @@ func flatten(have *Volume, b Box, y int32, fill bool) (*Volume, error) {
 }
 
 func fellAll(have *Volume, b Box, plants bool) (*Volume, int, error) {
+	set, l, err := fell(have, b, plants, b.has)
+	return set, len(l), err
+}
+
+// fell takes out the trees, whole, that stand where hit says, and gives where each of them stood.
+func fell(have *Volume, b Box, plants bool, hit func(x, z int32) bool) (*Volume, [][2]int32, error) {
 	set := newVolume()
 	dig := digIn(set)
 	p, err := lookOver(have, b.grow(10), ownLand)
 	if err != nil || p == nil {
-		return set, 0, err
+		return set, nil, err
 	}
-	in := func(c int32) bool { return b.has(p.room.X1+c%p.W, p.room.Z1+c/p.W) }
+	in := func(c int32) bool { return hit(p.room.X1+c%p.W, p.room.Z1+c/p.W) }
 	gone := make([]bool, len(p.seeds))
-	n := 0
+	var n [][2]int32
 	for i := 1; i < len(p.seeds); i++ {
 		if sd := p.seeds[i]; p.tree(int16(i)) && sd.leaves > 0 && slices.ContainsFunc(sd.cols, in) {
 			gone[i] = true
 			if sd.logs > 0 {
-				n++
+				n = append(n, [2]int32{p.room.X1 + sd.cols[0]%p.W, p.room.Z1 + sd.cols[0]/p.W})
 			}
 		}
 	}
@@ -1009,7 +1023,23 @@ func (s *studio) area(q areaAsk) error {
 				s.stepping(true)
 				defer s.stepping(false)
 			}
-			d, n, err := s.change(ctx, bot, w, why, read, false, restoring(old, ox, x.Box, x.Why != ""))
+			d, n, err := did{}, 0, error(nil)
+			if put := restoring(old, ox, x.Box, x.Why != ""); x.Box.X2-x.Box.X1 >= areaMax || x.Box.Z2-x.Box.Z1 >= areaMax { // something long and thin
+				near := map[[2]int32]bool{}
+				for k := range old.Sections {
+					near[[2]int32{k[0], k[2]}] = true
+				}
+				var have *Volume
+				var ex []Extra
+				if have, ex, err = s.readSome(ctx, bot, near, true); err == nil {
+					d, n, err = s.apply(ctx, bot, w, why, "", read, false, have, ex, put)
+				}
+			} else {
+				d, n, err = s.change(ctx, bot, w, why, read, false, put)
+			}
+			for _, c := range x.Carts {
+				_, _ = bot.Do(ctx, fmt.Sprintf("/kill @e[type=minecart,x=%d,y=%d,z=%d,r=3]", c[0], c[1], c[2]), 3*time.Second)
+			}
 			if err != nil {
 				return d, err
 			}

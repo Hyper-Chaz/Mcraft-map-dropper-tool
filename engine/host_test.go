@@ -451,6 +451,8 @@ func (h *fakeXbox) command(s string) (uint32, string) {
 		fmt.Sscanf(s, "/tp \"Player One\" %f %f %f", &h.player[0], &h.player[1], &h.player[2])
 		_ = h.guest.WritePacket(&packet.MovePlayer{EntityRuntimeID: 7, Position: [3]float32{h.player[0], h.player[1] + 1.62, h.player[2]}})
 		return 1, "commands.tp.success"
+	case strings.HasPrefix(s, "/summon minecart "), strings.HasPrefix(s, "/kill @e[type=minecart,"):
+		return 1, "commands.summon.success"
 	case strings.HasPrefix(s, "/tp "), strings.HasPrefix(s, "/gamemode "):
 		return 1, "commands.tp.success"
 	case strings.HasPrefix(s, "/gamerule dotiledrops "):

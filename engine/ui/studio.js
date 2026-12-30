@@ -25,7 +25,7 @@ function tab(t,who){
   if(t!=='world'){sel=0;man=''}if(t==='world'){aim=null;size();render()}if(t==='builds')builds();if(t==='library')library();if(t==='design')design();if(t==='cmd'){paintCons();cmds.tick()}if(t==='player'){paintCons();if(who)cmds.openOne(who)}if(t==='more')more();
 }
 window.goTab=tab;
-window.goBack=()=>{if(intro.on())return intro.back();if(!$('full').hidden){closeFull();return true}if(!$('sheet').hidden){shut();return true}if(tabNow==='world'&&Ar.on()){Ar.stop();render();return true}if(tabNow==='world'&&(sel||spot||man)){sel=0;man='';tellSpot();return true}if(HOME[tabNow]){tab(HOME[tabNow]);return true}if(tabNow!=='world'){tab('world');return true}return false};
+window.goBack=()=>{if(intro.on())return intro.back();if(!$('full').hidden){closeFull();return true}if(!$('sheet').hidden){shut();return true}if(tabNow==='world'&&Dr.on()){Dr.back();return true}if(tabNow==='world'&&Ar.on()){Ar.stop();render();return true}if(tabNow==='world'&&(sel||spot||man)){sel=0;man='';tellSpot();return true}if(HOME[tabNow]){tab(HOME[tabNow]);return true}if(tabNow!=='world'){tab('world');return true}return false};
 
 // ---- faults and sheets
 function fault(m){note=m;for(const e of document.querySelectorAll('.faults'))showFault(e)}
@@ -89,6 +89,7 @@ async function travel(b,how,x,y,z,name){
   if(how!=='bring'&&W.live){const m=W.live.me;cam.x=m[0];cam.z=m[2];cam.k=Math.max(cam.k,3);mapKey='';paintMap()}lab.textContent=how==='bring'?'Done':'He\'s there';setTimeout(()=>{lab.textContent=t},1800);return 1}
 const cmds=Commands({el,btn,svg,hd,J,sheet,shut,copy,cname,state:()=>S,join:()=>joinAct(),I,place:(p,f)=>Ar.place(p,f),pic:(p,o)=>p+'?'+q({t:T,...o}),goPlayer:n=>tab('player',n),openTab:t=>tab(t),world:()=>W,setMe:n=>setMe(n),show:p=>{shut();tab('world');cam={x:p.x,z:p.z,k:Math.max(4,cam.k)};mapKey='';if(p.who){man=p.who;render()}else tellSpot(p.x+.5,p.z+.5)}});
 const Xt=Extra({el,btn,svg,hd,J,q,T,sheet,shut,I,esc,state:()=>S,world:()=>W,poll:()=>poll(),fault:t=>fault(t),cname,detail:o=>detail(o),wantFile:w=>pickFor(w),view3d,ver:()=>cat?cat.version:'',redo:async()=>{tops.clear();near.clear();topKey=listKey=moreKey=dockKey=mapKey='';fitted='';$('libs').dataset.k='';await poll();tab('more')}});
+const Dr=Draw({el,btn,svg,hd,J,q,T,I,esc,state:()=>S,world:()=>W,poll:()=>poll(),paint:()=>{mapKey='';paintMap();render()},fault:t=>fault(t),open3d:(id,t)=>openFull({draw:id,v:id},{title:t})});
 const Ar=Area({el,btn,svg,hd,J,sheet,shut,I,esc,state:()=>S,world:()=>W,poll:()=>poll(),paint:()=>{mapKey='';paintMap();render()},detail:o=>detail(o),view:b=>{tab('world');cam={x:(b[0]+b[2]+1)/2,z:(b[1]+b[3]+1)/2,k:Math.max(.5,Math.min(8,.6*Math.min(cv.clientWidth/(b[2]-b[0]+1),cv.clientHeight/(b[3]-b[1]+1))))};mapKey='';render()},tools:()=>cmds.ui,fault:t=>fault(t)});
 let aim=null; // where the next build goes, once a spot has been picked
 let man=''; // the player picked on the map
@@ -116,7 +117,7 @@ function fit(one){
 }
 function paintMap(){
   if(tabNow!=='world'||!W||!cv.width)return;
-  const items=W.world.items,L0=lit(),key=J([cam,sel,man,items,ghost,W.on,W.part,W.world.todo,cv.width,spot,L0,[...seats],Ar.key()]);if(key===mapKey)return;mapKey=key;
+  const items=W.world.items,L0=lit(),key=J([cam,sel,man,items,ghost,W.on,W.part,W.world.todo,cv.width,spot,L0,[...seats],Ar.key(),Dr.key()]);if(key===mapKey)return;mapKey=key;
   const r=devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight,snap=v=>Math.round(v*r)/r,X=x=>(x-cam.x)*cam.k+w/2,Z=z=>(z-cam.z)*cam.k+h/2,close=cam.k>=CLOSE;
   g.setTransform(r,0,0,r,0,0);g.imageSmoothingEnabled=cam.k*r<16;g.fillStyle=close?turf(X,Z):'#41683f';g.fillRect(0,0,w,h);
   const [x0,z0]=toW(0,0),[x1,z1]=toW(w,h),st=cam.k>1.6?16:cam.k>.4?64:256;
@@ -157,9 +158,9 @@ function paintMap(){
       g.fillStyle=on?'#ffc94d':p.old?'#7d9698':'#fff';g.beginPath();g.moveTo(a-6,b-9);g.lineTo(a+6,b-9);g.lineTo(a,b);g.fill();g.fillRect(a-R,b-2*R-7,2*R,2*R);g.fillStyle='#10222a';g.fillRect(a-R+2.5,b-2*R-4.5,2*R-5,2*R-5);
       if(f.ok){g.imageSmoothingEnabled=false;g.globalAlpha=p.old?.45:1;g.drawImage(f,a-R+3.5,b-2*R-3.5,2*R-7,2*R-7);g.globalAlpha=1}
       label(p.old?p.name+', last seen here':p.name,a,b+4,on?'#ffc94d':'rgba(16,34,42,.88)',on?'#1c1a08':p.old?'#aec7c8':'#eef6f3')}}
-  gripAt=null;const picked=!W.on&&!Ar.on()&&items.find(i=>i.id===sel);if(picked)handles(picked,ghost&&ghost.id===sel?ghost:picked,X,Z,w,h,label);
+  gripAt=null;const picked=!W.on&&!Ar.on()&&!Dr.on()&&items.find(i=>i.id===sel);if(picked)handles(picked,ghost&&ghost.id===sel?ghost:picked,X,Z,w,h,label);
   if(spot){const sx=X(spot.x),sz=Z(spot.z);g.lineWidth=5;g.strokeStyle='rgba(20,38,44,.8)';g.strokeRect(sx,sz,cam.k,cam.k);g.lineWidth=2.5;g.strokeStyle='#f4c553';g.strokeRect(sx,sz,cam.k,cam.k)}
-  Ar.pins(g,X,Z,w,h,label);Ar.draw(g,X,Z);
+  Dr.draw(g,X,Z,cam.k);Ar.pins(g,X,Z,w,h,label);Ar.draw(g,X,Z);
   if(cam.k>=3&&(items.length||L0)){ // rulers along two edges: X along the bottom, Z down the side
     const n=[1,2,4,8,16,32].find(n=>n*cam.k>=44)||64,L=34,B=22;g.fillStyle='rgba(20,38,44,.86)';g.fillRect(0,0,L,h);g.fillRect(L,h-B,w-L,B);g.fillStyle='#bcd0d0';g.font='600 12px sans-serif-condensed,"Roboto Condensed",sans-serif';g.textBaseline='middle';
     for(let i=Math.ceil(x0/n)*n;i<x1;i+=n){const p=X(i+(n>1?0:.5));if(p>L+12&&p<w-12)g.fillText(i,p,h-B/2)}g.textAlign='right';for(let i=Math.ceil(z0/n)*n;i<z1;i+=n){const p=Z(i+(n>1?0:.5));if(p>66&&p<h-B-6)g.fillText(i,L-5,p)}
@@ -220,14 +221,15 @@ const hit=(x,z)=>{const l=[...W.world.items].reverse();return l.find(i=>!i.terra
 const pts=new Map(),mid=()=>{const a=[...pts.values()];return a.length>1?[(a[0][0]+a[1][0])/2,(a[0][1]+a[1][1])/2,Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1])]:[...a[0],0]};
 const at=e=>{const b=cv.getBoundingClientRect();return[e.clientX-b.left,e.clientY-b.top]};
 const PX=x=>(x-cam.x)*cam.k+cv.clientWidth/2,PZ=z=>(z-cam.z)*cam.k+cv.clientHeight/2;
-cv.onpointerdown=e=>{if(!W)return;cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,at(e));const m=mid(),[x,z]=toW(m[0],m[1]);if(Ar.on()){drag={m,moved:pts.size>1?99:0,item:null,x,z,area:pts.size===1&&Ar.grab(m[0],m[1],PX,PZ,x,z)};if(pts.size>1)Ar.drop();return}if(later)place();const it=W.world.items.find(i=>i.id===sel);
+cv.onpointerdown=e=>{if(!W)return;cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,at(e));const m=mid(),[x,z]=toW(m[0],m[1]);if(Dr.on()&&!W.on){const one=pts.size===1;if(!one)Dr.lift(cam.k);drag={m,moved:one?0:99,item:null,x,z,line:one&&Dr.down(x,z,m[0],m[1],PX,PZ)};return}if(Ar.on()){drag={m,moved:pts.size>1?99:0,item:null,x,z,area:pts.size===1&&Ar.grab(m[0],m[1],PX,PZ,x,z)};if(pts.size>1)Ar.drop();return}if(later)place();const it=W.world.items.find(i=>i.id===sel);
   drag={m,moved:0,item:!W.on&&pts.size===1&&it&&(onGrip(m[0],m[1])||about(it,m[0],m[1])<Infinity)?it:null,grip:onGrip(m[0],m[1]),x,z};if(pts.size>1){drag.item=null;ghost=null;drag.moved=99}};
-cv.onpointermove=e=>{if(!pts.has(e.pointerId)||!drag)return;pts.set(e.pointerId,at(e));const m=mid(),dx=m[0]-drag.m[0],dy=m[1]-drag.m[1];drag.moved+=Math.abs(dx)+Math.abs(dy);if(drag.moved<7)return;
+cv.onpointermove=e=>{if(!pts.has(e.pointerId)||!drag)return;pts.set(e.pointerId,at(e));const m=mid(),dx=m[0]-drag.m[0],dy=m[1]-drag.m[1];if(drag.line){Dr.move(...toW(m[0],m[1]),cam.k);paintMap();return}drag.moved+=Math.abs(dx)+Math.abs(dy);if(drag.moved<7)return;
   if(drag.area){Ar.pull(...toW(m[0],m[1]));paintMap();return}
   if(drag.item){const [x,z]=toW(m[0],m[1]);ghost={id:drag.item.id,x:Math.round(drag.item.x+x-drag.x),z:Math.round(drag.item.z+z-drag.z)};paintMap();saidAt();return}
   if(m[2]&&drag.m[2]){zoomAt(m[2]/drag.m[2],m)}
   cam.x-=dx/cam.k;cam.z-=dy/cam.k;drag.m=m;paintMap()};
-const lift=async e=>{if(!pts.delete(e.pointerId)||!drag)return;const d=drag;if(pts.size){drag={...d,m:mid(),item:null,area:false,moved:99};return}drag=null;
+const lift=async e=>{if(!pts.delete(e.pointerId)||!drag)return;const d=drag;if(pts.size){drag={...d,m:mid(),item:null,area:false,line:false,moved:99};return}drag=null;
+  if(Dr.on()&&!W.on){if(d.line)Dr.lift(cam.k);mapKey='';paintMap();render();return}
   if(Ar.on()){Ar.drop();mapKey='';paintMap();render();return}
   if(d.item&&ghost){await place();return}if(d.grip&&d.moved<7)return;
   if(d.moved<7&&e.type==='pointerup'){const [x,z]=toW(d.m[0],d.m[1]),i=thinAt(d.m[0],d.m[1])||hit(x,z),t=performance.now(),twice=t-lastTap<320;lastTap=twice?0:t;if(twice&&!W.on){if(sel){sel=0;render()}glide(cam.k<CLOSE?Math.max(2.5,Math.min(7,9/cam.k)):2.2,[d.m[0],d.m[1]]);return}
@@ -303,13 +305,14 @@ function render(){
   if(spot&&lit()&&spot.on!==W.live.id&&inLive(W.live,spot.x,spot.z)){tellSpot(spot.x,spot.z);return} // its land has only just arrived
   const b=$('blank'),j=S&&S.joined,L=W.liveOn,t=!L?'What goes in this world?':j?'Reading the land round Brickie':'Your world shows up here',sw=$('livesw');sw.setAttribute('aria-checked',String(!!L));
   b.hidden=!!(W.world.items.length||lit()||spot);if(!b.hidden&&b.dataset.k!==t){b.dataset.k=t;b.textContent='';b.append(el('span','big',t),el('p','',!L?'Tap a tile, then Build here. Add as many maps as you like, then turn them, move them or change how deep they sit.':j?'This takes a few seconds.':`Join your ${cname()} to see it live. Or switch Live off to plan on an empty map.`))}
-  $('who').hidden=$('areab').hidden=!lit();$('undob').hidden=W.on||!((W.undos||[]).length+(W.redos||[]).length);dropEdits();if(Ar.on()&&!lit())Ar.stop();$('areab').setAttribute('aria-pressed',String(Ar.on()));$('nudge').hidden=!sel||W.on||Ar.on()||!!decision();paintMap();document.querySelectorAll('#t-world .faults').forEach(showFault);tilebar();
+  $('who').hidden=$('areab').hidden=$('drawb').hidden=!lit();if(Dr.on()&&!lit())Dr.stop();$('drawb').setAttribute('aria-pressed',String(Dr.on()));$('undob').hidden=W.on||!((W.undos||[]).length+(W.redos||[]).length);dropEdits();if(Ar.on()&&!lit())Ar.stop();$('areab').setAttribute('aria-pressed',String(Ar.on()));$('nudge').hidden=!sel||W.on||Ar.on()||Dr.on()||!!decision();paintMap();document.querySelectorAll('#t-world .faults').forEach(showFault);tilebar();
 }
 const goBtn=(a,c)=>{const g=btn('go'+(a.stop?' stop':'')+(c||''),a.t,a.f||(()=>{}));g.disabled=!a.f;return g};
 const act4=(ic,l,f,c)=>{const b=btn(c||'',[svg(I[ic]),el('span','',l)],f||(()=>{}));b.disabled=!f;return b};
 const howFar=()=>{const p=W.progress,sh=Math.floor(100*(W.job?(p.total?p.done/p.total:0):W.part?W.part.share:0));return{sh,t:W.on?p.phase||'Getting ready':W.part&&W.part.details?'Every block is in. Signs, beds and plants are left to do.':`Paused at ${sh}%`,left:W.on?left(p):''}};
 // The bar under the map never moves. Its four buttons act on whatever is picked, and are greyed out when there's nothing for them to do.
 function tilebar(){
+  const dr=Dr.on()&&!W.on;$('tb-draw').hidden=!dr;if(dr){$('tb-area').hidden=$('tb-ask').hidden=$('tb-main').hidden=true;dockKey='';Dr.bar();return}
   const ar=Ar.on()&&!W.on;$('tb-area').hidden=!ar;if(ar){$('tb-ask').hidden=$('tb-main').hidden=true;dockKey='';Ar.bar();return}
   const it=W.world.items.find(i=>i.id===sel),j=!!(S&&S.joined),l=W.live,on=W.on,a=action(),h=howFar(),busy=S&&(S.busy||S.running);
   const pm=man&&l&&l.players.find(p=>p.name===man);if(man&&!pm)man='';const key=J([it,pm&&[pm.name,pm.old,pm.ver,pm.x!=null],spot,W.places,j,W.liveOn,on,on?h:0,a.t,busy,W.ask,W.wary,W.twin,W.short,W.clash,W.steep,W.did,W.finished,W.world.todo,W.sunk,W.fresh,W.world.dirty,W.world.paused,W.world.items.length,l&&[l.got,l.waiting>0,l.proof,l.box,!!l.squares.length,them()],S&&[S.finding,S.hosts]]);if(key===dockKey)return;dockKey=key;
@@ -705,7 +708,7 @@ function poll(){return polling||(polling=(async()=>{try{const s=await fetch('/w/
     if(tabNow==='world'||tabNow==='builds')render();else if(tabNow==='more')more();else if(tabNow==='library')library();else if(tabNow==='design')design();else if(tabNow==='cmd'||tabNow==='player'){paintCons();document.querySelectorAll('#t-cmd .faults,#t-player .faults').forEach(showFault);await cmds.tick()}
     for(const e of document.querySelectorAll('#sheet .faults'))showFault(e)}catch(e){dockKey=topKey=listKey=moreKey='';if(!/fetch/i.test(e.message))console.error('MapDrop screen: '+e.message)}polling=null})())}
 (async()=>{
-  document.querySelectorAll('#tabs button').forEach(b=>{b.prepend(el('i','',svg(I[b.dataset.i])));b.onclick=()=>tab(b.dataset.t)});$('fit').append(svg(I.fit));$('who').append(svg(I.me),el('span','','Players'));$('areab').append(svg(I.area),el('span','','Area'));$('undob').append(svg(I.undo),el('span','','Undo'));$('undob').onclick=()=>Ar.undo();$('areab').onclick=()=>{if(Ar.on())Ar.stop();else{asks++;const p=spot;sel=0;spot=null;Ar.start(p?p.x:cam.x,p?p.z:cam.z,cam.k,cv.clientWidth,cv.clientHeight)}render()};$('zin').append(svg(I.plus));$('zout').append(svg(I.minus));
+  document.querySelectorAll('#tabs button').forEach(b=>{b.prepend(el('i','',svg(I[b.dataset.i])));b.onclick=()=>tab(b.dataset.t)});$('fit').append(svg(I.fit));$('who').append(svg(I.me),el('span','','Players'));$('areab').append(svg(I.area),el('span','','Area'));$('undob').append(svg(I.undo),el('span','','Undo'));$('undob').onclick=()=>Ar.undo();$('drawb').append(svg(I.pen),el('span','','Draw'));$('drawb').onclick=()=>{if(Dr.on())Dr.stop();else{Ar.stop();asks++;sel=0;spot=null;man='';Dr.start()}};$('areab').onclick=()=>{if(Dr.on())Dr.stop();if(Ar.on())Ar.stop();else{asks++;const p=spot;sel=0;spot=null;Ar.start(p?p.x:cam.x,p?p.z:cam.z,cam.k,cv.clientWidth,cv.clientHeight)}render()};$('zin').append(svg(I.plus));$('zout').append(svg(I.minus));
   cat=await fetch('/w/catalog',{headers:hd}).then(r=>r.json());await poll();
   $('p-back').append(svg(I.back));$('p-back').onclick=()=>tab('cmd');$('d-back').append(svg(I.back));$('d-back').onclick=()=>tab('library');for(const b of $('c-seg').children)b.onclick=()=>cmds.setPane(b.dataset.k);for(const b of $('p-seg').children)b.onclick=()=>cmds.setView(b.dataset.k);
   courses();tab('world');Xt.look();window.seen=()=>{Xt.back();Xt.look();poll()};window.noInstall=()=>Xt.back('This phone has no installer that MapDrop can use.');document.addEventListener('visibilitychange',()=>{if(!document.hidden)seen()});

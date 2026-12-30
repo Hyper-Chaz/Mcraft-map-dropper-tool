@@ -668,6 +668,45 @@ func storageSize(b []byte) (int, bool) {
 	return len(b) - len(rest), ok
 }
 
+// repaint shows changes on the map in the places the builder can't see from where he's ended up, as the console doesn't
+// tell him about those. The land there is read again the next time he's near.
+func (l *live) repaint(v *Volume) {
+	if l == nil {
+		return
+	}
+	ids, known := make([]uint32, len(v.States)), make([]bool, len(v.States))
+	for i, st := range v.States {
+		if i > 0 {
+			if st.Name == digName {
+				st = v.States[0]
+			}
+			ids[i], known[i] = l.book.number(st, l.hashed)
+		}
+	}
+	at := map[[2]int32]bool{}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	eachBlock(v, func(x, y, z int32, id uint16, _ bool) {
+		c := [2]int32{x >> 4, z >> 4}
+		col, h := l.cols[c], y-liveLow*16
+		if !known[id] || col == nil || l.sees(c) || h < 0 || h >= liveHigh*16 {
+			return
+		}
+		if n, ok := l.want[c]; ok && h>>4 >= int32(n) {
+			l.want[c] = int8(h>>4 + 1)
+		}
+		if col.patch == nil {
+			col.patch = map[int32]uint32{}
+		}
+		col.patch[h<<8|(z&15)<<4|x&15] = ids[id]
+		if !at[c] {
+			at[c] = true
+			col.ver++
+			col.at = time.Now()
+		}
+	})
+}
+
 // fill puts one column's blocks into a volume, whose sections are counted from ox, Y -64 and oz.
 func (l *live) fill(v *Volume, c [2]int32, col *liveCol, ox, oz int32, known map[uint32]uint16) {
 	id := func(n uint32) uint16 {

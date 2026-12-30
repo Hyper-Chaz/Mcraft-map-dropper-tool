@@ -418,7 +418,7 @@ body{--ac:var(--mist)}body[data-t=world]{--ac:#8fe079}body[data-t=builds]{--ac:#
 .row1 .ic{width:34px;height:34px;flex:none}.row1{min-height:52px}.row1:has(.ic){padding-left:10px}
 #sheet details .plain{display:block;width:100%}
 /* a newer version, in one line at the foot of the Live Map */
-#w-news{position:absolute;left:12px;right:12px;bottom:14px;z-index:3;display:flex;gap:8px}#w-news[hidden],#t-world:has(#tb-area:not([hidden])) #w-news,#t-world:has(#tb-ask:not([hidden])) #w-news{display:none}
+#w-news{position:absolute;left:12px;right:12px;bottom:14px;z-index:3;display:flex;gap:8px}#w-news[hidden],#t-world:has(#tb-area:not([hidden])) #w-news,#t-world:has(#tb-draw:not([hidden])) #w-news,#t-world:has(#tb-ask:not([hidden])) #w-news{display:none}
 #w-news button{background:#3a2f63;clip-path:var(--cut);min-height:50px;box-shadow:var(--up),var(--dn)}#w-news .nw{flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:0 14px;text-align:left}#w-news .nw span{flex:1;min-width:0;font:700 16px/1.2 var(--head)}#w-news .nw svg:last-child{width:18px;height:18px}#w-news .nx{width:50px;padding:0;display:grid;place-items:center}
 #w-news svg{width:22px;height:22px;fill:none;stroke:#d9bdff;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 #map:has(#w-news:not([hidden])) .mside{bottom:78px}
@@ -429,3 +429,12 @@ body{--ac:var(--mist)}body[data-t=world]{--ac:#8fe079}body[data-t=builds]{--ac:#
 #nudge svg{width:22px;height:22px;fill:none;stroke:#f4c553;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
 #nudge .n-north{grid-area:1/2}#nudge .n-west{grid-area:2/1}#nudge .n-east{grid-area:2/3}#nudge .n-south{grid-area:3/2}#nudge .n-west svg{transform:rotate(-90deg)}#nudge .n-east svg{transform:rotate(90deg)}#nudge .n-south svg{transform:rotate(180deg)}
 #map:has(#w-news:not([hidden])) #nudge{bottom:78px}@container (max-height:300px){#nudge{display:none}}
+#tb-draw{display:grid;gap:9px}#tb-draw[hidden]{display:none}.tools.five{grid-template-columns:repeat(5,1fr);gap:6px}.tools.three{grid-template-columns:repeat(3,1fr)}
+#tb-draw .five button{min-height:58px;font-size:12px;padding:4px 0;color:var(--reed)}#tb-draw .five svg{stroke:var(--i);width:23px;height:23px}#tb-draw .five [aria-pressed=true]{background:var(--mist);color:var(--deep)}#tb-draw .five [aria-pressed=true] svg{stroke:var(--deep)}
+#tb-draw .seg button{min-height:42px;padding:0 13px;font-size:14px}#tb-draw .seg.even{gap:5px}#tb-draw .seg.even button{padding:3px 2px;font-size:13px}#tb-draw .tog{color:#8fa6a8}#tb-draw .tog[aria-pressed=true]{background:#3f6b3a;color:#e9ffe2}
+#tb-draw .reply,#tb-draw .warnbox{margin:0;padding:9px 13px;font-size:14px;line-height:1.35;max-height:96px;overflow-y:auto}
+#drawb[aria-pressed=true]{background:#f4c553;color:#1c1a08}
+@container (max-height:500px){.mtools.zoom button:not(#fit){display:none}}@container (max-height:360px){.mtools.zoom{display:none}}
+#tb-draw .tb-head b,#tb-draw .tb-head span{display:block}#tb-draw .tb-head b{font:700 21px/1.2 var(--head)}#tb-draw .tb-head span{font-size:14.5px;line-height:1.35;color:var(--reed);min-height:20px}
+#t-world:has(#tb-draw:not([hidden])) :is(#livesw,#who,#areab){display:none}
+@media(max-height:700px){#tb-draw{gap:7px}#tb-draw .five button{min-height:50px}#tb-draw .seg button{min-height:38px}#tb-draw .tb-head b{font-size:18px}}
