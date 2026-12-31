@@ -438,3 +438,4 @@ body{--ac:var(--mist)}body[data-t=world]{--ac:#8fe079}body[data-t=builds]{--ac:#
 #tb-draw .tb-head b,#tb-draw .tb-head span{display:block}#tb-draw .tb-head b{font:700 21px/1.2 var(--head)}#tb-draw .tb-head span{font-size:14.5px;line-height:1.35;color:var(--reed);min-height:20px}
 #t-world:has(#tb-draw:not([hidden])) :is(#livesw,#who,#areab){display:none}
 @media(max-height:700px){#tb-draw{gap:7px}#tb-draw .five button{min-height:50px}#tb-draw .seg button{min-height:38px}#tb-draw .tb-head b{font-size:18px}}
+.lnpic{display:grid;place-items:center;width:72px;height:64px;background:var(--turf);clip-path:var(--cut)}.lnpic svg{width:34px;height:34px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}

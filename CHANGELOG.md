@@ -1,5 +1,14 @@
 # Changes
 
+## 0.17.1
+
+- **Draw works without joining your world.** Draw roads, rivers, walls, railways and coasters on your planned map, see how they fit on the map and in 3D, and tap Add to my map.
+- **Your drawings wait on the map until you build them.** They're listed in the Builds tab. Once you've joined, tap one and MapDrop fits it to your real land before Brickie builds it.
+- **Undo puts a planned drawing back on your map,** so you can change it and build it again.
+- **MapDrop tells you which drawing to build first** if two of them cross, so roads get their bridges.
+- **Build here works when you're not joined.** Tap a spot on the map, then choose what goes there.
+- **The Area button is always there,** and tells you what it needs. It changes blocks that are really in your world, so it still needs you to join.
+
 ## 0.17.0
 
 - **Draw a road, river, wall, railway or roller coaster with your finger.** Tap Draw on the Live Map, pick a kind and a style, and draw. MapDrop smooths the line, shows how it fits your land on the map and in 3D, and builds it when you say so.

@@ -1046,6 +1046,7 @@ func (s *studio) area(q areaAsk) error {
 			if x.Why != "" { // used up. The change it made can itself be undone
 				s.mu.Lock()
 				s.dropShot(x.ID)
+				s.lineTurned(w, x.ID, d.Undo)
 				s.mu.Unlock()
 			}
 			if n > 0 {

@@ -20,6 +20,9 @@ type drawAsk struct {
 	Loop  bool         `json:"loop"`
 	Lamps bool         `json:"lamps"`
 	Gate  bool         `json:"gate"` // a gateway in a wall
+
+	ID   string `json:"id,omitempty"`   // the line on the plan it is, if it's one of those
+	Plan bool   `json:"plan,omitempty"` // it's worked out on the plan, as MapDrop can't see the world
 }
 
 const (

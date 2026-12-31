@@ -86,6 +86,7 @@ type World struct {
 	Dug    *int32  `json:"dug,omitempty"`    // how far down a hole goes that the next build has to fill
 	Marked bool    `json:"marked,omitempty"` // a hidden mark was left in the Minecraft world, to know it by
 	Places []Place `json:"places,omitempty"`
+	Lines  []Line  `json:"lines,omitempty"` // drawn on the plan, for building later
 
 	sv *saved // stands in for what's kept of the player's world, while a build is being worked out
 }
@@ -96,6 +97,9 @@ func (w *World) restart(fresh bool) {
 	w.Queue, w.Report = nil, nil
 	if fresh {
 		w.Gone, w.Left, w.Host, w.Marked, w.Fixed, w.Dug = nil, nil, "", false, false, nil
+		for i := range w.Lines {
+			w.Lines[i].Up, w.Lines[i].Shot = false, ""
+		}
 	}
 	for _, it := range w.Items {
 		it.Tidy = false

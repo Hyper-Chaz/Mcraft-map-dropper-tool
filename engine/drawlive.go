@@ -121,13 +121,7 @@ func (s *studio) planLine(ctx context.Context, q drawAsk) (*sketch, error) {
 			}
 		}
 		s.mu.Unlock()
-		what := "something that's been built there"
-		if len(names) == 1 {
-			what = names[0]
-		} else if len(names) > 1 && len(names) < 4 {
-			what = strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
-		}
-		o.warn = strings.TrimSpace(fmt.Sprintf("It runs through %s and would replace %s of it. %s", what, blocks(o.hit), o.warn))
+		o.warn = o.runsInto(names, "something that's been built there")
 		if o.chest > 0 {
 			o.warn += " There's a chest or other container in the way. Undo can't bring back what's inside."
 		}
@@ -208,6 +202,9 @@ func (s *studio) buildLine(q drawAsk) error {
 			return did{}, err
 		}
 		d, n, err := s.apply(ctx, bot, w, "drawing a "+name, "", bounds(o.to).grow(2), false, have, ex, func(*Volume, []Extra) (*Volume, []Extra, error) { return o.to, o.ex, nil })
+		if err == nil {
+			s.lineUp(w, q, d.Undo)
+		}
 		if err != nil || n == 0 {
 			return d, err
 		}
@@ -235,7 +232,10 @@ func (s *studio) buildLine(q drawAsk) error {
 func (s *studio) drawPost(w http.ResponseWriter, r *http.Request) {
 	reply := func(v any) { _ = json.NewEncoder(w).Encode(v) }
 	bad := func(err error) { reply(map[string]any{"error": friendly(err)}) }
-	var q drawAsk
+	var q struct {
+		drawAsk
+		Of string // the line that was worked out
+	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&q); err != nil {
 		bad(err)
 		return
@@ -244,7 +244,13 @@ func (s *studio) drawPost(w http.ResponseWriter, r *http.Request) {
 	case "plan":
 		ctx, stop := context.WithTimeout(r.Context(), 90*time.Second)
 		defer stop()
-		k, err := s.planLine(ctx, q)
+		var k *sketch
+		var err error
+		if q.Plan {
+			k, err = s.planOnPlan(q.drawAsk)
+		} else {
+			k, err = s.planLine(ctx, q.drawAsk)
+		}
 		if err != nil {
 			bad(err)
 			return
@@ -252,7 +258,19 @@ func (s *studio) drawPost(w http.ResponseWriter, r *http.Request) {
 		b := bounds(k.o.to)
 		reply(map[string]any{"id": k.id, "say": k.o.say, "warn": k.o.warn, "x": b.X1, "z": b.Z1, "w": b.X2 - b.X1 + 1, "d": b.Z2 - b.Z1 + 1, "line": k.o.line})
 	case "build":
-		if err := s.buildLine(q); err != nil {
+		if err := s.buildLine(q.drawAsk); err != nil {
+			bad(err)
+			return
+		}
+		reply(map[string]any{})
+	case "keep": // the line that was just worked out goes on the plan
+		if err := s.keepLine(q.Of); err != nil {
+			bad(err)
+			return
+		}
+		reply(map[string]any{})
+	case "remove":
+		if err := s.dropLine(q.ID); err != nil {
 			bad(err)
 			return
 		}

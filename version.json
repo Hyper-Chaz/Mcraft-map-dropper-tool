@@ -1,16 +1,16 @@
 {
- "version": "0.17.0",
+ "version": "0.17.1",
  "minecraft": "1.26.70",
  "notes": [
-  "Draw a road, river, wall, railway or roller coaster with your finger.",
-  "Roads and railways follow the hills.",
-  "Walls come with towers, a walk along the top and a gateway.",
-  "Roller coasters have a lift hill, drops and a station.",
-  "You're warned if a line runs through something you've built.",
-  "The Live Map shows finished changes straight away."
+  "Draw works without joining your world.",
+  "Your drawings wait on the map until you build them.",
+  "Undo puts a planned drawing back on your map.",
+  "MapDrop tells you which drawing to build first.",
+  "Build here works when you're not joined.",
+  "The Area button is always there."
  ],
  "apk": {
-  "size": 10683342,
-  "sha256": "dd327c46b24f6826b37e5cf13883de75ff7e9b16e9636bcc76280b769af8e1a7"
+  "size": 10699726,
+  "sha256": "0c3eb4efe865e9bde7ff963780353382d9df62324a59a14f56c9015f5989f5be"
  }
 }

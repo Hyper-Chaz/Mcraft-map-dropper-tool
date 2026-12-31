@@ -89,7 +89,11 @@ async function travel(b,how,x,y,z,name){
   if(how!=='bring'&&W.live){const m=W.live.me;cam.x=m[0];cam.z=m[2];cam.k=Math.max(cam.k,3);mapKey='';paintMap()}lab.textContent=how==='bring'?'Done':'He\'s there';setTimeout(()=>{lab.textContent=t},1800);return 1}
 const cmds=Commands({el,btn,svg,hd,J,sheet,shut,copy,cname,state:()=>S,join:()=>joinAct(),I,place:(p,f)=>Ar.place(p,f),pic:(p,o)=>p+'?'+q({t:T,...o}),goPlayer:n=>tab('player',n),openTab:t=>tab(t),world:()=>W,setMe:n=>setMe(n),show:p=>{shut();tab('world');cam={x:p.x,z:p.z,k:Math.max(4,cam.k)};mapKey='';if(p.who){man=p.who;render()}else tellSpot(p.x+.5,p.z+.5)}});
 const Xt=Extra({el,btn,svg,hd,J,q,T,sheet,shut,I,esc,state:()=>S,world:()=>W,poll:()=>poll(),fault:t=>fault(t),cname,detail:o=>detail(o),wantFile:w=>pickFor(w),view3d,ver:()=>cat?cat.version:'',redo:async()=>{tops.clear();near.clear();topKey=listKey=moreKey=dockKey=mapKey='';fitted='';$('libs').dataset.k='';await poll();tab('more')}});
-const Dr=Draw({el,btn,svg,hd,J,q,T,I,esc,state:()=>S,world:()=>W,poll:()=>poll(),paint:()=>{mapKey='';paintMap();render()},fault:t=>fault(t),open3d:(id,t)=>openFull({draw:id,v:id},{title:t})});
+const Dr=Draw({el,btn,svg,hd,J,q,T,I,esc,state:()=>S,world:()=>W,poll:()=>poll(),paint:()=>{mapKey='';paintMap();render()},fault:t=>fault(t),open3d:(id,t)=>openFull({draw:id,v:id},{title:t}),lit:()=>lit(),
+  joinBtn:()=>{if(!(S&&S.joined))return goBtn(joinAct());if(!W.liveOn)return btn('go','Switch Live on to build it',()=>$('livesw').click());const b=btn('go','Reading the land',()=>{});b.disabled=true;return b}});
+// lines are what's been drawn on the plan and not built. showLine opens one on the map, ready to build.
+const lines=()=>W&&W.world.lines||[],lineName=l=>'your '+Dr.nameOf(l).toLowerCase();
+function showLine(id){const l=lines().find(l=>l.id===id);if(!l)return;const xs=l.ask.pts.map(p=>p[0]),zs=l.ask.pts.map(p=>p[1]),x=Math.min(...xs),z=Math.min(...zs);shut();Ar.stop();asks++;spot=null;man='';sel=0;tab('world');if(!lit()&&S&&S.joined&&!W.liveOn)$('livesw').click();fit({x:x-6,z:z-6,w:Math.max(...xs)-x+12,d:Math.max(...zs)-z+12});Dr.open(id)}
 const Ar=Area({el,btn,svg,hd,J,sheet,shut,I,esc,state:()=>S,world:()=>W,poll:()=>poll(),paint:()=>{mapKey='';paintMap();render()},detail:o=>detail(o),view:b=>{tab('world');cam={x:(b[0]+b[2]+1)/2,z:(b[1]+b[3]+1)/2,k:Math.max(.5,Math.min(8,.6*Math.min(cv.clientWidth/(b[2]-b[0]+1),cv.clientHeight/(b[3]-b[1]+1))))};mapKey='';render()},tools:()=>cmds.ui,fault:t=>fault(t)});
 let aim=null; // where the next build goes, once a spot has been picked
 let man=''; // the player picked on the map
@@ -111,7 +115,7 @@ function turf(X,Z){ // grass, close up
   const s=cam.k/16;lawn.setTransform(new DOMMatrix([s,0,0,s,X(0),Z(0)]));return lawn;
 }
 function fit(one){
-  const l=one&&one.w?[one]:W?W.world.items:[];if(!l.length&&lit()&&cv.clientWidth){const m=W.live.me;cam={x:m[0],z:m[2],k:2.2};mapKey='';return}if(!l.length||!cv.clientWidth){cam={x:0,z:0,k:3};mapKey='';return}
+  const l=one&&one.w?[one]:W?[...W.world.items,...lines().map(l=>{const a=l.ask.pts.map(p=>p[0]),b=l.ask.pts.map(p=>p[1]),x=Math.min(...a),z=Math.min(...b);return{x,z,w:Math.max(...a)-x+8,d:Math.max(...b)-z+8}})]:[];if(!l.length&&lit()&&cv.clientWidth){const m=W.live.me;cam={x:m[0],z:m[2],k:2.2};mapKey='';return}if(!l.length||!cv.clientWidth){cam={x:0,z:0,k:3};mapKey='';return}
   const a=[Math.min(...l.map(i=>i.x)),Math.min(...l.map(i=>i.z)),Math.max(...l.map(i=>i.x+i.w)),Math.max(...l.map(i=>i.z+i.d))];
   cam={x:(a[0]+a[2])/2,z:(a[1]+a[3])/2,k:Math.max(.12,Math.min(8,.8*Math.min(cv.clientWidth/(a[2]-a[0]),Math.max(120,cv.clientHeight-70)/(a[3]-a[1]))))};cam.z-=28/cam.k;mapKey='';
 }
@@ -160,7 +164,7 @@ function paintMap(){
       label(p.old?p.name+', last seen here':p.name,a,b+4,on?'#ffc94d':'rgba(16,34,42,.88)',on?'#1c1a08':p.old?'#aec7c8':'#eef6f3')}}
   gripAt=null;const picked=!W.on&&!Ar.on()&&!Dr.on()&&items.find(i=>i.id===sel);if(picked)handles(picked,ghost&&ghost.id===sel?ghost:picked,X,Z,w,h,label);
   if(spot){const sx=X(spot.x),sz=Z(spot.z);g.lineWidth=5;g.strokeStyle='rgba(20,38,44,.8)';g.strokeRect(sx,sz,cam.k,cam.k);g.lineWidth=2.5;g.strokeStyle='#f4c553';g.strokeRect(sx,sz,cam.k,cam.k)}
-  Dr.draw(g,X,Z,cam.k);Ar.pins(g,X,Z,w,h,label);Ar.draw(g,X,Z);
+  Dr.waiting(g,X,Z,cam.k,w,h,label);Dr.draw(g,X,Z,cam.k);Ar.pins(g,X,Z,w,h,label);Ar.draw(g,X,Z);
   if(cam.k>=3&&(items.length||L0)){ // rulers along two edges: X along the bottom, Z down the side
     const n=[1,2,4,8,16,32].find(n=>n*cam.k>=44)||64,L=34,B=22;g.fillStyle='rgba(20,38,44,.86)';g.fillRect(0,0,L,h);g.fillRect(L,h-B,w-L,B);g.fillStyle='#bcd0d0';g.font='600 12px sans-serif-condensed,"Roboto Condensed",sans-serif';g.textBaseline='middle';
     for(let i=Math.ceil(x0/n)*n;i<x1;i+=n){const p=X(i+(n>1?0:.5));if(p>L+12&&p<w-12)g.fillText(i,p,h-B/2)}g.textAlign='right';for(let i=Math.ceil(z0/n)*n;i<z1;i+=n){const p=Z(i+(n>1?0:.5));if(p>66&&p<h-B-6)g.fillText(i,L-5,p)}
@@ -234,6 +238,7 @@ const lift=async e=>{if(!pts.delete(e.pointerId)||!drag)return;const d=drag;if(p
   if(d.item&&ghost){await place();return}if(d.grip&&d.moved<7)return;
   if(d.moved<7&&e.type==='pointerup'){const [x,z]=toW(d.m[0],d.m[1]),i=thinAt(d.m[0],d.m[1])||hit(x,z),t=performance.now(),twice=t-lastTap<320;lastTap=twice?0:t;if(twice&&!W.on){if(sel){sel=0;render()}glide(cam.k<CLOSE?Math.max(2.5,Math.min(7,9/cam.k)):2.2,[d.m[0],d.m[1]]);return}
     const who=pinAt.filter(p=>Math.abs(p[1]-d.m[0])<26&&Math.abs(p[2]-d.m[1])<30).sort((a,b)=>Math.hypot(a[1]-d.m[0],a[2]-d.m[1])-Math.hypot(b[1]-d.m[0],b[2]-d.m[1]))[0];if(who&&lit()&&!W.on){sel=0;asks++;spot=null;man=who[0];render();return}man='';
+    const ln=!W.on&&Dr.at(d.m[0],d.m[1],PX,PZ,cam.k);if(ln){asks++;spot=null;sel=0;Dr.open(ln);return}
     const pl=Ar.placeNear(d.m[0],d.m[1],PX,PZ);if(pl){sel=0;tellSpot(pl.x+.5,pl.z+.5);return}
     if(i&&(i.status!=='built'||!lit())&&!W.on){asks++;spot=null;sel=i.id;render();return}sel=0;tellSpot(x,z)}};
 cv.onpointerup=cv.onpointercancel=lift;
@@ -250,12 +255,17 @@ let dockKey='';
 const mism=()=>S&&S.joined&&S.host&&W.world.host&&W.world.host!==S.host.world&&W.world.items.some(i=>i.built);
 const dur=s=>s<90?'a minute':s<5400?`${Math.round(s/60)} minutes`:`${(s/3600).toFixed(1).replace('.0','')} hours`;
 const left=p=>p.rate&&W.part&&W.part.steps?`about ${dur(W.part.steps*(1-W.part.share)/p.rate)} left`:'';
+// areaWhy says what Area needs, as it works on blocks that are really there.
+function areaWhy(){const j=S&&S.joined;
+  sheet('Area works on your real world',el('p','','It clears, levels, fills, swaps and copies blocks that are already there, so Brickie has to be able to see them.'),!j?btn('go',`Join your ${cname()}`,()=>{shut();consoleSheet()}):!W.liveOn?btn('go','Switch Live on',()=>{shut();$('livesw').click()}):el('p','say','Brickie is still reading the land. Try again in a few seconds.'),btn('plain','Draw on the plan instead',()=>{shut();if(!Dr.on())$('drawb').click()}))}
 function joinAct(){const h=S&&S.finding&&S.hosts||[];if(h.length===1)return{t:'Join '+(h[0].world||'the open world'),f:()=>joinW(h[0].id)};return{t:S&&S.finding?(h.length?'Pick your world':`Looking for your ${cname()}`):`Find my ${cname()}`,f:consoleSheet}}
 function action(){ // the one yellow button
   const w=W.world,n=w.dirty,j=S&&S.joined;
   if(W.on)return{t:'Pause',f:()=>post('/pause'),stop:1};
   if(S&&S.busy)return{t:S.busy};
-  if(!w.items.length&&!w.gone)return{t:'Choose something to build',f:()=>tab('library')};
+  const L=lines();
+  if(!w.items.length&&!w.gone&&!L.length)return{t:'Choose something to build',f:()=>tab('library')};
+  if(!n&&L.length)return j?{t:'Build '+lineName(L[0]),f:()=>showLine(L[0].id)}:joinAct();
   if(!n)return{t:'Everything is built',f:null};
   if(!j)return joinAct();
   const l=w.todo||[],fresh=l.every(t=>t.do==='new');return{t:w.paused?'Carry on':n===1?doing(l[0]):fresh?`Build all ${n}`:`See ${n} changes`,f:build};
@@ -300,14 +310,15 @@ function render(){
   if(!W)return;paintCons();if(W.live&&W.live.proof==='wrong'&&warned!==W.live.id){warned=W.live.id;fault("Some blocks don't match what the game says is there, so don't trust the Live Map yet.\nTap Copy report and paste it into the chat.")}
   if(tabNow==='builds'){builds();dropEdits();return}if(tabNow!=='world')return;
   $('wname').textContent=S&&S.joined&&S.host&&S.host.world?S.host.world:W.world.name;
-  const fk=W.world.id+(W.world.items.length?1:lit()?W.live.id:0);if(fitted!==fk&&cv.clientWidth){fitted=fk;fit()}
+  const fk=W.world.id+(W.world.items.length?1:lit()?W.live.id:0);if(fitted!==fk&&cv.clientWidth&&!Dr.on()){fitted=fk;fit()}
   if(!W.world.items.some(i=>i.id===sel))sel=0;
   if(spot&&lit()&&spot.on!==W.live.id&&inLive(W.live,spot.x,spot.z)){tellSpot(spot.x,spot.z);return} // its land has only just arrived
   const b=$('blank'),j=S&&S.joined,L=W.liveOn,t=!L?'What goes in this world?':j?'Reading the land round Brickie':'Your world shows up here',sw=$('livesw');sw.setAttribute('aria-checked',String(!!L));
-  b.hidden=!!(W.world.items.length||lit()||spot);if(!b.hidden&&b.dataset.k!==t){b.dataset.k=t;b.textContent='';b.append(el('span','big',t),el('p','',!L?'Tap a tile, then Build here. Add as many maps as you like, then turn them, move them or change how deep they sit.':j?'This takes a few seconds.':`Join your ${cname()} to see it live. Or switch Live off to plan on an empty map.`))}
-  $('who').hidden=$('areab').hidden=$('drawb').hidden=!lit();if(Dr.on()&&!lit())Dr.stop();$('drawb').setAttribute('aria-pressed',String(Dr.on()));$('undob').hidden=W.on||!((W.undos||[]).length+(W.redos||[]).length);dropEdits();if(Ar.on()&&!lit())Ar.stop();$('areab').setAttribute('aria-pressed',String(Ar.on()));$('nudge').hidden=!sel||W.on||Ar.on()||Dr.on()||!!decision();paintMap();document.querySelectorAll('#t-world .faults').forEach(showFault);tilebar();
+  b.hidden=!!(W.world.items.length||lines().length||lit()||spot||Dr.on());if(!b.hidden&&b.dataset.k!==t){b.dataset.k=t;b.textContent='';b.append(el('span','big',t),el('p','',!L?'Tap a tile, then Build here, or tap Draw. Add as many maps as you like, then turn them, move them or change how deep they sit.':j?'This takes a few seconds.':`Join your ${cname()} to see it live. Or plan it now: tap a spot to build there, or tap Draw.`))}
+  $('who').hidden=!lit();$('areab').hidden=$('drawb').hidden=false;Dr.moved();$('drawb').setAttribute('aria-pressed',String(Dr.on()));$('undob').hidden=W.on||!((W.undos||[]).length+(W.redos||[]).length);dropEdits();if(Ar.on()&&!lit())Ar.stop();$('areab').setAttribute('aria-pressed',String(Ar.on()));$('nudge').hidden=!sel||W.on||Ar.on()||Dr.on()||!!decision();paintMap();document.querySelectorAll('#t-world .faults').forEach(showFault);tilebar();
 }
 const goBtn=(a,c)=>{const g=btn('go'+(a.stop?' stop':'')+(c||''),a.t,a.f||(()=>{}));g.disabled=!a.f;return g};
+const goBtn2=a=>{const g=btn('plain',a.t,a.f||(()=>{}));g.disabled=!a.f;return g};
 const act4=(ic,l,f,c)=>{const b=btn(c||'',[svg(I[ic]),el('span','',l)],f||(()=>{}));b.disabled=!f;return b};
 const howFar=()=>{const p=W.progress,sh=Math.floor(100*(W.job?(p.total?p.done/p.total:0):W.part?W.part.share:0));return{sh,t:W.on?p.phase||'Getting ready':W.part&&W.part.details?'Every block is in. Signs, beds and plants are left to do.':`Paused at ${sh}%`,left:W.on?left(p):''}};
 // The bar under the map never moves. Its four buttons act on whatever is picked, and are greyed out when there's nothing for them to do.
@@ -315,7 +326,7 @@ function tilebar(){
   const dr=Dr.on()&&!W.on;$('tb-draw').hidden=!dr;if(dr){$('tb-area').hidden=$('tb-ask').hidden=$('tb-main').hidden=true;dockKey='';Dr.bar();return}
   const ar=Ar.on()&&!W.on;$('tb-area').hidden=!ar;if(ar){$('tb-ask').hidden=$('tb-main').hidden=true;dockKey='';Ar.bar();return}
   const it=W.world.items.find(i=>i.id===sel),j=!!(S&&S.joined),l=W.live,on=W.on,a=action(),h=howFar(),busy=S&&(S.busy||S.running);
-  const pm=man&&l&&l.players.find(p=>p.name===man);if(man&&!pm)man='';const key=J([it,pm&&[pm.name,pm.old,pm.ver,pm.x!=null],spot,W.places,j,W.liveOn,on,on?h:0,a.t,busy,W.ask,W.wary,W.twin,W.short,W.clash,W.steep,W.did,W.finished,W.world.todo,W.sunk,W.fresh,W.world.dirty,W.world.paused,W.world.items.length,l&&[l.got,l.waiting>0,l.proof,l.box,!!l.squares.length,them()],S&&[S.finding,S.hosts]]);if(key===dockKey)return;dockKey=key;
+  const pm=man&&l&&l.players.find(p=>p.name===man);if(man&&!pm)man='';const key=J([lines().map(l=>[l.id,l.ask.kind]),it,pm&&[pm.name,pm.old,pm.ver,pm.x!=null],spot,W.places,j,W.liveOn,on,on?h:0,a.t,busy,W.ask,W.wary,W.twin,W.short,W.clash,W.steep,W.did,W.finished,W.world.todo,W.sunk,W.fresh,W.world.dirty,W.world.paused,W.world.items.length,l&&[l.got,l.waiting>0,l.proof,l.box,!!l.squares.length,them()],S&&[S.finding,S.hosts]]);if(key===dockKey)return;dockKey=key;
   const ask=!on&&decision();$('tb-ask').hidden=!ask;$('tb-main').hidden=!!ask;if(ask){$('tb-ask').replaceChildren(...ask);return}
   const own=spot&&W.world.items.find(i=>i.id===spot.item),n=$('tb-name'),say=$('tb-say'),x=$('tb-x'),b=l&&l.box;
   $('tb-meter').hidden=!on;$('tb-meter').firstChild.style.width=h.sh+'%';x.hidden=true;
@@ -326,6 +337,7 @@ function tilebar(){
   else if(W.did){n.textContent=W.did.undo?'Done':'Stopped';say.textContent=W.did.text}
   else if(W.finished){n.textContent='Finished';say.textContent='If it isn\'t what you wanted, tap Undo on the right.'}
   else if((W.world.todo||[]).some(t=>t.do==='new')&&j){const k=W.world.todo.filter(t=>t.do==='new');n.textContent=k.length===1?k[0].name+' isn\'t built yet':k.length+' builds aren\'t built yet';say.textContent='Tap '+(k.length===1?'it':'one')+' on the map to build it, or use the Builds tab.'}
+  else if(lines().length&&lit()&&j){const L=lines();n.textContent=L.length===1?`Your ${Dr.nameOf(L[0]).toLowerCase()} isn't built yet`:L.length+' drawings aren\'t built yet';say.textContent=`Tap ${L.length===1?'it':'one'} on the map to build it, or use the Builds tab.`}
   else{n.textContent=!W.liveOn?'Planning without your world':!j?'See your world here':'Tap anywhere on the map';say.textContent=!W.liveOn?(W.world.items.length?'Tap a build to change it. Switch Live on to see your world.':'Add what you like, then join your world to build it.'):!j?`Open it on your ${cname()}, then join it from here.`:!l||!l.got?'Reading the land round Brickie.':!l.proof?`On the ${cname()}, pause and set Brickie to Operator.`:`Brickie can see ${esc(b[2]-b[0]+1)} by ${esc(b[3]-b[1]+1)} blocks${l.waiting?', and is still reading':''}.`}
   const acts=$('tb-acts'),go=$('tb-go');acts.hidden=!it&&!spot&&!j;
   if(it&&!on)acts.replaceChildren(act4('turn','Turn',()=>(ghost?place():placing).then(()=>post('/w/set',{ID:it.id,Rot:it.rot+1}))),act4('cube','3D view',()=>openFull({item:it.id,v:Date.now()},{title:it.name})),act4('edit','Edit',()=>editSheet(it.id)),act4('bin','Remove',()=>removeIt(it),'bad'));
@@ -337,7 +349,8 @@ function tilebar(){
   const w=W.world;let g;if(on||busy)g=goBtn(a);else if(w.paused)g=j?el('div','pair',meetMe('plain'),goBtn(a)):goBtn(a);
   else if(it&&it.status!=='built'){g=goBtn(j?{t:{new:'Build it',moved:'Change it',part:'Finish it'}[it.status],f:build}:joinAct());if(it.status!=='new')g=el('div','pair',btn('plain',it.status==='moved'?'Put it back':'Leave as it is',async()=>{await post('/w/keep',{ID:it.id});sel=0;render()}),g)}
   else if(pm)g=btn('go','See their items and armour',()=>tab('player',pm.name));
-  else if(!W.liveOn)g=w.items.length?el('div','pair',addBtn('plain'),goBtn(a)):addBtn('go');
+  else if(!lit()&&spot&&!j)g=el('div','pair',goBtn2(joinAct()),btn('go','Build here',()=>buildAt(spot.x,spot.z)));
+  else if(!W.liveOn)g=spot?(b=>w.dirty||lines().length?el('div','pair',goBtn2(a),b):b)(btn('go','Build here',()=>buildAt(spot.x,spot.z))):w.items.length||lines().length?el('div','pair',addBtn('plain'),goBtn(a)):addBtn('go');
   else if(!j)g=el('div','pair',btn('plain','Plan first',()=>$('livesw').click()),goBtn(joinAct()));
   else g=el('div','pair',meetMe('plain'),spot&&spot.y!=null?btn('go','Build here',()=>buildAt(spot.x,spot.z)):addBtn('go'));
   go.replaceChildren(g);
@@ -383,8 +396,8 @@ function heroCard(it,h){
   if(hero.top)hero.top.style.clipPath=`inset(${100-h.sh}% 0 0 0)`;hero.pc.textContent=h.sh+'%';hero.bar.style.width=h.sh+'%';if(hero.say.textContent!==h.t)hero.say.textContent=h.t;hero.left.textContent=h.left||'';hero.left.hidden=!h.left;return hero.e}
 function builds(){
   if(!W||tabNow!=='builds')return;document.querySelectorAll('#t-builds .faults').forEach(showFault);
-  const w=W.world,items=w.items,empty=!items.length,p=W.progress,a=action(),on=W.on,h=howFar();
-  const tk=J([a.t,on,W.live&&W.live.proof,on||w.paused?p:0,W.part,W.ask,W.wary,W.twin,W.short,W.clash,W.steep,W.undos&&W.undos.length,W.news&&!W.news.later,w.items.map(i=>i.fix),w.todo,W.sunk,W.fresh,W.finished,W.report,S&&[S.joined,S.builder],w.dirty,w.gone,W.owed,empty,w.name]);
+  const w=W.world,items=w.items,L=lines(),empty=!items.length&&!L.length,p=W.progress,a=action(),on=W.on,h=howFar();
+  const tk=J([a.t,L.map(l=>l.id),on,W.live&&W.live.proof,on||w.paused?p:0,W.part,W.ask,W.wary,W.twin,W.short,W.clash,W.steep,W.undos&&W.undos.length,W.news&&!W.news.later,w.items.map(i=>i.fix),w.todo,W.sunk,W.fresh,W.finished,W.report,S&&[S.joined,S.builder],w.dirty,w.gone,W.owed,empty,w.name]);
   if(tk!==topKey){topKey=tk;const d=[Xt.newsCard()],ask=!on&&decision();
     if(ask)d.push(...ask);
     else if(empty&&!w.gone&&!on){const t=(ic,n,s,f)=>btn('tile',[svg(I[ic]),el('b','',n),el('small','',s)],f);
@@ -402,12 +415,13 @@ function builds(){
       if(W.owed&&!on&&!rest&&!w.dirty)d.push(el('div','two',btn('plain','Try those details again',()=>tidyUp(0)),reportBtn()));
     }
     $('b-top').replaceChildren(...d.filter(Boolean))}
-  const lk=J([items.map(i=>[i.id,i.name,i.status,i.src,i.rot,i.w,i.d,i.cut]),w.name,W.worlds.length,on,!!(W.undos||[]).length]);
+  const lk=J([L.map(l=>[l.id,l.say,l.ask.style]),items.map(i=>[i.id,i.name,i.status,i.src,i.rot,i.w,i.d,i.cut]),w.name,W.worlds.length,on,!!(W.undos||[]).length]);
   if(lk!==listKey){listKey=lk;const d=[];
     if(!empty){const l=[...items].reverse(),want=l.filter(i=>i.status!=='built'),up=l.filter(i=>i.status==='built');
       const row=i=>btn('bld '+i.status,[picOf(i),el('span','',el('b','',i.name),el('small','',`${stat[i.status]}. ${esc(i.w)} by ${esc(i.d)}`)),svg('M9 5l7 7-7 7')],()=>editSheet(i.id));
       const tile=i=>btn('card',[picOf(i),el('b','',i.name),el('small','',`${esc(i.w)} by ${esc(i.d)}, ${esc(i.h)} high`)],()=>editSheet(i.id));
       if(want.length)d.push(el('h2','grp',W.on?'Going up':'Waiting to go up'),...want.map(row));
+      if(L.length)d.push(el('h2','grp','Drawn on your map'),el('p','say','These go up one at a time, after your builds.'),...L.map(l=>{const b=btn('bld new',[el('span','lnpic',svg(I[l.ask.kind])),el('span','',el('b','',l.ask.style),el('small','',`Not built yet. ${l.say[0].toUpperCase()+l.say.slice(1)}`)),svg('M9 5l7 7-7 7')],()=>showLine(l.id));b.disabled=on;return b}));
       if(up.length)d.push(el('div','top',el('h2','grp','In your world'),btn('link','Switch world',worldsSheet)),el('div','cards',up.map(tile)));else d.push(el('div','top',el('span'),btn('link','Switch world',worldsSheet)));
       d.push(el('div','two',btn('plain ico',[svg(I.undo),el('span','','Undo last')],()=>Ar.undo()),btn('plain ico',[svg(I.plus),el('span','','Add a build')],()=>{aim=null;if(libTab==='get')libTab='ready';tab('library')})));d.at(-1).firstChild.disabled=W.on||!(W.undos||[]).length}
     $('b-list').replaceChildren(...d)}
@@ -529,6 +543,7 @@ function worldsSheet(){
     el('details','',el('summary','','Settings for '+w.name),el('label','f','Name',nm),el('p','say','What kind of world is it?'),kind,grl,fsay,
       btn('plain','Save',async()=>{await post('/w/world',{Do:'set',Name:nm.value,Flat:fl.checked,...(fl.checked?{Ground:Math.trunc(+gr.value)}:{})});if(!note)shut();render()}),
       w.items.length?btn('plain','Save all these builds as a world file',()=>exportIt({What:'world'})):null,
+      w.items.length&&lines().length?el('p','say',"That file doesn't include what you've drawn, only your builds."):null,
       btn('plain bad','Delete it from MapDrop',()=>{const x=sheet('Delete '+w.name+'?',el('p','','Your Minecraft world stays exactly as it is. MapDrop only forgets what it built there, so it can\'t move, remove or undo those builds.'),btn('go','Delete it',async()=>{shut();sel=0;await post('/w/world',{Do:'delete',ID:w.id});render()}),btn('plain','Keep it',shut))})));
 }
 
@@ -708,7 +723,7 @@ function poll(){return polling||(polling=(async()=>{try{const s=await fetch('/w/
     if(tabNow==='world'||tabNow==='builds')render();else if(tabNow==='more')more();else if(tabNow==='library')library();else if(tabNow==='design')design();else if(tabNow==='cmd'||tabNow==='player'){paintCons();document.querySelectorAll('#t-cmd .faults,#t-player .faults').forEach(showFault);await cmds.tick()}
     for(const e of document.querySelectorAll('#sheet .faults'))showFault(e)}catch(e){dockKey=topKey=listKey=moreKey='';if(!/fetch/i.test(e.message))console.error('MapDrop screen: '+e.message)}polling=null})())}
 (async()=>{
-  document.querySelectorAll('#tabs button').forEach(b=>{b.prepend(el('i','',svg(I[b.dataset.i])));b.onclick=()=>tab(b.dataset.t)});$('fit').append(svg(I.fit));$('who').append(svg(I.me),el('span','','Players'));$('areab').append(svg(I.area),el('span','','Area'));$('undob').append(svg(I.undo),el('span','','Undo'));$('undob').onclick=()=>Ar.undo();$('drawb').append(svg(I.pen),el('span','','Draw'));$('drawb').onclick=()=>{if(Dr.on())Dr.stop();else{Ar.stop();asks++;sel=0;spot=null;man='';Dr.start()}};$('areab').onclick=()=>{if(Dr.on())Dr.stop();if(Ar.on())Ar.stop();else{asks++;const p=spot;sel=0;spot=null;Ar.start(p?p.x:cam.x,p?p.z:cam.z,cam.k,cv.clientWidth,cv.clientHeight)}render()};$('zin').append(svg(I.plus));$('zout').append(svg(I.minus));
+  document.querySelectorAll('#tabs button').forEach(b=>{b.prepend(el('i','',svg(I[b.dataset.i])));b.onclick=()=>tab(b.dataset.t)});$('fit').append(svg(I.fit));$('who').append(svg(I.me),el('span','','Players'));$('areab').append(svg(I.area),el('span','','Area'));$('undob').append(svg(I.undo),el('span','','Undo'));$('undob').onclick=()=>Ar.undo();$('drawb').append(svg(I.pen),el('span','','Draw'));$('drawb').onclick=()=>{if(Dr.on())Dr.stop();else{Ar.stop();asks++;sel=0;spot=null;man='';Dr.start()}};$('areab').onclick=()=>{if(Dr.on())Dr.stop();if(!lit()){areaWhy();return}if(Ar.on())Ar.stop();else{asks++;const p=spot;sel=0;spot=null;Ar.start(p?p.x:cam.x,p?p.z:cam.z,cam.k,cv.clientWidth,cv.clientHeight)}render()};$('zin').append(svg(I.plus));$('zout').append(svg(I.minus));
   cat=await fetch('/w/catalog',{headers:hd}).then(r=>r.json());await poll();
   $('p-back').append(svg(I.back));$('p-back').onclick=()=>tab('cmd');$('d-back').append(svg(I.back));$('d-back').onclick=()=>tab('library');for(const b of $('c-seg').children)b.onclick=()=>cmds.setPane(b.dataset.k);for(const b of $('p-seg').children)b.onclick=()=>cmds.setView(b.dataset.k);
   courses();tab('world');Xt.look();window.seen=()=>{Xt.back();Xt.look();poll()};window.noInstall=()=>Xt.back('This phone has no installer that MapDrop can use.');document.addEventListener('visibilitychange',()=>{if(!document.hidden)seen()});

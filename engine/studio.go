@@ -228,7 +228,7 @@ func (s *studio) state() map[string]any {
 	todo := s.pending(w)
 	dirty := len(todo)
 	out := map[string]any{
-		"world":  map[string]any{"id": w.ID, "name": w.Name, "host": w.Host, "flat": w.Flat, "ground": w.Ground, "deep": w.Kind != "" || !w.Flat, "room": w.room(), "items": items, "gone": len(w.Gone), "dirty": dirty, "todo": todo, "paused": w.Queue != nil && !s.on},
+		"world":  map[string]any{"id": w.ID, "name": w.Name, "host": w.Host, "flat": w.Flat, "ground": w.Ground, "deep": w.Kind != "" || !w.Flat, "room": w.room(), "items": items, "gone": len(w.Gone), "dirty": dirty, "todo": todo, "lines": w.waiting(), "paused": w.Queue != nil && !s.on},
 		"worlds": worlds, "library": append([]*Entry{}, s.lib...), "on": s.on, "progress": s.prog, "finished": s.done == w.ID, "ask": s.ask, "chests": s.chests, "kept": s.kept, "fresh": s.fresh, "sunk": s.sunk, "wary": s.wary, "twin": s.twin, "short": s.short, "clash": s.clashed, "steep": s.slope, "last": s.last,
 		"details": !s.conf.NoDetails, "report": w.Report.words(), "owed": w.Report.left(), "console": s.conf.console(), "gentle": s.gentle(),
 	}
