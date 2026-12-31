@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"slices"
 	"strings"
@@ -203,7 +204,7 @@ func (s *studio) buildLine(q drawAsk) error {
 		}
 		d, n, err := s.apply(ctx, bot, w, "drawing a "+name, "", bounds(o.to).grow(2), false, have, ex, func(*Volume, []Extra) (*Volume, []Extra, error) { return o.to, o.ex, nil })
 		if err == nil {
-			s.lineUp(w, q, d.Undo)
+			s.lineUp(w, q, o, d.Undo)
 		}
 		if err != nil || n == 0 {
 			return d, err
@@ -263,6 +264,19 @@ func (s *studio) drawPost(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		reply(map[string]any{})
+	case "tidy": // where the line will go, for showing as soon as it's drawn
+		l, err := trace(q.drawAsk, q.softness())
+		if err != nil {
+			bad(err)
+			return
+		}
+		p := [][2]float64{}
+		for i := range l.x {
+			if i%2 == 0 || i == l.n()-1 {
+				p = append(p, [2]float64{math.Round(l.x[i]*100) / 100, math.Round(l.z[i]*100) / 100})
+			}
+		}
+		reply(map[string]any{"pts": p})
 	case "keep": // the line that was just worked out goes on the plan
 		if err := s.keepLine(q.Of); err != nil {
 			bad(err)

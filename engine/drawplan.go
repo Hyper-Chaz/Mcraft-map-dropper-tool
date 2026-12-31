@@ -12,11 +12,14 @@ import (
 
 // Line is something that was drawn on the plan.
 type Line struct {
-	ID   string  `json:"id"`
-	Ask  drawAsk `json:"ask"`
-	Say  string  `json:"say"`
-	Shot string  `json:"shot,omitempty"` // the copy that takes it back out, or puts it in again
-	Up   bool    `json:"up,omitempty"`   // it's in the player's world
+	ID  string  `json:"id"`
+	Ask drawAsk `json:"ask"`
+	Say string  `json:"say"`
+
+	Path [][2]float64 `json:"path,omitempty"` // where it goes once it's been smoothed
+
+	Shot string `json:"shot,omitempty"` // the copy that takes it back out, or puts it in again
+	Up   bool   `json:"up,omitempty"`   // it's in the player's world
 }
 
 const linesMost = 40
@@ -136,6 +139,16 @@ func (o *laid) runsInto(names []string, what string) string {
 	return strings.TrimSpace("It runs through " + what + " and would replace " + blocks(o.hit) + " of it. " + o.warn)
 }
 
+// path is where a line goes, for the map.
+func (o *laid) path() (p [][2]float64) {
+	for i, a := range o.line {
+		if i%2 == 0 || i == len(o.line)-1 {
+			p = append(p, [2]float64{a[0], a[1]})
+		}
+	}
+	return
+}
+
 // keepLine puts the line that was just worked out on the plan, in place of the one it was changed from.
 func (s *studio) keepLine(sketch string) error {
 	s.mu.Lock()
@@ -149,7 +162,7 @@ func (s *studio) keepLine(sketch string) error {
 	}
 	q := k.ask
 	q.Do, q.ID, q.Plan = "", "", false
-	n := Line{ID: k.ask.ID, Ask: q, Say: k.o.say}
+	n := Line{ID: k.ask.ID, Ask: q, Say: k.o.say, Path: k.o.path()}
 	lines := slices.Clone(w.Lines)
 	if i := slices.IndexFunc(lines, func(l Line) bool { return l.ID == n.ID }); n.ID != "" && i >= 0 {
 		lines[i] = n
@@ -179,12 +192,12 @@ func (s *studio) dropLine(id string) error {
 }
 
 // lineUp notes that a line from the plan is in the world now, and which copy takes it back out.
-func (s *studio) lineUp(w *World, q drawAsk, shot string) {
+func (s *studio) lineUp(w *World, q drawAsk, o *laid, shot string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for i := range w.Lines {
 		if l := &w.Lines[i]; q.ID != "" && l.ID == q.ID {
-			l.Up, l.Shot, l.Ask = true, shot, q
+			l.Up, l.Shot, l.Ask, l.Say, l.Path = true, shot, q, o.say, o.path()
 			l.Ask.Do, l.Ask.ID, l.Ask.Plan = "", "", false
 			s.save()
 		}

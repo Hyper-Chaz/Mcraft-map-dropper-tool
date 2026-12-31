@@ -66,9 +66,17 @@ func (h *gridHeap) Pop() any {
 
 const straightest = 4 // rails between one corner and the next
 
-// gridWay finds a way from one cell to another that keeps close to a line, with no two corners close together. It gives the
-// cells after the first, and which way each was entered.
-func gridWay(px, pz []float64, from, to [2]int32, way, last int, k0, k1 int) (cells [][2]int32, ways []int) {
+// gridEnd is a cell where a way may begin or finish: which way the rail there goes, the nearest point of the line, and what
+// choosing it costs.
+type gridEnd struct {
+	p      [2]int32
+	way, k int
+	cost   float64
+}
+
+// gridWay finds the cheapest way from one of some cells to one of some others that keeps close to a line, with no two
+// corners close together. It gives which it began and finished at, the cells after the first, and which way each was entered.
+func gridWay(px, pz []float64, from, to []gridEnd) (a, b int, cells [][2]int32, ways []int) {
 	near := func(x, z int32, k int) (int, float64) {
 		best, d := k, math.Inf(1)
 		for j := k; j <= min(len(px)-1, k+4); j++ {
@@ -78,24 +86,41 @@ func gridWay(px, pz []float64, from, to [2]int32, way, last int, k0, k1 int) (ce
 		}
 		return best, d
 	}
-	start := gridState{from[0], from[1], uint8(way), 1, int16(k0)} // no corner right outside a station
-	cost := map[gridState]float64{start: 0}
+	cost := map[gridState]float64{}
 	prev := map[gridState]gridState{}
-	h := &gridHeap{{start, 0}}
+	begun := map[gridState]int{}
+	h := &gridHeap{}
+	for i, e := range from { // no corner right outside a station
+		s := gridState{e.p[0], e.p[1], uint8(e.way), 1, int16(e.k)}
+		if o, ok := cost[s]; !ok || e.cost < o {
+			cost[s], begun[s] = e.cost, i
+			heap.Push(h, gridItem{s, e.cost})
+		}
+	}
+	least := math.Inf(1)
+	for _, e := range to {
+		least = min(least, e.cost)
+	}
+	best, last := math.Inf(1), gridState{}
+	b = -1
 	for h.Len() > 0 && len(cost) < 1500000 {
 		it := heap.Pop(h).(gridItem)
 		s := it.s
 		if it.cost > cost[s] {
 			continue
 		}
-		if s.x == to[0] && s.z == to[1] && int(s.way) == last && s.run == straightest && int(s.k) >= k1-8 {
-			for s != start {
-				cells, ways = append(cells, [2]int32{s.x, s.z}), append(ways, int(s.way))
-				s = prev[s]
+		if it.cost+least >= best {
+			break
+		}
+		if s.run == straightest {
+			for i, e := range to {
+				if s.x == e.p[0] && s.z == e.p[1] && int(s.way) == e.way && int(s.k) >= e.k-8 && it.cost+e.cost < best {
+					best, last, b = it.cost+e.cost, s, i
+				}
 			}
-			slices.Reverse(cells)
-			slices.Reverse(ways)
-			return cells, ways
+			if it.cost+least >= best {
+				break
+			}
 		}
 		for t := range 4 {
 			c := 1.0
@@ -117,11 +142,24 @@ func gridWay(px, pz []float64, from, to [2]int32, way, last int, k0, k1 int) (ce
 			c += .09 * d * d
 			if o, ok := cost[n]; !ok || it.cost+c < o {
 				cost[n], prev[n] = it.cost+c, s
+				delete(begun, n)
 				heap.Push(h, gridItem{n, it.cost + c})
 			}
 		}
 	}
-	return nil, nil
+	if b < 0 {
+		return 0, -1, nil, nil
+	}
+	for s := last; ; s = prev[s] {
+		if i, ok := begun[s]; ok {
+			a = i
+			break
+		}
+		cells, ways = append(cells, [2]int32{s.x, s.z}), append(ways, int(s.way))
+	}
+	slices.Reverse(cells)
+	slices.Reverse(ways)
+	return a, b, cells, ways
 }
 
 // mainWay is the compass direction nearest to the way a line is going.
@@ -138,30 +176,33 @@ func mainWay(l *lane, a, b int) int {
 	return 3
 }
 
+// berth turns a loop round so that it begins on its straightest part, where the station goes.
+func (l *lane) berth(head, tail int) *lane {
+	if !l.loop || l.n() < head+tail+16 {
+		return l
+	}
+	best, at := math.Inf(-1), 0
+	for i := range l.n() {
+		dx, dz := l.x[l.at(i+head)]-l.x[l.at(i-tail)], l.z[l.at(i+head)]-l.z[l.at(i-tail)]
+		if v := max(math.Abs(dx), math.Abs(dz)) - math.Min(math.Abs(dx), math.Abs(dz)); v > best+.5 {
+			best, at = v, i
+		}
+	}
+	return &lane{x: append(slices.Clone(l.x[at:]), l.x[:at]...), z: append(slices.Clone(l.z[at:]), l.z[:at]...), loop: true}
+}
+
 // track lays out the rails: head of them in a straight line at the start, and tail at the end. On a loop the two ends meet
-// at the station, a block apart.
-func track(l *lane, head, tail int) ([]railCell, error) {
+// at the station, a block apart. It zigzags along each glide, and gives them back as the rails they run between.
+func track(l *lane, glides []glide, head, tail int) ([]railCell, []glide, error) {
 	n := l.n()
 	if n < head+tail+16 {
-		return nil, fmt.Errorf("That line is too short for a station and some track. Draw it at least %d blocks long.", head+tail+16)
-	}
-	px, pz := l.x, l.z
-	if l.loop { // the station goes on the straightest part
-		best, at := math.Inf(-1), 0
-		for i := range n {
-			dx, dz := l.x[l.at(i+head)]-l.x[l.at(i-tail)], l.z[l.at(i+head)]-l.z[l.at(i-tail)]
-			if v := max(math.Abs(dx), math.Abs(dz)) - math.Min(math.Abs(dx), math.Abs(dz)); v > best+.5 {
-				best, at = v, i
-			}
-		}
-		px, pz = append(slices.Clone(l.x[at:]), l.x[:at]...), append(slices.Clone(l.z[at:]), l.z[:at]...)
-		l = &lane{x: px, z: pz, loop: true}
+		return nil, nil, fmt.Errorf("That line is too short for a station and some track. Draw it at least %d blocks long.", head+tail+16)
 	}
 	way := mainWay(l, 0, head)
 	if l.loop {
 		way = mainWay(l, -tail, head)
 	}
-	cell := func(i int) [2]int32 { return [2]int32{int32(math.Floor(px[i])), int32(math.Floor(pz[i]))} }
+	cell := func(i int) [2]int32 { return [2]int32{int32(math.Floor(l.x[i])), int32(math.Floor(l.z[i]))} }
 	var out []railCell
 	c := cell(0)
 	first := c
@@ -174,20 +215,74 @@ func track(l *lane, head, tail int) ([]railCell, error) {
 		last, end = mainWay(l, n-1-tail, n-1), cell(n-1)
 	}
 	to := [2]int32{end[0] - railWays[last][0]*int32(tail-1), end[1] - railWays[last][1]*int32(tail-1)}
-	h := out[len(out)-1]
-	cells, ways := gridWay(px, pz, [2]int32{h.x, h.z}, to, way, last, head-1, n-tail)
-	if cells == nil {
-		return nil, errNoRoom
+	// ends are the ways the track so far could stop: a zigzag may finish on either foot, or a little sooner. reach carries the
+	// best of them on to the best of some places.
+	ends, k := [][]railCell{out}, head-1
+	reach := func(goals []gridEnd) ([]railCell, int) {
+		var from []gridEnd
+		for _, e := range ends {
+			h := e[len(e)-1]
+			from = append(from, gridEnd{[2]int32{h.x, h.z}, h.in, k, float64(len(e))})
+		}
+		a, b, cells, in := gridWay(l.x, l.z, from, goals)
+		if b < 0 {
+			return nil, b
+		}
+		c := slices.Clone(ends[a])
+		for i, q := range cells {
+			c[len(c)-1].out = in[i]
+			c = append(c, railCell{x: q[0], z: q[1], in: in[i], out: in[i]})
+		}
+		return c, b
 	}
-	for i, p := range cells {
-		out[len(out)-1].out = ways[i]
-		out = append(out, railCell{x: p[0], z: p[1], in: ways[i], out: ways[i]})
+	var on []glide
+	for _, g := range glides {
+		x, z := 0, 1
+		if l.x[g.b] < l.x[g.a] {
+			x = 2
+		}
+		if l.z[g.b] < l.z[g.a] {
+			z = 3
+		}
+		var goals []gridEnd // it joins the diagonal wherever that's shortest, so it never doubles back
+		for d := 0; d < 8 && g.a+d+glideLast <= g.b; d++ {
+			for _, w := range [2]int{x, z} {
+				goals = append(goals, gridEnd{cell(g.a + d), w, g.a + d, -math.Sqrt2 * float64(d)})
+			}
+		}
+		if out, _ = reach(goals); out == nil {
+			return nil, nil, errNoRoom
+		}
+		g.a, k = len(out)-1, g.b-6
+		long := int(2 * math.Abs(l.x[g.b]-out[g.a].mid(0)))
+		ends = nil
+		for d := range 9 {
+			if long+1-d > 4 {
+				ends = append(ends, zigzag(out, x, z, long+1-d))
+			}
+		}
+		if len(ends) == 0 {
+			return nil, nil, errNoRoom
+		}
+		on = append(on, g)
+	}
+	if out, _ = reach([]gridEnd{{to, last, n - tail, 0}}); out == nil {
+		return nil, nil, errNoRoom
 	}
 	for i := 1; i < tail; i++ {
 		to = [2]int32{to[0] + railWays[last][0], to[1] + railWays[last][1]}
 		out = append(out, railCell{x: to[0], z: to[1], in: last, out: last})
 	}
-	return out, nil
+	for j := range on { // how far each zigzag ended up going
+		g := &on[j]
+		g.b = g.a
+		for i := g.a + 1; i <= g.b+2 && i < len(out); i++ {
+			if out[i].turns() {
+				g.b = i
+			}
+		}
+	}
+	return out, on, nil
 }
 
 // meets lists the pairs of rails, not next to each other along the track, that are side by side or one above the other.
@@ -326,7 +421,39 @@ func planRail(q drawAsk, have *Volume, floor int32) (*laid, error) {
 	if l.loop {
 		head, tail = 12, 9
 	}
-	c, err := track(l, head, tail)
+	if l = l.berth(head, tail); l.n() < head+tail+16 {
+		_, _, err := track(l, nil, head, tail)
+		return nil, err
+	}
+	if d := l.diagonals(); len(d) > 0 {
+		s, err := survey(q, l, have, floor)
+		if err != nil {
+			return nil, err
+		}
+		var g []glide
+		s.lie(1.5)
+		if ride {
+			for i := range s.g {
+				s.g[i] = max(s.g[i], s.wet[i]+1)
+			}
+			g = flats(l, d, s.g, min([]float64{16, 28, 46}[max(0, min(2, q.Wide))], float64(l.n())*.2), head+6, l.n()-tail-6)
+		} else {
+			s.grade(9, 1./6, 2)
+			g = levels(d, s.h, head+6, l.n()-tail-6)
+		}
+		if len(g) > 0 { // if it doesn't work out, the diagonals go in steps
+			if o, err := layRail(q, l, g, have, floor, head, tail); err == nil {
+				return o, nil
+			}
+		}
+	}
+	return layRail(q, l, nil, have, floor, head, tail)
+}
+
+// layRail lays the track along a line, with a zigzag along each glide.
+func layRail(q drawAsk, l *lane, glides []glide, have *Volume, floor int32, head, tail int) (*laid, error) {
+	ride := q.Kind == "coaster"
+	c, glides, err := track(l, glides, head, tail)
 	if err != nil {
 		return nil, err
 	}
@@ -372,7 +499,7 @@ func planRail(q drawAsk, have *Volume, floor int32) (*laid, error) {
 		return 2.3
 	}
 	if ride {
-		want := s.thrills(c, q.Wide, head, tail, y0)
+		want := s.thrills(c, glides, q.Wide, head, tail, y0)
 		for try := 0; ; try++ {
 			d := slices.Clone(c)
 			if err = climb(d, want, head, tail, 0, int32(y0)+1, int32(y1)+1); err != nil {
@@ -403,7 +530,11 @@ func planRail(q drawAsk, have *Volume, floor int32) (*laid, error) {
 	s.grade(9, 1./6, 2)
 	want := make([]float64, n)
 	for i := range want {
-		want[i] = s.h[i] + 1
+		want[i] = s.h[i]
+	}
+	flattened(want, glides, 1./5)
+	for i := range want {
+		want[i]++
 	}
 	if err := climb(c, want, head, tail, 3, int32(y0)+1, int32(y1)+1); err != nil {
 		return nil, err
@@ -626,21 +757,40 @@ func (s *strip) stop(c []railCell, from, long, way int, loop bool, r *rideLook) 
 }
 
 // thrills is the height a coaster would like to be at each rail: up a lift hill, down a drop, then over smaller hills.
-func (s *strip) thrills(c []railCell, size, head, tail int, ground float64) []float64 {
+func (s *strip) thrills(c []railCell, glides []glide, size, head, tail int, ground float64) []float64 {
 	n := len(c)
 	base := make([]float64, n)
 	for i := range base {
 		base[i] = max(s.g[i], s.wet[i]+1) + 4
 	}
 	base = hold(blur(base, 5, false), .4, false, true)
-	free := 0
-	for i := head; i < n-tail; i++ {
-		if !c[i].turns() && !c[i+1].turns() {
+	for range 12 { // a glide is as high as the highest land it crosses, and what's either side leads up to it
+		for _, g := range glides {
+			h := slices.Max(base[g.a : g.b+1])
+			for i := g.a; i <= g.b; i++ {
+				base[i] = h
+			}
+		}
+		if len(glides) > 0 {
+			base = hold(base, .4, false, true)
+		}
+	}
+	free, room := 0, n-head-tail
+	for i, k := head, 0; i < n-tail; i++ {
+		for k < len(glides) && i > glides[k].b {
+			k++
+		}
+		if k < len(glides) && i >= glides[k].a {
+			room--
+		} else if !c[i].turns() && !c[i+1].turns() {
 			free++
 		}
 	}
-	ease := max(.35, .92*float64(free)/float64(n-head-tail)) // corners can't climb, so hills are longer where there are more of them
+	ease := max(.35, .92*float64(free)/float64(max(1, room))) // corners can't climb, so hills are longer where there are more of them
 	top := min([]float64{16, 28, 46}[max(0, min(2, size))], float64(n-head-tail)*ease/4.2)
+	if len(glides) > 0 {
+		top = min(top, float64(glides[0].a-head-5-12)*ease/2)
+	}
 	type point struct{ i, h float64 }
 	at := float64(head + 5)
 	pts := []point{{0, 0}, {at, 0}}
@@ -654,12 +804,21 @@ func (s *strip) thrills(c []railCell, size, head, tail int, ground float64) []fl
 		if a < 5 {
 			a = max(5, top*.3)
 		}
-		if at+2*a/ease+10 > stop {
+		h := a
+		for len(glides) > 0 && at+2*h/ease+8 > float64(glides[0].a) { // a smaller hill before the glide, or none
+			if b := (float64(glides[0].a) - at - 8) * ease / 2; b >= 5 {
+				h = b
+				break
+			}
+			at, glides = max(at, float64(glides[0].b+4)), glides[1:]
+			pts = append(pts, point{at, 0})
+		}
+		if at+2*h/ease+10 > stop {
 			break
 		}
-		add(a/ease, a)
-		add(3, a)
-		add(a/ease, 0)
+		add(h/ease, h)
+		add(3, h)
+		add(h/ease, 0)
 		add(5, 0)
 	}
 	out := make([]float64, n)

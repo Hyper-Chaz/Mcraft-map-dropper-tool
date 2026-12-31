@@ -182,7 +182,7 @@ func planWall(q drawAsk, have *Volume, floor int32) (*laid, error) {
 	}
 	keepOff := func(c int32) bool {
 		d := float64(s.far[c])
-		return d <= deck+1.5
+		return d <= deck+1.5 || k.timber && d <= body+3.6
 	}
 	discs := map[int32]bool{}
 	for _, t := range towers {
@@ -199,10 +199,13 @@ func planWall(q drawAsk, have *Volume, floor int32) (*laid, error) {
 	}
 	s.shape()
 	from := func(c int32) int32 { return max(s.floor, s.land[c]-1) }
+	if k.timber {
+		s.boards(out, body)
+	}
 	for c := range s.near {
 		i := int(s.near[c])
 		d := float64(s.far[c])
-		if i < 0 || s.land[c] == noLand || d > deck+1 {
+		if i < 0 || s.land[c] == noLand || d > deck+1 && (!k.timber || s.board[c] == 0) {
 			continue
 		}
 		x, z := s.xz(int32(c))
@@ -222,7 +225,7 @@ func planWall(q drawAsk, have *Volume, floor int32) (*laid, error) {
 			return b.oneOf(k.high, x, q, z)
 		}
 		if k.timber {
-			s.stockade(k, int32(c), i, side, out, h2, body)
+			s.stockade(k, int32(c), i, side, out, h2)
 			continue
 		}
 		if d <= body {
@@ -236,7 +239,7 @@ func planWall(q drawAsk, have *Volume, floor int32) (*laid, error) {
 			s.pave(x, z, h2, b.oneOf(k.walk, x, y, z), k.slab, b.oneOf(k.walk, x, y, z))
 			continue
 		}
-		if d <= deck {
+		if d <= deck || s.elbow(x, z, body) {
 			for q := s.land[c] + 1; q < y-1; q++ { // it's wider at the foot
 				if q-s.land[c] > 2 && !(outer && i%11 < 2 && q < y-2) {
 					break
@@ -245,10 +248,9 @@ func planWall(q drawAsk, have *Volume, floor int32) (*laid, error) {
 			}
 			s.put(x, s.land[c], z, face(s.land[c]))
 			s.put(x, y-1, z, k.slab+"[type=top]")
-			t := y
-			if s.put(x, y, z, b.oneOf(k.high, x, y, z)); h2&1 == 1 {
-				t++
-				s.put(x, t, z, b.oneOf(k.high, x, y, z))
+			t := (s.kerb(x, z, h2, body) + 1) >> 1
+			for q := y; q <= t; q++ {
+				s.put(x, q, z, b.oneOf(k.high, x, y, z))
 			}
 			s.room(x, z, t+1, t+4)
 			if outer {
@@ -297,8 +299,46 @@ func (s *strip) holds(x, z float64) bool {
 	return in
 }
 
+// boards works out where the walk behind a stockade goes: 1 for its floor and 2 for its railing.
+func (s *strip) boards(out, body float64) {
+	if out == 0 {
+		out = 1
+	}
+	s.board = make([]uint8, len(s.near))
+	for c := range s.near {
+		if s.near[c] < 0 || s.land[c] == noLand || float64(s.far[c]) <= .75 || s.side(int32(c))*out > 0 {
+			continue
+		}
+		dx, dz := s.ahead(int(s.near[c]))
+		dx, dz = math.Abs(dx), math.Abs(dz)
+		switch walk := body + 1.3 + .75*min(dx, dz)/max(dx, dz); { // blocks are further apart on a diagonal
+		case float64(s.far[c]) <= walk:
+			s.board[c] = 1
+		case float64(s.far[c]) <= walk+1:
+			s.board[c] = 2
+		}
+	}
+	kind := func(x, z int32) uint8 {
+		if c := s.col(x, z); c >= 0 {
+			return s.board[c]
+		}
+		return 0
+	}
+	for c, b := range s.board { // two posts that only meet at a corner get one between them, or there's a gap to fall through
+		if b != 1 {
+			continue
+		}
+		x, z := s.xz(int32(c))
+		for _, k := range [4][2]int32{{1, 1}, {1, -1}, {-1, 1}, {-1, -1}} {
+			if o := s.col(x+k[0], z+k[1]); o >= 0 && s.board[o] == 0 && s.near[o] >= 0 && s.land[o] != noLand && kind(x+k[0], z) == 2 && kind(x, z+k[1]) == 2 {
+				s.board[o] = 2
+			}
+		}
+	}
+}
+
 // stockade is a row of trunks with a plank walk behind it.
-func (s *strip) stockade(k *wallLook, c int32, i int, side, out float64, h2 int32, body float64) {
+func (s *strip) stockade(k *wallLook, c int32, i int, side, out float64, h2 int32) {
 	x, z := s.xz(c)
 	y, d := h2>>1, math.Abs(side)
 	if out == 0 {
@@ -312,17 +352,19 @@ func (s *strip) stockade(k *wallLook, c int32, i int, side, out float64, h2 int3
 		}
 		return
 	}
-	if side*out > 0 || d > body+1.9 { // the walk is on the inside
+	if s.board[c] == 0 { // the walk is on the inside
 		if d <= 1.9 && side*out > 0 && b.rnd(x, 2, z) < .25 && s.solid(x, s.land[c], z) {
 			s.put(x, s.land[c]+1, z, "mossy_cobblestone|cobblestone|coarse_dirt")
 		}
 		return
 	}
-	last := d > body+1.1
+	last := s.board[c] == 2
 	s.pave(x, z, h2, b.oneOf(k.walk, x, y, z), k.slab, b.oneOf(k.walk, x, y, z))
 	if last {
-		t := y + h2&1
-		s.put(x, t+1, z, k.rail)
+		t := (s.kerb(x, z, h2, 3.7) + 1) >> 1
+		for q := h2>>1 + 1 + h2&1; q <= t+1; q++ {
+			s.put(x, q, z, k.rail)
+		}
 		if i%6 == 0 {
 			for q := s.land[c]; q < y; q++ {
 				s.put(x, q, z, "stripped_spruce_log")

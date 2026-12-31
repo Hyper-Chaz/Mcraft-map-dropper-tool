@@ -21,6 +21,7 @@ type drawAsk struct {
 	Lamps bool         `json:"lamps"`
 	Gate  bool         `json:"gate"` // a gateway in a wall
 
+	Snap string `json:"snap,omitempty"` // off builds it as it was drawn. Anything else tidies it
 	ID   string `json:"id,omitempty"`   // the line on the plan it is, if it's one of those
 	Plan bool   `json:"plan,omitempty"` // it's worked out on the plan, as MapDrop can't see the world
 }
@@ -156,6 +157,12 @@ func trace(q drawAsk, soft float64) (*lane, error) {
 	if len(p) > drawLong {
 		return nil, fmt.Errorf("That line is about %d blocks long. The most is %d, so draw it in two goes.", len(p), drawLong)
 	}
+	if q.Snap != "off" {
+		p = straighten(p, q.Loop)
+		if q.Kind == "river" { // water looks wrong dead straight
+			p = meander(p, q.Loop, .9+float64(q.Wide)*.12)
+		}
+	}
 	l := &lane{loop: q.Loop}
 	x, z := make([]float64, len(p)), make([]float64, len(p))
 	for i, a := range p {
@@ -226,6 +233,7 @@ type strip struct {
 	Carts [][3]int32
 	Marks map[string][][3]int32 // where the gateway, towers and stations are
 	spans []int                 // where each pier of a bridge stands, along the line
+	board []uint8               // the walk behind a stockade
 	broad func(i int) float64   // how wide it is at a point, where that changes
 }
 
@@ -310,6 +318,19 @@ func survey(q drawAsk, l *lane, have *Volume, floor int32) (*strip, error) {
 					}
 				}
 			}
+		}
+	}
+	for c, i := range s.near { // how far it is from the line itself, not from the points along it, so straight edges come out even
+		if i < 0 {
+			continue
+		}
+		x, z := s.xz(int32(c))
+		for _, a := range [2]int{int(i) - 1, int(i)} {
+			a, b := l.at(a), l.at(a+1)
+			dx, dz := l.x[b]-l.x[a], l.z[b]-l.z[a]
+			t := ((float64(x)+.5-l.x[a])*dx + (float64(z)+.5-l.z[a])*dz) / max(1e-9, dx*dx+dz*dz)
+			t = max(0, min(1, t))
+			s.far[c] = min(s.far[c], float32(math.Hypot(float64(x)+.5-l.x[a]-dx*t, float64(z)+.5-l.z[a]-dz*t)))
 		}
 	}
 	s.kinds, s.names = make([]uint8, len(have.States)), make([]string, len(have.States))

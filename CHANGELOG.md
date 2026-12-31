@@ -1,5 +1,14 @@
 # Changes
 
+## 0.17.2
+
+- **Draw knows when you mean a straight line.** Nearly straight and nearly diagonal parts are tidied up and lined up with the blocks, and you see it as soon as you lift your finger. Bends stay as you drew them. Rivers follow the neater course, but still wander a little.
+- **A Snap button turns that on or off.** It's on the map while you draw. Tap it after drawing to compare the two. It's remembered with each drawing on your plan.
+- **Diagonal railways and coasters run smoothly.** On level diagonals every rail is a corner, turning one way and then the other, with a straight powered rail after every nine. Slopes and hills still go in steps, as corner rails can't climb.
+- **Bridges and castle walls stay full width on a diagonal,** with railings that have no gaps at the corners.
+- **Railings follow the slope.** On a hill you could step up on to a bridge's railing post, or a castle's battlements, and walk off the edge.
+- **Stockade walks are wider on a diagonal,** and their railings have no gaps.
+
 ## 0.17.1
 
 - **Draw works without joining your world.** Draw roads, rivers, walls, railways and coasters on your planned map, see how they fit on the map and in 3D, and tap Add to my map.

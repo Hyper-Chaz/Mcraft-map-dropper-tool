@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"math"
+	"slices"
 )
 
 // drawLook is what a road or a railway is made of.
@@ -85,19 +86,50 @@ func (s *strip) span(i int, usual float64) (mid, half, pier float64) {
 	return mid, gap / 2, gap/2 - math.Abs(mid)
 }
 
+// elbow says whether a column just outside a railing joins two posts that only meet at a corner. Without it there's a gap to
+// fall through.
+func (s *strip) elbow(x, z int32, half float64) bool {
+	d := func(x, z int32) float64 {
+		if c := s.col(x, z); c >= 0 && s.near[c] >= 0 {
+			return float64(s.far[c])
+		}
+		return math.Inf(1)
+	}
+	post := func(v float64) bool { return v > half && v <= half+1 }
+	for _, k := range [4][2]int32{{1, 1}, {1, -1}, {-1, 1}, {-1, -1}} {
+		if post(d(x+k[0], z)) && post(d(x, z+k[1])) && d(x+k[0], z+k[1]) <= half {
+			return true
+		}
+	}
+	return false
+}
+
+// kerb is how high a railing has to start, in half blocks: as high as the way beside it, wherever that's going up.
+func (s *strip) kerb(x, z, h2 int32, half float64) int32 {
+	for a := x - 1; a <= x+1; a++ {
+		for b := z - 1; b <= z+1; b++ {
+			if c := s.col(a, b); c >= 0 && s.near[c] >= 0 && float64(s.far[c]) <= half {
+				h2 = max(h2, s.half2(int(s.near[c])))
+			}
+		}
+	}
+	return h2
+}
+
 // bridge holds up everything between banks. The way across is laid separately. top gives its height in half blocks.
 func (s *strip) bridge(half float64) {
 	k := s.look
+	var lit [][2]int32
 	for c := range s.near {
 		i := int(s.near[c])
 		if i < 0 || s.how[i] != onBridge || s.land[c] == noLand {
 			continue
 		}
 		d := float64(s.far[c])
-		if d > half+1 {
+		x, z := s.xz(int32(c))
+		if d > half+1 && !s.elbow(x, z, half) {
 			continue
 		}
-		x, z := s.xz(int32(c))
 		h2 := s.half2(i)
 		y, bed := h2>>1, s.land[c]
 		s.room(x, z, y+1, y+5)
@@ -105,10 +137,11 @@ func (s *strip) bridge(half float64) {
 			_, _, pier := s.span(i, 7)
 			if d > half {
 				s.put(x, y, z, k.post)
-				s.put(x, y+1, z, k.wall)
-				if h2&1 == 1 {
-					s.put(x, y+2, z, k.wall)
-				} else if int(s.left[i])%7 == 3 {
+				t := (s.kerb(x, z, h2, half)+1)>>1 + 1
+				for q := y + 1; q <= t; q++ {
+					s.put(x, q, z, k.wall)
+				}
+				if h2&1 == 0 && int(s.left[i])%7 == 3 {
 					s.put(x, y+2, z, k.wall)
 				}
 			}
@@ -140,14 +173,18 @@ func (s *strip) bridge(half float64) {
 			s.put(x, q, z, k.arch)
 		}
 		if d > half {
-			t := y
-			if s.put(x, y, z, k.arch); h2&1 == 1 {
-				t++
-				s.put(x, t, z, k.arch)
+			way := s.kerb(x, z, h2, half)
+			if k.path != "" && half > 3.4 { // the pavement is half a block up
+				way++
+			}
+			t := (way + 1) >> 1
+			for q := y; q <= t; q++ {
+				s.put(x, q, z, k.arch)
 			}
 			if pier < .8 {
 				s.put(x, t+1, z, k.post)
-				if int(math.Round((s.left[i]+.5)/(2*gap)))%2 == 0 && s.q.Lamps {
+				if int(math.Round((s.left[i]+.5)/(2*gap)))%2 == 0 && s.q.Lamps && !slices.ContainsFunc(lit, func(p [2]int32) bool { return max(p[0]-x, x-p[0], p[1]-z, z-p[1]) < 3 }) {
+					lit = append(lit, [2]int32{x, z}) // one on each post
 					s.put(x, t+2, z, "lantern[hanging=false]")
 				}
 			} else {

@@ -1,16 +1,16 @@
 {
- "version": "0.17.1",
+ "version": "0.17.2",
  "minecraft": "1.26.70",
  "notes": [
-  "Draw works without joining your world.",
-  "Your drawings wait on the map until you build them.",
-  "Undo puts a planned drawing back on your map.",
-  "MapDrop tells you which drawing to build first.",
-  "Build here works when you're not joined.",
-  "The Area button is always there."
+  "Draw knows when you mean a straight line.",
+  "A Snap button turns that on or off.",
+  "Diagonal railways and coasters run smoothly.",
+  "Bridges and castle walls stay full width on a diagonal.",
+  "Railings follow the slope.",
+  "Stockade walks are wider on a diagonal."
  ],
  "apk": {
-  "size": 10699726,
-  "sha256": "0c3eb4efe865e9bde7ff963780353382d9df62324a59a14f56c9015f5989f5be"
+  "size": 10720206,
+  "sha256": "72951426a0a109d0504e828531166d3847afda1df1fad41df1dcea1efa93bec3"
  }
 }

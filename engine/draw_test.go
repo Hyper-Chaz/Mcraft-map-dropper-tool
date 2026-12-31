@@ -102,7 +102,8 @@ var drawShapes = map[string][][2]float64{
 		r := 62 + 12*math.Sin(3*a+1)
 		return r * math.Cos(a), r * .85 * math.Sin(a)
 	}),
-	"bend": {{-80, -50}, {-20, -50}, {-10, -40}, {-10, 30}, {0, 44}, {70, 44}},
+	"long diag": wiggle(50, func(t float64) (float64, float64) { return -85 + 168*t, -80 + 158*t + 2.500*math.Sin(t*9) }),
+	"bend":      {{-80, -50}, {-20, -50}, {-10, -40}, {-10, 30}, {0, 44}, {70, 44}},
 }
 
 // TestDrawPictures writes a drawn line as a scene for tools/ray.c: RAY=file ASK='{"kind":"road",...}' SHAPE=s LAND=flat
