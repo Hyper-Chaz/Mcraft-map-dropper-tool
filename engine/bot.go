@@ -328,9 +328,17 @@ func (b *Bot) tick() {
 
 var errNoReply = errors.New("no reply")
 
-// send writes a command and returns the channel its result arrives on.
+// lineMost is the longest command a console takes. Send a longer one and it stops answering, then drops the builder about a
+// second later without a word. Seen on a real Xbox on 1 January 2027: 503 characters were answered, 575 weren't.
+const lineMost = 512
+
+// send writes a command and returns the channel its result arrives on. One that's too long isn't sent: the result says so.
 func (b *Bot) send(cmd string) (uuid.UUID, chan result, error) {
 	id, ch := uuid.New(), make(chan result, 1)
+	if len(cmd) > lineMost {
+		ch <- result{message: "mapdrop.tooBig"}
+		return id, ch, nil
+	}
 	b.mu.Lock()
 	b.waiting[id] = ch
 	b.noted(cmd)

@@ -481,9 +481,11 @@ func (q *asker) batch(ctx context.Context, want []group, many bool, stage string
 	var gs []group
 	for _, g := range want {
 		for i := 0; i < len(g.ids); {
-			j, n := i, 0
-			for j < len(g.ids) && j-i < 14 && n < 900 {
-				n += len(g.ids[j]) + 45
+			j, n := i, len(q.line("hasitem=[]"))
+			for j < len(g.ids) {
+				if n += len(noneOf(g.ids[j], g.p.loc)) + 1; n > askMost && j > i {
+					break
+				}
 				j++
 			}
 			gs = append(gs, group{g.p, g.ids[i:j]})
@@ -496,7 +498,7 @@ func (q *asker) batch(ctx context.Context, want []group, many bool, stage string
 		for i, g := range gs {
 			var l []string
 			for _, id := range g.ids {
-				l = append(l, fmt.Sprintf("{item=%s,location=%s,quantity=0}", id, g.p.loc))
+				l = append(l, noneOf(id, g.p.loc))
 			}
 			what[i] = "hasitem=[" + strings.Join(l, ",") + "]"
 		}
@@ -523,6 +525,11 @@ func (q *asker) batch(ctx context.Context, want []group, many bool, stage string
 	}
 	return got, nil
 }
+
+// askMost is how long a question may be. It's a little under what a console takes.
+const askMost = lineMost - 22
+
+func noneOf(id, loc string) string { return "{item=" + id + ",location=" + loc + ",quantity=0}" }
 
 // group is some things to ask about in one place.
 type group struct {

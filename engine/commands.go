@@ -508,11 +508,11 @@ func (s *studio) command(ctx context.Context, lines []string) ([]said, error) {
 		if c == "" || c == "/" {
 			return nil, errors.New("There's nothing to send.")
 		}
-		if len(c) > 2000 {
-			return nil, errors.New("That command is too long.")
-		}
 		if !strings.HasPrefix(c, "/") {
 			c = "/" + c
+		}
+		if len(c) > lineMost {
+			return nil, fmt.Errorf("That command is too long for Minecraft. It's %d characters, and %d is the most it takes.", len(c), lineMost)
 		}
 		if lines[i] = c; busy && meddles(c, bot.Name()) {
 			return nil, errors.New("That one could get in Brickie's way while he's building. Pause him first.")

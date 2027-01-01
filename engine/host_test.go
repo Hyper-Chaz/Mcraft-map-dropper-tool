@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -66,6 +67,7 @@ type fakeXbox struct {
 	mode    string
 	since   time.Time
 	burst   int
+	tooLong atomic.Int32
 	touchy  func(cmd string, waiting int) bool // whether to drop the builder over a command, given how many came at once
 	sight   float32                            // how far off the builder can see a player, if that's being tested
 	nowhere bool                               // won't say where a player is
@@ -260,6 +262,10 @@ func (h *fakeXbox) serve(c *minecraft.Conn) {
 		r, ok := pk.(*packet.CommandRequest)
 		if !ok {
 			continue
+		}
+		if len(r.CommandLine) > 512 { // a real Xbox stops answering and drops whoever sent it
+			h.tooLong.Add(1)
+			return
 		}
 		h.mu.Lock()
 		if now := time.Now(); now.Sub(h.since) > 50*time.Millisecond {

@@ -1,16 +1,12 @@
 {
- "version": "0.17.2",
+ "version": "0.17.3",
  "minecraft": "1.26.70",
  "notes": [
-  "Draw knows when you mean a straight line.",
-  "A Snap button turns that on or off.",
-  "Diagonal railways and coasters run smoothly.",
-  "Bridges and castle walls stay full width on a diagonal.",
-  "Railings follow the slope.",
-  "Stockade walks are wider on a diagonal."
+  "Opening Players no longer makes Brickie leave.",
+  "MapDrop never sends a command that's too long."
  ],
  "apk": {
   "size": 10720206,
-  "sha256": "72951426a0a109d0504e828531166d3847afda1df1fad41df1dcea1efa93bec3"
+  "sha256": "3c99260b13f5a77762a269768af19634085f59a1239183b017daa4f6273ec7a6"
  }
 }

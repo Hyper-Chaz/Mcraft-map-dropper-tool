@@ -1,5 +1,10 @@
 # Changes
 
+## 0.17.3
+
+- **Opening Players no longer makes Brickie leave.** Minecraft drops anyone who sends a command longer than 512 characters, and some of MapDrop's questions about armour and bags were longer than that. They're now cut to fit, and are just as quick.
+- **MapDrop never sends a command that's too long.** If you type one, it tells you how long it is instead.
+
 ## 0.17.2
 
 - **Draw knows when you mean a straight line.** Nearly straight and nearly diagonal parts are tidied up and lined up with the blocks, and you see it as soon as you lift your finger. Bends stay as you drew them. Rivers follow the neater course, but still wander a little.
