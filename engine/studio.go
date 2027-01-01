@@ -31,8 +31,9 @@ type Entry struct {
 	From   string `json:"from,omitempty"` // Bedrock or Java
 	Area   *Area  `json:"area,omitempty"` // which part of a bigger map this is
 	Added  int64  `json:"added"`
-	Big    bool   `json:"big,omitempty"` // kept in tiles
-	Has    string `json:"has,omitempty"` // signs, chests and so on, in words
+	Big    bool   `json:"big,omitempty"`   // kept in tiles
+	Has    string `json:"has,omitempty"`   // signs, chests and so on, in words
+	Merge  bool   `json:"merge,omitempty"` // put together from two others, which can be changed or undone
 }
 
 func openStudio(a *app) *studio {
@@ -65,6 +66,10 @@ func (s *studio) readFiles() {
 		}
 	}
 	read("library.json", &s.lib)
+	for _, e := range s.lib { // an older version that saved the library won't have kept this
+		_, err := os.Stat(s.recipeFile(e.ID))
+		e.Merge = err == nil
+	}
 	read("config.json", &s.conf)
 	if s.conf.Console == "" {
 		s.conf.Console = "xbox"
@@ -184,6 +189,7 @@ func (s *studio) drop(id string) {
 			_ = os.RemoveAll(filepath.Join(s.dir, "lib", id))
 			_ = os.Remove(filepath.Join(s.dir, "lib", id+".json"))
 			_ = os.Remove(s.deepFile(id))
+			_ = os.Remove(s.recipeFile(id))
 			s.cache.forget(id)
 			s.drawn.forget(id)
 			break
@@ -309,7 +315,7 @@ func (s *studio) get(w http.ResponseWriter, r *http.Request) bool {
 		_ = json.NewEncoder(w).Encode(v)
 	case "/w/catalog":
 		_ = json.NewEncoder(w).Encode(map[string]any{"presets": presets, "biomes": biomeList(), "version": version})
-	case "/w/scene", "/w/tile", "/w/top.png", "/w/close.png", "/w/pick", "/w/at", "/w/layer.png", "/w/materials", "/w/estimate", "/w/deep", "/w/slice.png":
+	case "/w/scene", "/w/tile", "/w/footing", "/w/top.png", "/w/close.png", "/w/pick", "/w/at", "/w/layer.png", "/w/materials", "/w/estimate", "/w/deep", "/w/slice.png":
 		s.look(w, r)
 	case "/w/ai/prompt":
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -374,6 +380,9 @@ func (s *studio) subject(r *http.Request) (m *Model, grass bool, off *[3]int32, 
 		return m, true, nil, err
 	case q.Get("draw") != "":
 		m, off, err = s.sketched(q.Get("draw"), q.Get("bare") != "")
+		return m, false, off, err
+	case q.Get("merge") != "":
+		m, off, err = s.joined(q.Get("merge"), q.Get("bare") != "")
 		return m, false, off, err
 	case q.Get("live") != "":
 		l := s.a.land()
@@ -547,6 +556,18 @@ func (s *studio) look(w http.ResponseWriter, r *http.Request) {
 		}
 		w.Header().Set("Content-Type", "application/octet-stream")
 		_, _ = w.Write(b)
+	case "/w/footing": // what somebody walking about in the picture stands on
+		x, z := num("x"), num("z")
+		if x < -4096 || z < -4096 || x > 8192 || z > 8192 {
+			http.NotFound(w, r)
+			return
+		}
+		l, top, err := m.footing(x, z, 32)
+		if err != nil {
+			bad(err)
+			return
+		}
+		reply(map[string]any{"solid": l, "top": top})
 	case "/w/top.png":
 		draw := m.topImage
 		if q.Get("pic") != "" && m.D <= 2 && m.V != nil { // something as thin as a picture shows nothing from above
@@ -563,6 +584,9 @@ func (s *studio) look(w http.ResponseWriter, r *http.Request) {
 	case "/w/pick":
 		var v [7]float64
 		for i, k := range []string{"ox", "oy", "oz", "dx", "dy", "dz", "cut"} {
+			if r := strings.Replace(k, "o", "r", 1); q.Get(r) != "" { // ox and oz also say where a piece of the player's world is
+				k = r
+			}
 			v[i], _ = strconv.ParseFloat(q.Get(k), 64)
 		}
 		if v[6] <= 0 {
@@ -1446,6 +1470,9 @@ func (s *studio) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	case "/w/area":
 		s.areaPost(w, r)
+		return
+	case "/w/merge":
+		s.mergePost(w, r)
 		return
 	case "/w/draw":
 		s.drawPost(w, r)

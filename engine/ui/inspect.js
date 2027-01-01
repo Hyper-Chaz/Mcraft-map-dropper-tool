@@ -6,23 +6,48 @@ function Look({el,btn,svg,q,hd,copy,esc,I}){
   // view3d puts a viewer in box. what() tells it about a tapped block; without it, a small tag shows the name.
   function view3d(box,args,o={}){
     const cv=el('canvas'),load=el('div','load','Building the picture'),cut=range(1,100,100,'Hide the upper layers'),bar=el('div','slice',el('span','','Cut away'),cut),tag=el('div','tag');
-    cv.setAttribute('role','img');cv.setAttribute('aria-label','3D view. Drag to turn, pinch to zoom, two fingers to slide, tap a block to see what it is.');tag.hidden=true;tag.setAttribute('aria-live','polite');
+    cv.setAttribute('role','img');cv.setAttribute('aria-label','3D view. Drag to turn round what you touch, pinch to zoom, two fingers to slide, tap a block to see what it is, double-tap to go closer.');tag.hidden=true;tag.setAttribute('aria-live','polite');
     box.append(cv,load,bar,tag);let v=null,last='',n=0,cur=null,found=null,asked=0;try{v=Viewer(cv)}catch(e){v=null}
     if(!v){load.textContent="This phone can't show the 3D view.";bar.hidden=true}
     cv.onlost=()=>{load.hidden=false;load.textContent='The phone needed its graphics memory back. Close this and open it again.'};
     cut.oninput=()=>{const h=v.size[1];v.slice(cut.value>=100?1e4:Math.max(1,h*cut.value/100))};
     const say=f=>{found=f&&f.hit?f:null;v.mark(found?[f.x,f.y,f.z]:null);if(o.what)o.what(found);else{tag.hidden=!found;if(found)tag.textContent=[found.name,...found.facts].join(', ')}};
-    cv.viewer=v;if(v)v.ontap=async(r,twice)=>{
-      if(twice&&found){v.go([found.x,found.y,found.z],Math.max(12,v.dist*.4));return}
-      const m=++asked,a={...cur,cut:r.cut};['x','y','z'].forEach((k,i)=>{a['o'+k]=r.o[i].toFixed(4);a['d'+k]=r.d[i].toFixed(6)});
+    cv.viewer=v;if(v)v.ontap=async r=>{
+      const m=++asked,a={...cur,cut:r.cut};['x','y','z'].forEach((k,i)=>{a['r'+k]=r.o[i].toFixed(4);a['d'+k]=r.d[i].toFixed(6)});
       try{const f=await get('/w/pick',a).then(r=>r.json());if(m===asked)say(f)}catch(e){}};
     const api={v,say,get args(){return cur},get scene(){return api.s},async show(a,keep){const k=q(a);if(k===last||!v)return;last=k;const m=++n;asked++;if(!keep){load.hidden=false;load.textContent='Building the picture'}
         try{const s=await get('/w/scene',a).then(r=>r.json());if(m!==n)return;cur=a;api.s=s;found=null;tag.hidden=true;if(o.what)o.what(null);
-          s.get=async(x,z,l,c)=>(await get('/w/tile',{...a,x,z,lod:l,cut:c})).arrayBuffer();
+          s.get=async(x,z,l,c)=>(await get('/w/tile',{...a,x,z,lod:l,cut:c})).arrayBuffer();s.footing=(x,z)=>get('/w/footing',{...a,x,z}).then(r=>r.json());
           s.ready=()=>{if(m!==n)return;load.hidden=true;if(v.whole&&v.empty){load.hidden=false;load.textContent=o.none||"There's nothing here to show."}};s.failed=e=>{if(m===n){load.hidden=false;load.textContent=e.message}};v.open(s,keep);cut.value=100;if(o.scene)o.scene(s)}
         catch(e){if(m===n){last='';load.hidden=false;load.textContent=/fetch/i.test(e.message)?'MapDrop stopped answering. Close the app and open it again.':e.message}}},
-      free(){n++;asked++;v&&v.free();box.textContent=''}};
+      free(){if(api.tools){api.tools.keep();api.tools.free()}n++;asked++;v&&v.free();box.textContent=''}};
+    if(o.tools&&v)api.tools=tools(box,v,bar,()=>cur,()=>found);
     if(args)api.show(args);return api;
+  }
+
+  // tools are the buttons down the side of the full-screen view: walk about, ready-made views, and back to where you were.
+  const spots=new Map(); // the view each thing was last left at, while MapDrop is open
+  const keyOf=a=>{const {v,sx,sz,...k}=a||{};return q(k)};
+  function tools(box,v,bar,args,found){
+    const ic=(n,t,f)=>{const b=el('button','',svg(n),el('span','',t));b.type='button';b.onclick=f;return b};
+    const list=el('div','vlist');list.hidden=true;list.setAttribute('role','group');list.setAttribute('aria-label','Views');
+    const shutList=()=>{list.hidden=true;views.setAttribute('aria-expanded','false')};
+    const walk=ic(I.walk,'Walk',()=>{shutList();if(v.walking)v.leave();else{const f=found();v.enter(f?[f.x,f.y,f.z]:null)}}),views=ic(I.eye,'Views',()=>{list.hidden=!list.hidden;views.setAttribute('aria-expanded',String(!list.hidden));if(!list.hidden)fill()}),back=ic(I.undo,'Back',()=>{shutList();if(!v.back()){const s=spots.get(keyOf(args()));if(s)v.view=s}hint()});
+    const side=el('div','vside',walk,views,back),pad=el('div','pad',el('i')),up=ic(I.up,'Up',null),down=ic(I.up,'Down',null),feet=el('div','vfeet',pad,el('div','ud',up,down)),say=el('p','vsay');
+    down.className='dn';feet.hidden=true;say.hidden=true;pad.setAttribute('role','img');pad.setAttribute('aria-label','Drag to walk');box.append(side,list,feet,say);
+    const fill=()=>{list.textContent='';const o=(t,f)=>{const b=btn('',t,()=>{f();shutList();hint()});list.append(b)},s=spots.get(keyOf(args()));
+      o('Everything',()=>v.from('all'));o('From above',()=>v.from('above'));o('From the north',()=>v.from('north'));o('From the east',()=>v.from('east'));o('From the south',()=>v.from('south'));o('From the west',()=>v.from('west'));if(s)o('Where I was last time',()=>{v.remember();v.view=s})};
+    const hint=()=>{back.disabled=!v.behind&&!spots.has(keyOf(args()))};hint();
+    let t=0;const tell=m=>{say.textContent=m;say.hidden=!m;clearTimeout(t);if(m)t=setTimeout(()=>say.hidden=true,4200)};
+    v.onwalk=on=>{feet.hidden=!on;bar.hidden=on;box.classList.toggle('walking',on);walk.querySelector('span').textContent=on?'Stop':'Walk';walk.setAttribute('aria-pressed',String(on));if(!on){knob(0,0);v.steer&&v.steer(0,0)}else if(v.walking&&!v.walking.fly)tell('Push the pad to walk. Drag anywhere else to look round.');hint()};
+    const dot=pad.firstChild,knob=(x,y)=>dot.style.transform=`translate(${x}px,${y}px)`;let id=null;
+    const push=e=>{const b=pad.getBoundingClientRect(),R=b.width/2,x=e.clientX-b.left-R,y=e.clientY-b.top-R,l=Math.hypot(x,y),k=l>R*.72?R*.72/l:1;knob(x*k,y*k);const d=Math.min(1,l/(R*.72)),n=d<.16?0:d;v.steer(l?x/l*n:0,l?-y/l*n:0)};
+    pad.onpointerdown=e=>{e.preventDefault();id=e.pointerId;try{pad.setPointerCapture(id)}catch(x){}push(e)};pad.onpointermove=e=>{if(e.pointerId===id)push(e)};
+    pad.onpointerup=pad.onpointercancel=pad.onlostpointercapture=e=>{if(e.pointerId!==id)return;id=null;knob(0,0);v.steer(0,0)};
+    for(const [b,n] of[[up,1],[down,-1]]){b.onpointerdown=e=>{e.preventDefault();try{b.setPointerCapture(e.pointerId)}catch(x){}v.rise(n)};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>v.rise(0);b.oncontextmenu=e=>e.preventDefault()}
+    const keys={ArrowUp:[0,1],KeyW:[0,1],ArrowDown:[0,-1],KeyS:[0,-1],ArrowLeft:[-1,0],KeyA:[-1,0],ArrowRight:[1,0],KeyD:[1,0]},held=new Set(),go=()=>{let x=0,y=0;held.forEach(k=>{x+=keys[k][0];y+=keys[k][1]});const l=Math.hypot(x,y)||1;v.steer(x/l,y/l)};
+    const kd=e=>{if(!v.walking||!keys[e.code])return;e.preventDefault();held.add(e.code);go()},ku=e=>{if(held.delete(e.code))go()};addEventListener('keydown',kd);addEventListener('keyup',ku);
+    return{hint,shutList,leave(){if(v.walking){v.leave();return true}if(!list.hidden){shutList();return true}return false},keep(){if(args()&&!v.walking)spots.set(keyOf(args()),v.view)},free(){removeEventListener('keydown',kd);removeEventListener('keyup',ku);clearTimeout(t)}};
   }
 
   // ---- a building plan of one layer, with its coordinates along the edges
@@ -64,15 +89,15 @@ function Look({el,btn,svg,q,hd,copy,esc,I}){
   let now=null;
   function open(args,o={}){
     close();const full=$('full');full.hidden=false;const seg=el('div','seg'),stage=el('div','stage'),panel=el('div','panel'),bar=el('div','fbar',seg,btn('shut','×',close,'Close'));full.append(bar,stage,panel);
-    let mode='',v=null,p=null,scene=null,y=null,found=null,mats=null;const me=now={free(){if(v)v.free();if(p)p.free();full.textContent=''}};
+    let mode='',v=null,p=null,scene=null,y=null,found=null,mats=null;const me=now={back:()=>!!(v&&v.tools&&v.tools.leave()),free(){if(v)v.free();if(p)p.free();full.textContent=''}};
     const drop=()=>{if(v)v.free();if(p)p.free();v=p=null;stage.textContent='';stage.className='stage';panel.textContent='';panel.hidden=false};
     const height=n=>{const d=n-scene.ground;return d===0?'the ground itself':d>0?`${esc(d)} above the ground`:`${esc(-d)} below the ground`};
     const where=f=>f.world?`X ${f.world[0]}, Y ${f.world[1]}, Z ${f.world[2]} in your world`:`${esc(f.x)} east and ${esc(f.z)} south of its corner, ${height(f.y)}`;
     const card=(f,extra,hint)=>{const b=el('div','found');if(!f){b.append(el('p','say',hint));return b}
       b.append(...[el('h2','',f.hit?f.name:'Nothing here'),f.facts&&f.facts.length?el('p','',cap(f.facts.join(', '))):null,el('p','say',where(f)),extra].filter(Boolean));return b};
     const solid=()=>{drop();stage.classList.add('view');
-      const tell=f=>{found=f;panel.textContent='';panel.append(card(f,f&&el('div','acts',o.act&&f.world?o.act(f):null,el('div','two',btn('plain','Go closer',()=>v.v.go([f.x,f.y,f.z],Math.max(12,Math.min(34,v.v.dist*.5)))),btn('plain','See this layer',()=>{y=f.y;go('layers',f)}))),'Tap a block to see what it is. Keep zooming in to go inside.'))};
-      v=view3d(stage,null,{none:o.none,what:tell,scene:s=>{scene=s;if(s.start){v.v.turn(.62,.88);v.v.go(s.start,85)}}});tell(null);v.show(args)};
+      const tell=f=>{found=f;panel.textContent='';panel.append(card(f,f&&el('div','acts',o.act&&f.world?o.act(f):null,el('div','two',btn('plain','Go closer',()=>{v.v.go([f.x,f.y,f.z],Math.max(12,Math.min(34,v.v.dist*.5)));v.tools.hint()}),btn('plain','See this layer',()=>{y=f.y;go('layers',f)}))),'Tap a block to see what it is, or double-tap to go there.'))};
+      v=view3d(stage,null,{none:o.none,tools:true,what:tell,scene:s=>{scene=s;if(s.start){v.v.turn(.62,.88);v.v.go(s.start,85,true)}if(v.tools)v.tools.hint()}});tell(null);v.show(args)};
     const layers=at=>{drop();stage.classList.add('plan');if(y==null)y=Math.min(scene.h-1,scene.ground+1);
       const big=el('b','big'),sub=el('span','say'),sl=range(0,scene.h-1,y,'Layer'),info=el('div','');
       const tell=f=>{found=f&&f.hit?f:found;info.textContent='';info.append(...[f?el('p','',el('b','',f.hit?f.name:'Nothing here'),f.facts&&f.facts.length?', '+f.facts.join(', '):''):el('p','say','Tap a square to see what goes there.'),f?el('p','say',f.world?`X ${f.world[0]}, Y ${f.world[1]}, Z ${f.world[2]}`:`X ${f.x}, Z ${f.z} from its north-west corner`):null].filter(Boolean))};
@@ -88,5 +113,5 @@ function Look({el,btn,svg,q,hd,copy,esc,I}){
     for(const [m,t] of [['solid','3D'],['layers','Layers'],['list','Materials']]){const b=btn('',t,()=>go(m));b.dataset.m=m;seg.append(b)}go('solid');bar.lastChild.focus({preventScroll:true});
   }
   function close(){if(now){const n=now;now=null;n.free()}$('full').hidden=true}
-  return{view3d,open,close};
+  return{view3d,open,close,back:()=>!!(now&&now.back&&now.back())};
 }

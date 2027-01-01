@@ -1,12 +1,17 @@
 {
- "version": "0.17.3",
+ "version": "0.18.0",
  "minecraft": "1.26.70",
  "notes": [
-  "Opening Players no longer makes Brickie leave.",
-  "MapDrop never sends a command that's too long."
+  "Two maps can be merged into one.",
+  "Drag the join wherever you like.",
+  "Paths are carried across the join.",
+  "Buildings and trees are never cut in half.",
+  "A merged map can be changed or split again.",
+  "The 3D view goes where you point.",
+  "You can walk round in 3D."
  ],
  "apk": {
-  "size": 10720206,
-  "sha256": "3c99260b13f5a77762a269768af19634085f59a1239183b017daa4f6273ec7a6"
+  "size": 10843086,
+  "sha256": "04d20e6af40800a7cc793faf6cea419730d0f862ed7de951994e1c2d0cb60a7d"
  }
 }

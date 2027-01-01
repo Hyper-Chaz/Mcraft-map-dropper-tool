@@ -4,13 +4,19 @@
 
 **Put castles, downloaded maps and your own designs into a Minecraft Bedrock world on your console, from an Android phone.**
 
-<p align="center"><a href="https://github.com/Hyper-Chaz/Mcraft-map-dropper-tool/raw/main/download/MapDrop.apk"><img src="docs/download.png" width="300" alt="Download MapDrop for Android"></a><br>Version 0.17.3, for Android 8 or newer</p>
+<p align="center"><a href="https://github.com/Hyper-Chaz/Mcraft-map-dropper-tool/raw/main/download/MapDrop.apk"><img src="docs/download.png" width="300" alt="Download MapDrop for Android"></a><br>Version 0.18.0, for Android 8 or newer</p>
 
 Open a world on the console, and MapDrop joins it over your home Wi-Fi as a guest called **Brickie**. Brickie then builds whatever you've put on the map, block by block. No Realm, no server and no second account.
 
 <p align="center"><img src="docs/screens.png" width="900" alt="The Live Map, the Library, finished builds with their pictures, and a photo turned into blocks"></p>
 
 ## What's new
+
+**0.18: merge two maps**
+
+- **Overlap two maps and make them one.** The land, trees and paths run from one into the other, with no wall where they meet.
+- **Drag the join wherever you want it.** It goes round buildings, and you can change it or split the maps again later.
+- **Walk round any build in 3D** before it goes up.
 
 **0.17: draw it**
 
@@ -150,7 +156,7 @@ Without a signing key of your own, the build makes a throwaway one. Android won'
 
 - `engine/` is the Go program that does the work. It reads maps, plans commands, joins the world and serves the app's screens on `127.0.0.1`.
   - `bot.go` `plan.go` join and build. `java.go` `bedrock.go` `load.go` `structure.go` `schematic.go` `importer.go` read maps.
-  - `world.go` keeps track of what's been built where. `ground.go` measures the ground. `fit.go` `rim.go` slope the land to meet a build. `clash.go` looks for builds in each other's way. `mend.go` retries refused steps. `details.go` `hands.go` `awake.go` do signs, chests, beds and pots. `live.go` reads the world Brickie is standing in, and teleports. `commands.go` `hint.go` run commands and suggest them. `fit.go` slopes the land to meet a build and clears trees from its walls, using `plot.go` to tell trees and land from things people have built. `saved.go` keeps the blocks that were there before, and puts them back. `area.go` saves, copies and changes a box of the live world. `places.go` keeps places, kits and command buttons.
+  - `world.go` keeps track of what's been built where. `ground.go` measures the ground. `fit.go` `rim.go` slope the land to meet a build. `clash.go` looks for builds in each other's way. `merge.go` `mergelay.go` `mergeplan.go` merge two maps into a new one, which is then built like any other. `mend.go` retries refused steps. `details.go` `hands.go` `awake.go` do signs, chests, beds and pots. `live.go` reads the world Brickie is standing in, and teleports. `commands.go` `hint.go` run commands and suggest them. `fit.go` slopes the land to meet a build and clears trees from its walls, using `plot.go` to tell trees and land from things people have built. `saved.go` keeps the blocks that were there before, and puts them back. `area.go` saves, copies and changes a box of the live world. `places.go` keeps places, kits and command buttons.
   - `design.go` `shape.go` `presets.go` `terrain.go` make the ready-made builds and land. `wild.go` `wilds.go` `flora.go` make the natural landscapes. `kit.go` is the furniture, and `gallery.go` lists the newer builds in `decor.go` `homes.go` `homes2.go` `grand.go` `grand2.go` `treehouse.go`. `ai.go` `guide.go` run the AI designer.
   - `mesh.go` `closeup.go` `inspect.go` draw the pictures. `ui/` holds the screens.
 - `android/` is the app around it.

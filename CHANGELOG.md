@@ -1,5 +1,17 @@
 # Changes
 
+## 0.18.0
+
+- **Two maps can be merged into one.** Overlap them on your map, pick one and tap Merge them. The hills run into each other, the ground is mixed in patches and trees carry on across, so there's no wall where they meet.
+- **Drag the join wherever you like.** It goes round buildings to start with. Pull the line and it follows your finger. A slider makes the change tight or gradual.
+- **Paths are carried across the join.** MapDrop joins up lanes that meet it. Link spots lays a path between any two places you tap.
+- **Buildings and trees are never cut in half.** If both maps have a building in one spot, you choose which stays.
+- **A merged map can be changed or split again.** Look under Edit. Your two original maps stay in the Library as they were.
+- **The 3D view goes where you point.** Turning, zooming and sliding all work from the spot under your fingers. Double-tap to go to a place.
+- **You can walk round in 3D.** Tap Walk, push the pad to move and drag to look about. Up and Down let you fly.
+- **Views jumps to a side, or to straight above.** Back takes you to where you were.
+- **Tapping a block in your live world finds the right one.** In the 3D view it often found nothing, or gave Send Brickie here and Build here the wrong place.
+
 ## 0.17.3
 
 - **Opening Players no longer makes Brickie leave.** Minecraft drops anyone who sends a command longer than 512 characters, and some of MapDrop's questions about armour and bags were longer than that. They're now cut to fit, and are just as quick.

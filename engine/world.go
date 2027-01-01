@@ -313,6 +313,7 @@ type studio struct {
 	guess     sync.Mutex
 	guesses   map[string]int // build steps already worked out
 	sketch    *sketch
+	join      *mergeOut // two maps that are being merged
 	draft     *draft
 	last      string // the library entry made from the file that's still here
 	lastName  string

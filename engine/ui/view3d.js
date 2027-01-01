@@ -2,7 +2,8 @@
 // pattern worked out in the shader, corners shaded, and sunlight, shadow and lamplight read from a small box of light.
 // A model comes in square tiles, each in up to four levels of detail. Tiles close to the camera get every block, and
 // tiles far away get a simpler version, so nothing is ever left out and a big map stays smooth.
-// Drag to turn, pinch or scroll to zoom, two fingers to slide, tap to ask about a block, double-tap to go closer.
+// Drag to turn round what's under your finger, pinch or scroll to zoom in on what's between your fingers, and use two
+// fingers to slide along the ground. Tap to ask about a block, double-tap to go closer, or walk about at eye level.
 function Viewer(cv){
   const gl=cv.getContext('webgl2',{antialias:true,alpha:false,powerPreference:'high-performance',preserveDrawingBuffer:!!cv.dataset.keep});
   if(!gl)return null;
@@ -83,13 +84,18 @@ function Viewer(cv){
   precision highp float;in vec3 r;out vec4 o;
   void main(){float y=normalize(r).y;vec3 c=y>0.?mix(vec3(.69,.82,.81),vec3(.27,.52,.63),pow(y,.6)):mix(vec3(.63,.76,.76),vec3(.17,.30,.34),pow(min(1.,-y*1.15),.55));
     c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)/160.;o=vec4(c,1);}`;
+  // how far away the thing under a finger is, packed into a colour
+  const pf=`#version 300 es
+  precision highp float;precision highp int;
+  in vec3 w;uniform vec3 eye;uniform float cut;out vec4 o;
+  void main(){if(w.y>cut+.001)discard;float d=min(.99999,distance(w,eye)/16384.);vec3 e=fract(d*vec3(1.,255.,65025.));o=vec4(e.x-e.y/255.,e.y-e.z/255.,e.z,1.);}`;
   const sh=(t,s)=>{const x=gl.createShader(t);gl.shaderSource(x,s);gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(x));return x};
   const link=(a,b)=>{const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,a));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,b));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));return p};
-  const pr=link(vs,fs),back=link(bs,bf),places=(p,l)=>Object.fromEntries(l.map(n=>[n,gl.getUniformLocation(p,n)]));
-  const U=places(pr,['m','eye','far','cut','org','flatly','zone','lit','dims','lay']),B=places(back,['lens','turn']),none=gl.createVertexArray();
+  const pr=link(vs,fs),back=link(bs,bf),feel=link(vs,pf),places=(p,l)=>Object.fromEntries(l.map(n=>[n,gl.getUniformLocation(p,n)]));
+  const U=places(pr,['m','eye','far','cut','org','flatly','zone','lit','dims','lay']),B=places(back,['lens','turn']),F=places(feel,['m','eye','cut','org','far']),none=gl.createVertexArray();
   const budget=900000,hold=2600000; // faces drawn at once, and faces kept ready
   const lanes=Math.max(2,Math.min(5,(navigator.hardwareConcurrency||4)-1)); // tiles fetched at once
-  let tiles=[],old=[],scene=null,gen=0,size=[16,16,16],yaw=.7,pitch=.55,dist=40,look=[8,4,8],cut=1e4,alive=true,spin=0,busy=0,marked=null,mark=null,clock=0,planned=0,eye=[0,0,0],PV=null,fly=0,lens=[1,1];
+  let tiles=[],old=[],scene=null,gen=0,size=[16,16,16],yaw=.7,pitch=.55,dist=40,look=[8,4,8],cut=1e4,alive=true,spin=0,busy=0,marked=null,mark=null,clock=0,planned=0,eye=[0,0,0],PV=null,fly=0,lens=[1,1],walk=null;
 
   // ---- pieces of the picture
   const S=20,attrs=(a,b,o)=>{gl.bindVertexArray(a);gl.bindBuffer(gl.ARRAY_BUFFER,b);
@@ -141,7 +147,7 @@ function Viewer(cv){
   const RIM=16; // the engine adds this much lawn round a build
   function lay(){tiles=[];const s=scene,r=s.grass?RIM:0;for(let z=0;z*s.tile<s.d;z++)for(let x=0;x*s.tile<s.w;x++){const X=(x+1)*s.tile>=s.w,Z=(z+1)*s.tile>=s.d;tiles.push({x,z,x1:x?x*s.tile:-r,z1:z?z*s.tile:-r,x2:X?s.w+r:(x+1)*s.tile,z2:Z?s.d+r:(z+1)*s.tile,lod:[],want:0,wait:false})}}
   function open(s,keep){
-    gen++;busy=0;clearTimeout(cutter);wipe(old);old=keep?tiles:(wipe(tiles),[]);scene=s;size=[s.w,s.h,s.d];cut=1e4;setMark(null);lay();s.few=tiles.length<=2;
+    gen++;busy=0;clearTimeout(cutter);wipe(old);old=keep?tiles:(wipe(tiles),[]);scene=s;size=[s.w,s.h,s.d];cut=1e4;plots.clear();if(walk&&!keep)leave();if(!keep)views.length=0;setMark(null);lay();s.few=tiles.length<=2;
     if(!keep)home();else{aim();plan()}draw();
   }
   function load(ab,sz,keep,ground){open({w:sz[0],h:sz[1],d:sz[2],ground,tile:65536,grass:ground!=null,get:()=>new Promise(()=>{})},keep);tiles[0].lod[0]=part(ab);wipe(old);old=[]}
@@ -165,8 +171,8 @@ function Viewer(cv){
   }
   function home(){look=[size[0]/2,size[1]*.42,size[2]/2];const tall=cv.clientHeight>cv.clientWidth*1.25;dist=Math.hypot(size[0],size[1]*(tall?.7:1.15),size[2])*(tall?.84:.98)+3;yaw=.62;pitch=.5;aim();plan();draw()}
   const mul=(a,b)=>{const o=new Float32Array(16);for(let i=0;i<4;i++)for(let j=0;j<4;j++)for(let k=0;k<4;k++)o[j*4+i]+=a[k*4+i]*b[j*4+k];return o};
-  const seen=t=>{ // could any of this tile be on the screen?
-    let l=0,r=0,b=0,a=0,n=0;for(let i=0;i<8;i++){const x=i&1?t.x2:t.x1,y=i&2?size[1]:0,z=i&4?t.z2:t.z1,X=PV[0]*x+PV[4]*y+PV[8]*z+PV[12],Y=PV[1]*x+PV[5]*y+PV[9]*z+PV[13],w=PV[3]*x+PV[7]*y+PV[11]*z+PV[15];if(X<-w)l++;if(X>w)r++;if(Y<-w)b++;if(Y>w)a++;if(w<=0)n++}
+  const seen=(t,PM=PV)=>{ // could any of this tile be on the screen?
+    let l=0,r=0,b=0,a=0,n=0;for(let i=0;i<8;i++){const x=i&1?t.x2:t.x1,y=i&2?size[1]:0,z=i&4?t.z2:t.z1,X=PM[0]*x+PM[4]*y+PM[8]*z+PM[12],Y=PM[1]*x+PM[5]*y+PM[9]*z+PM[13],w=PM[3]*x+PM[7]*y+PM[11]*z+PM[15];if(X<-w)l++;if(X>w)r++;if(Y<-w)b++;if(Y>w)a++;if(w<=0)n++}
     return l<8&&r<8&&b<8&&a<8&&n<8};
   // While you're moving, a slow phone gets a slightly softer picture. It sharpens when you stop.
   let shown=0,soft=1,moving=0,prev=0,pace=16,rest=0;
@@ -200,30 +206,119 @@ function Viewer(cv){
   }
   const remark=()=>{if(marked&&mark){const d=Math.hypot(marked[0]-eye[0],marked[1]-eye[1],marked[2]-eye[2]);if(Math.abs(Math.max(1,Math.min(5,Math.round(d/45)))-mark.t)>=1)setMark(marked)}};
   function ray(x,y){const c=aim(),b=cv.getBoundingClientRect(),X=((x-b.left)/b.width*2-1)/lens[0],Y=(1-(y-b.top)/b.height*2)/lens[1];return{o:[...eye],d:[0,1,2].map(i=>c.f[i]+c.rt[i]*X+c.up[i]*Y),cut:Math.min(cut,1e4)}}
-  function go(p,d){ // glide to a spot
-    const a=[...look],s=dist,t0=performance.now(),still=matchMedia('(prefers-reduced-motion:reduce)').matches,id=++fly;d=d||dist;
-    const step=()=>{if(id!==fly||!alive)return;const k=still?1:Math.min(1,(performance.now()-t0)/260),e=k*(2-k);look=a.map((v,i)=>v+(p[i]+.5-v)*e);dist=s*(d/s)**e;draw();if(k<1)requestAnimationFrame(step);else remark()};step()}
+  // ---- where things are
+  // feelAt finds what's under a point of the screen: its place in the model, or null for the sky. It draws just that spot,
+  // nine pixels of it, and reads back how far away it is. The same pieces are used as for the picture, so what you see is what
+  // you touch.
+  let probe=null;
+  function feelAt(x,y){
+    if(!scene||!tiles.length||!alive)return null;const c=aim(),b=cv.getBoundingClientRect(),X=(x-b.left)/b.width*2-1,Y=1-(y-b.top)/b.height*2;
+    if(!probe){const t=gl.createTexture(),d=gl.createRenderbuffer(),f=gl.createFramebuffer();gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,t);gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA8,3,3);gl.bindRenderbuffer(gl.RENDERBUFFER,d);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,3,3);
+      gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,d);probe=f}
+    const sx=b.width/9,sy=b.height/9,M=new Float32Array([sx,0,0,0,0,sy,0,0,0,0,1,0,-X*sx,-Y*sy,0,1]),P=mul(M,PV),got=new Uint8Array(36),[ex,ey,ez]=eye;
+    gl.bindFramebuffer(gl.FRAMEBUFFER,probe);gl.viewport(0,0,3,3);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.useProgram(feel);gl.disable(gl.BLEND);gl.enable(gl.DEPTH_TEST);
+    gl.uniformMatrix4fv(F.m,false,P);gl.uniform3fv(F.eye,eye);gl.uniform1f(F.cut,cut);gl.uniform1f(F.far,1e5);
+    tiles.forEach((t,i)=>{if(!seen(t,P))return;const p=t.lod.some(Boolean)?pickLod(t):old.length===tiles.length?pickLod(old[i]):null;if(!p||!p.n)return;const g=[ex>t.x1,ex<t.x2,ey>0,ey<size[1],ez>t.z1,ez<t.z2,true];
+      gl.uniform3f(F.org,p.x,0,p.z);p.runs.forEach((r,k)=>{if(r.n&&g[k]){gl.bindVertexArray(r.va);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,r.n)}})});
+    gl.readPixels(0,0,3,3,gl.RGBA,gl.UNSIGNED_BYTE,got);gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+    const far=i=>got[i*4+3]?(got[i*4]/255+got[i*4+1]/65025+got[i*4+2]/16581375)*16384:0;let d=far(4);if(!d)for(let i=0;i<9;i++){const k=far(i);if(k&&(!d||k<d))d=k}
+    if(!d)return null;const r=line(x,y,c);return r.d.map((v,i)=>eye[i]+v*d);
+  }
+  const line=(x,y,c=aim())=>{const b=cv.getBoundingClientRect(),X=((x-b.left)/b.width*2-1)/lens[0],Y=(1-(y-b.top)/b.height*2)/lens[1],d=[0,1,2].map(i=>c.f[i]+c.rt[i]*X+c.up[i]*Y),l=Math.hypot(...d);return{d:d.map(v=>v/l)}};
+  const floor=()=>scene&&scene.ground!=null?scene.ground+1:0;
+  // under is what a finger holds on to: the block there, or the ground beyond the edge, or failing that a spot in mid-air.
+  const under=(x,y)=>{const p=feelAt(x,y);if(p)return{p,held:true};const {d}=line(x,y),t=(floor()-eye[1])/d[1];if(d[1]<-.03&&t>0&&t<far()*1.5)return{p:eye.map((v,i)=>v+d[i]*t),held:true};return{p:eye.map((v,i)=>v+d[i]*dist),held:false}};
+  const stand=e=>{const c=aim();look=e.map((v,i)=>v+c.f[i]*dist)}; // put the eye somewhere, looking the same way
+  const kept=()=>{const m=far(),e=eye,c=[Math.max(-m,Math.min(size[0]+m,e[0])),Math.max(-30,Math.min(size[1]+m,e[1])),Math.max(-m,Math.min(size[2]+m,e[2]))];if(c.some((v,i)=>v!==e[i])){stand(c);aim()}};
+  // turnBy turns the camera, keeping one place still on the screen.
+  function turnBy(p,a,b){
+    const c=aim(),v=p.map((n,i)=>n-eye[i]),at=[c.rt,c.up,c.f].map(k=>k[0]*v[0]+k[1]*v[1]+k[2]*v[2]);yaw+=a;pitch=Math.max(-.2,Math.min(1.55,pitch+b));
+    const n=aim(),e=p.map((w,i)=>w-n.rt[i]*at[0]-n.up[i]*at[1]-n.f[i]*at[2]);look=e.map((w,i)=>w+n.f[i]*dist);aim();kept();
+  }
+  // zoomAt goes towards a place, or away from it. Right up close it keeps moving, so you can go in through a door.
+  function zoomAt(g,x,y,k){
+    aim();const {d}=line(x,y),a=Math.hypot(...g.p.map((v,i)=>v-eye[i])),go=(1-k)*Math.max(a,2.5),e=eye.map((v,i)=>v+d[i]*go);if(k>1&&Math.hypot(e[0]-size[0]/2,e[1],e[2]-size[2]/2)>far()*1.6)return;
+    dist=Math.max(2.5,Math.min(far(),dist*k));stand(e);aim();kept();if(k<1&&a-go<.8)Object.assign(g,under(x,y));moving=performance.now();remark();
+  }
+  // slideTo drags the land, so that what was under the fingers stays under them. It never goes up or down.
+  function slideTo(g,x,y,dx,dy){
+    const c=aim(),{d}=line(x,y),t=(g.p[1]-eye[1])/d[1],a=Math.hypot(...g.p.map((v,i)=>v-eye[i]));let m;
+    if(g.held&&Math.abs(d[1])>.1&&t>0&&t<a*2.5)m=[g.p[0]-eye[0]-d[0]*t,g.p[2]-eye[2]-d[2]*t];
+    else{const k=2*Math.max(3,Math.min(a,dist*2))/(lens[0]*Math.max(1,cv.clientWidth)),f=[-Math.sin(yaw),-Math.cos(yaw)],s=Math.max(.3,Math.abs(Math.sin(pitch)));m=[(-c.rt[0]*dx+f[0]*dy/s)*k,(-c.rt[2]*dx+f[1]*dy/s)*k]}
+    const l=Math.hypot(...m),most=Math.max(4,a*.6);if(l>most)m=m.map(v=>v*most/l);look=[look[0]+m[0],look[1],look[2]+m[1]];aim();kept();
+  }
+
+  // ---- moving smoothly from one view to another
+  const view=()=>({look:[...look],dist,yaw,pitch});
+  const views=[]; // where you were before each jump
+  function remember(){const v=view(),l=views[views.length-1];if(l&&Math.abs(l.yaw-v.yaw)+Math.abs(l.pitch-v.pitch)<.02&&Math.hypot(...l.look.map((n,i)=>n-v.look[i]))<1&&Math.abs(l.dist/v.dist-1)<.03)return;views.push(v);if(views.length>20)views.shift()}
+  function glide(v,ms=320){
+    const a=view(),t0=performance.now(),still=matchMedia('(prefers-reduced-motion:reduce)').matches,id=++fly;let turn=(v.yaw??a.yaw)-a.yaw;turn-=Math.round(turn/(2*Math.PI))*2*Math.PI;
+    const step=()=>{if(id!==fly||!alive)return;const k=still?1:Math.min(1,(performance.now()-t0)/ms),e=k*k*(3-2*k);look=a.look.map((n,i)=>n+((v.look||a.look)[i]-n)*e);dist=a.dist*((v.dist||a.dist)/a.dist)**e;yaw=a.yaw+turn*e;pitch=a.pitch+((v.pitch??a.pitch)-a.pitch)*e;moving=performance.now();draw();if(k<1)requestAnimationFrame(step);else{remark();draw()}};step();
+  }
+  function go(p,d,quiet){if(walk)leave();if(!quiet)remember();glide({look:p.map(v=>v+.5),dist:d||dist},260)}
+  // from shows the whole thing from above or from one side. Each side is named for where you'd be standing.
+  function from(where){
+    if(walk)leave();remember();const was=view();home();const all=view();Object.assign(all,{above:{pitch:1.55,yaw:0},south:{yaw:0,pitch:.32},east:{yaw:Math.PI/2,pitch:.32},north:{yaw:Math.PI,pitch:.32},west:{yaw:-Math.PI/2,pitch:.32},all:{}}[where]||{});
+    look=was.look;dist=was.dist;yaw=was.yaw;pitch=was.pitch;glide(all,420);
+  }
+  function goBack(){if(walk)leave();const v=views.pop();if(!v)return false;glide(v,380);return true}
+
+  // ---- walking about. The engine says what's solid, and everything else here is a small person with legs.
+  const plots=new Map(),TALL=3.6,EYE=3.24; // in half blocks
+  const plot=(x,z)=>{const X=Math.floor(x/32),Z=Math.floor(z/32),k=X+','+Z;let p=plots.get(k);if(!p){p={};plots.set(k,p);if(scene&&scene.footing)scene.footing(X*32,Z*32).then(r=>{p.l=r.solid;p.top=r.top;if(walk)draw()}).catch(()=>plots.delete(k))}return p};
+  const column=(x,z)=>{x=Math.floor(x);z=Math.floor(z);if(x<0||z<0||x>=size[0]||z>=size[2])return[0,floor()*2];const p=plot(x,z);if(!p.l)return null;const c=p.l[(z-Math.floor(z/32)*32)*32+x-Math.floor(x/32)*32];return c.length||!scene.grass?c:[0,floor()*2]};
+  const corners=(x,z)=>[[-.28,-.28],[.28,-.28],[-.28,.28],[.28,.28]].map(([a,b])=>column(x+a,z+b));
+  // rest is the height somebody with feet at h, in half blocks, would have at a spot, or null if it's a wall
+  const rest1=(x,z,h)=>{const l=corners(x,z);if(l.some(c=>!c))return h;let t=-1;for(const c of l)for(let i=0;i<c.length;i+=2)if(c[i+1]<=h+2.05)t=Math.max(t,c[i+1]);if(t<0)t=h;const at=Math.max(t,Math.min(h,t+.01));for(const c of l)for(let i=0;i<c.length;i+=2)if(c[i]<at+TALL&&c[i+1]>at+.01)return null;return t};
+  function enter(at){ // step into the picture, at a place or at whatever is in the middle of the screen
+    if(!scene||walk)return false;remember();const b=cv.getBoundingClientRect(),g=at?{p:[at[0]+.5,at[1]+1,at[2]+.5]}:under(b.left+b.width/2,b.top+b.height/2),x=Math.max(.5,Math.min(size[0]-.5,g.p[0])),z=Math.max(.5,Math.min(size[2]-.5,g.p[2]));
+    ++fly;walk={x,z,feet:(g.p[1]+.02)*2,fly:false,mx:0,my:0,up:0,last:0,wait:true,bob:0};setMark(null);dist=2.5;pitch=.06;
+    const ready=()=>{if(!walk||!alive)return;const l=corners(walk.x,walk.z);if(l.some(c=>!c)){setTimeout(ready,40);return}
+      if(!at){const X=Math.floor(walk.x),Z=Math.floor(walk.z),p=plot(X,Z),t=p.top&&p.top[(Z-Math.floor(Z/32)*32)*32+X-Math.floor(X/32)*32];if(t&&walk.feet>t+1)walk.feet=t} // under the trees, not on top of them
+      let best=null,far=1e9;for(let r=0;r<7&&best===null;r++)for(let a=0;a<(r?12:1);a++){const X=walk.x+Math.cos(a*.5236)*r,Z=walk.z+Math.sin(a*.5236)*r;for(const c of corners(X,Z)){if(!c)continue;for(let i=1;i<c.length;i+=2){const h=rest1(X,Z,c[i]);if(h!==null&&Math.abs(h-walk.feet)<far){far=Math.abs(h-walk.feet);best=[X,Z,h]}}}}
+      if(best){walk.x=best[0];walk.z=best[1];walk.feet=best[2]}walk.wait=false;place();draw();if(api.onwalk)api.onwalk(true)};
+    place();ready();draw();return true;
+  }
+  function place(){dist=2.5;stand([walk.x,(walk.feet+EYE)/2,walk.z]);aim()}
+  function leave(){if(!walk)return;const w=walk;walk=null;const v=views[views.length-1]||{};look=[w.x,w.feet/2+1,w.z];pitch=Math.max(.72,Math.min(1.2,v.pitch||0));dist=Math.max(48,Math.min(95,v.dist||0));aim();draw();if(api.onwalk)api.onwalk(false)}
+  function steer(mx,my){if(!walk)return;walk.mx=mx;walk.my=my;tread()}
+  function rise(v){if(!walk)return;walk.up=v;if(v>0)walk.fly=true;tread()}
+  let treading=0;
+  function tread(){if(treading||!walk)return;walk.last=performance.now();treading=requestAnimationFrame(pace1)}
+  function pace1(){
+    treading=0;if(!walk||!alive)return;const now=performance.now(),dt=Math.min(.06,(now-walk.last)/1000);walk.last=now;if(walk.wait){treading=requestAnimationFrame(pace1);return}
+    const m=Math.min(1,Math.hypot(walk.mx,walk.my)),v=(walk.fly?4+10*m*m:2+3.6*m)*dt,s=Math.sin(yaw),c=Math.cos(yaw),dx=(walk.mx*c-walk.my*s)*v,dz=(-walk.mx*s-walk.my*c)*v;
+    const step=(x,z)=>{const h=walk.fly?(rest1(x,z,walk.feet)===null&&walk.up<=0?null:walk.feet):rest1(x,z,walk.feet);if(h===null)return false;walk.x=x;walk.z=z;return true},n=Math.ceil(Math.hypot(dx,dz)/.25)||0;
+    for(let i=0;i<n;i++)if(!step(walk.x+dx/n,walk.z+dz/n))step(walk.x+dx/n,walk.z)||step(walk.x,walk.z+dz/n);
+    walk.x=Math.max(-20,Math.min(size[0]+20,walk.x));walk.z=Math.max(-20,Math.min(size[2]+20,walk.z));
+    const t=rest1(walk.x,walk.z,walk.feet);let busy=n>0;
+    if(walk.fly){if(walk.up){walk.feet=Math.max(-2,Math.min((size[1]+60)*2,walk.feet+walk.up*dt*14));busy=true;if(walk.up<0&&t!==null&&walk.feet<=t){walk.feet=t;walk.fly=false;if(api.onwalk)api.onwalk(true)}}}
+    else if(t!==null){const d=t-walk.feet;if(Math.abs(d)>.02){walk.feet+=d>0?Math.min(d,dt*13):Math.max(d,-dt*26);busy=true}else walk.feet=t}
+    place();moving=now;draw();if(busy||walk.mx||walk.my||walk.up)treading=requestAnimationFrame(pace1);
+  }
 
   // ---- fingers
-  const ps=new Map();let last=null,start=null,tapped=0;
+  const ps=new Map();let last=null,start=null,tapped=0,grab=null;
   const mid=()=>{const a=[...ps.values()];return a.length>1?{x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2,d:Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y)}:{x:a[0].x,y:a[0].y,d:0}};
-  const slide=(dx,dy)=>{const k=dist*.0021;look[0]-=(Math.cos(yaw)*dx+Math.sin(yaw)*Math.sin(pitch)*dy)*k;look[2]-=(-Math.sin(yaw)*dx+Math.cos(yaw)*Math.sin(pitch)*dy)*k;look[1]+=dy*k*Math.cos(pitch);const m=[size[0],size[1],size[2]];for(let i=0;i<3;i++)look[i]=Math.max(-20,Math.min(m[i]+20,look[i]))};
-  // Closer than a couple of blocks, zooming moves you forwards instead, so you can go in through a door.
-  const zoomTo=d=>{if(d<2.5){const c=aim();look=look.map((v,i)=>v+c.f[i]*Math.min(2,2.5-d)*2.2);for(let i=0;i<3;i++)look[i]=Math.max(-20,Math.min(size[i]+20,look[i]));d=2.5}dist=Math.min(far(),d);moving=performance.now();remark()};
+  const zoomTo=d=>{dist=Math.max(2.5,Math.min(far(),d));moving=performance.now();remark()};
   cv.style.touchAction='none';
-  cv.addEventListener('pointerdown',e=>{try{cv.setPointerCapture(e.pointerId)}catch(x){}fly++;ps.set(e.pointerId,{x:e.clientX,y:e.clientY});last=mid();start=ps.size===1&&e.button===0?{x:e.clientX,y:e.clientY,t:performance.now(),far:0}:null});
+  const grip=()=>{grab=null;last=ps.size?mid():null};
+  cv.addEventListener('pointerdown',e=>{try{cv.setPointerCapture(e.pointerId)}catch(x){}fly++;ps.set(e.pointerId,{x:e.clientX,y:e.clientY});grip();start=ps.size===1&&e.button===0?{x:e.clientX,y:e.clientY,t:performance.now(),far:0}:null});
   cv.addEventListener('pointermove',e=>{if(!ps.has(e.pointerId))return;ps.set(e.pointerId,{x:e.clientX,y:e.clientY});const m=mid(),dx=m.x-last.x,dy=m.y-last.y;
     if(start){start.far=Math.max(start.far,Math.hypot(e.clientX-start.x,e.clientY-start.y));if(start.far<7)return}
-    if(ps.size>1){if(last.d&&m.d)zoomTo(dist*last.d/m.d);slide(dx,dy)}else if(e.buttons===2||e.shiftKey)slide(dx,dy);else{yaw-=dx*.008;pitch=Math.max(-.2,Math.min(1.55,pitch+dy*.007))}
+    if(walk){if(ps.size===1){yaw+=dx*.0052;pitch=Math.max(-1.45,Math.min(1.45,pitch-dy*.0046));place()}}
+    else{const slide=ps.size>1||e.buttons===2||e.shiftKey;if(!grab||grab.slide!==slide)grab=Object.assign(under(last.x,last.y),{slide});
+      if(slide){if(ps.size>1&&last.d>12&&m.d>12)zoomAt(grab,m.x,m.y,last.d/m.d);slideTo(grab,m.x,m.y,dx,dy)}else turnBy(grab.p,-dx*.008,dy*.007)}
     last=m;moving=performance.now();draw()});
-  const end=e=>{ps.delete(e.pointerId);last=ps.size?mid():null;
-    if(start&&e.type==='pointerup'&&start.far<7&&performance.now()-start.t<450&&api.ontap){const twice=performance.now()-tapped<330;tapped=performance.now();api.ontap(ray(start.x,start.y),twice)}start=null};
+  const end=e=>{if(!ps.delete(e.pointerId))return;grip();
+    if(start&&e.type==='pointerup'&&start.far<7&&performance.now()-start.t<450&&api.ontap&&!walk){const twice=performance.now()-tapped<330;tapped=twice?0:performance.now();if(twice){const g=under(start.x,start.y);if(g.held)go(g.p.map(v=>v-.5),Math.max(10,Math.min(dist,Math.hypot(...g.p.map((v,i)=>v-eye[i])))*.45))}else api.ontap(ray(start.x,start.y),false)}start=null};
   cv.addEventListener('pointerup',end);cv.addEventListener('pointercancel',end);
-  cv.addEventListener('wheel',e=>{e.preventDefault();zoomTo(dist*Math.exp(e.deltaY*.001));draw()},{passive:false});
+  let roll=null;cv.addEventListener('wheel',e=>{e.preventDefault();if(walk)return;if(!roll||performance.now()-roll.t>260||Math.hypot(roll.x-e.clientX,roll.y-e.clientY)>6)roll=Object.assign(under(e.clientX,e.clientY),{x:e.clientX,y:e.clientY});roll.t=performance.now();zoomAt(roll,e.clientX,e.clientY,Math.exp(Math.max(-90,Math.min(90,e.deltaY))*.0022));draw()},{passive:false});
   cv.addEventListener('contextmenu',e=>e.preventDefault());
   new ResizeObserver(draw).observe(cv);
   cv.addEventListener('webglcontextlost',e=>{e.preventDefault();alive=false;if(cv.onlost)cv.onlost()});
-  const api={open,load,home,draw,frame,ontap:null,mark:setMark,go,slice,turn(a,b){yaw=a;if(b!=null)pitch=b;aim();draw()},zoom(k){dist*=k;aim();draw()},clear(){gen++;busy=0;wipe(tiles);wipe(old);tiles=old=[];scene=null;draw()},
+  const api={open,load,home,draw,frame,ontap:null,onwalk:null,mark:setMark,go,slice,from,back:goBack,enter,leave,steer,rise,remember,zoomTo,feelAt,get view(){return view()},set view(v){if(walk)leave();Object.assign({},v);look=[...v.look];dist=v.dist;yaw=v.yaw;pitch=v.pitch;aim();draw();plan()},get behind(){return views.length},get walking(){return walk&&{x:walk.x,y:walk.feet/2,z:walk.z,fly:walk.fly,wait:walk.wait}},turn(a,b){yaw=a;if(b!=null)pitch=b;aim();draw()},zoom(k){dist*=k;aim();draw()},clear(){gen++;busy=0;wipe(tiles);wipe(old);tiles=old=[];scene=null;draw()},
     free(){gen++;clearTimeout(cutter);clearTimeout(rest);const x=gl.getExtension('WEBGL_lose_context');alive=false;clearTimeout(clock);if(x)x.loseContext()},get size(){return size},get whole(){return!!(scene&&scene.whole)},get empty(){return!tiles.some(t=>t.lod.some(p=>p&&p.n))},get dist(){return dist},get soft(){return soft},
     get state(){return{shown,tiles:tiles.map(t=>[t.x,t.z,t.want,t.lod.map(p=>p?p.n:0)]),busy,settled:!busy&&tiles.every(t=>t.lod[t.want])}}};
   return api;
